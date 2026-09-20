@@ -11,8 +11,12 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('marcas', function (Blueprint $table) {
-            $table->boolean('estado')->default(true);
+        Schema::create('color_vehicle', function (Blueprint $table) {
+            $table->id();
+            $table->string('nombre')->unique();
+            $table->string('color_rgb', 7);
+            $table->text('descripcion');
+            $table->timestamps();
         });
     }
 
@@ -21,8 +25,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('marcas', function (Blueprint $table) {
-            $table->dropColumn('estado');
-        });
+        Schema::dropIfExists('color_vehicle');
     }
 };
