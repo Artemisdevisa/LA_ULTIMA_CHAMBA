@@ -22,6 +22,13 @@
             --color-muted: #64748B;         /* Texto secundario */
         }
 
+        /* Reserva siempre el espacio de la barra de scroll: evita que el contenido
+           salte de lado al pasar a una página corta (por ejemplo la última). */
+        html {
+            overflow-y: scroll;
+            scrollbar-gutter: stable;
+        }
+
         body {
             background-color: var(--color-light-bg);
             color: var(--color-dark);

@@ -5,6 +5,7 @@ use App\Models\Marca;
 use App\Models\Modelo;
 use App\Models\TipoVehiculo;
 use App\Models\Vehiculo;
+use Database\Seeders\CatalogoVehiculoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -79,4 +80,53 @@ it('elimina un vehiculo', function () {
         ->assertRedirect(route('panel.vehiculos.listado'));
 
     $this->assertDatabaseEmpty('vehicle');
+});
+
+it('pagina el listado de a 10', function () {
+    Vehiculo::factory(12)->create();
+
+    $this->get(route('panel.vehiculos.listado'))
+        ->assertOk()
+        ->assertViewHas('vehiculos', fn ($vehiculos) => $vehiculos->count() === 10 && $vehiculos->total() === 12);
+});
+
+it('busca por placa', function () {
+    Vehiculo::factory()->create(['placa' => 'AAA-111']);
+    Vehiculo::factory()->create(['placa' => 'BBB-222']);
+
+    $this->get(route('panel.vehiculos.listado', ['buscar' => 'AAA']))
+        ->assertOk()
+        ->assertSee('AAA-111')
+        ->assertDontSee('BBB-222');
+});
+
+it('filtra por tipo de vehiculo', function () {
+    $this->seed(CatalogoVehiculoSeeder::class);
+    $tipos = TipoVehiculo::orderBy('id')->pluck('id');
+
+    Vehiculo::factory()->create(['placa' => 'AAA-111', 'tipo_vehiculo_id' => $tipos[0]]);
+    Vehiculo::factory()->create(['placa' => 'BBB-222', 'tipo_vehiculo_id' => $tipos[1]]);
+
+    $this->get(route('panel.vehiculos.listado', ['tipo' => $tipos[0]]))
+        ->assertOk()
+        ->assertSee('AAA-111')
+        ->assertDontSee('BBB-222');
+});
+
+it('respeta las filas por pagina que pide el usuario', function () {
+    Vehiculo::factory(10)->create();
+
+    $this->get(route('panel.vehiculos.listado', ['filas' => 5]))
+        ->assertOk()
+        ->assertViewHas('vehiculos', fn ($vehiculos) => $vehiculos->count() === 5 && $vehiculos->lastPage() === 2)
+        ->assertSee('pagination', escape: false)
+        ->assertSee('page=2', escape: false);
+});
+
+it('ignora un valor de filas invalido', function () {
+    Vehiculo::factory(12)->create();
+
+    $this->get(route('panel.vehiculos.listado', ['filas' => 0]))
+        ->assertOk()
+        ->assertViewHas('vehiculos', fn ($vehiculos) => $vehiculos->perPage() === 10);
 });

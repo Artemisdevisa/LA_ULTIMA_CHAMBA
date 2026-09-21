@@ -54,6 +54,29 @@
         .tabla-vehiculos tbody tr:last-child td {
             border-bottom: 0;
         }
+
+        /* ---------- Paginación ---------- */
+        .page-link {
+            color: var(--color-dark);
+            border-color: var(--color-border);
+        }
+
+        .page-link:hover {
+            color: var(--color-primary);
+            background-color: var(--color-primary-soft);
+            border-color: var(--color-border);
+        }
+
+        .page-item.active .page-link {
+            background-color: var(--color-primary);
+            border-color: var(--color-primary);
+            color: var(--color-white);
+        }
+
+        .page-item.disabled .page-link {
+            color: var(--color-muted);
+            border-color: var(--color-border);
+        }
     </style>
 @endpush
 
@@ -61,15 +84,57 @@
 
     {{-- ============ BARRA DE ACCIONES ============ --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
-        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
-            <a href="{{ route('panel.vehiculos.index') }}" class="btn btn-outline-neutro">
-                <i class="bi bi-arrow-left me-1"></i> Volver
-            </a>
+        <form method="GET" action="{{ route('panel.vehiculos.listado') }}" class="row g-2 align-items-center">
 
-            <button type="button" class="btn btn-verde" id="btnNuevoVehiculo">
-                <i class="bi bi-plus-lg me-1"></i> Nuevo vehículo
-            </button>
-        </div>
+            <div class="col-12 col-lg-4">
+                <div class="input-group">
+                    <span class="input-group-text bg-white">
+                        <i class="bi bi-search texto-suave"></i>
+                    </span>
+                    <input type="text" class="form-control border-start-0 ps-0" name="buscar"
+                           value="{{ request('buscar') }}" placeholder="Buscar por placa o modelo">
+                </div>
+            </div>
+
+            <div class="col-7 col-lg-2">
+                <select class="form-select" name="tipo" onchange="this.form.submit()">
+                    <option value="">Todos los tipos</option>
+                    @foreach ($tipos as $tipo)
+                        <option value="{{ $tipo->id }}" @selected(request('tipo') == $tipo->id)>
+                            {{ $tipo->nombre }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            @if (request('buscar') || request('tipo') || request('filas'))
+                <div class="col-auto">
+                    <a href="{{ route('panel.vehiculos.listado') }}" class="btn btn-outline-neutro">
+                        Limpiar
+                    </a>
+                </div>
+            @endif
+
+            <div class="col-5 col-lg-auto">
+                <div class="input-group">
+                    <span class="input-group-text bg-white">Filas</span>
+                    <input type="number" class="form-control px-2" name="filas" min="1" max="100"
+                           style="width: 3.5rem;" value="{{ request('filas', 10) }}"
+                           onchange="this.form.submit()">
+                </div>
+            </div>
+
+            <div class="col-12 col-lg text-lg-end">
+                <a href="{{ route('panel.vehiculos.index') }}" class="btn btn-outline-neutro">
+                    <i class="bi bi-arrow-left me-1"></i> Volver
+                </a>
+
+                <button type="button" class="btn btn-verde" id="btnNuevoVehiculo">
+                    <i class="bi bi-plus-lg me-1"></i> Nuevo vehículo
+                </button>
+            </div>
+
+        </form>
     </div>
 
     {{-- ============ TABLA DE VEHÍCULOS ============ --}}
@@ -130,13 +195,22 @@
                     @empty
                         <tr>
                             <td colspan="7" class="text-center texto-suave py-4">
-                                Aún no hay vehículos registrados.
+                                @if (request('buscar') || request('tipo'))
+                                    Ningún vehículo coincide con la búsqueda.
+                                @else
+                                    Aún no hay vehículos registrados.
+                                @endif
                             </td>
                         </tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
+    </div>
+
+    {{-- ============ PAGINACIÓN ============ --}}
+    <div class="mt-4">
+        {{ $vehiculos->links() }}
     </div>
 
     @include('panel.vehiculos.vehiculos._Modal')

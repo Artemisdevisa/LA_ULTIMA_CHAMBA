@@ -13,12 +13,24 @@ use Illuminate\View\View;
 class VehiculoController extends Controller
 {
     /**
-     * Listado de vehículos con los catálogos que alimentan el modal.
+     * Listado paginado, con búsqueda por placa o modelo y filtro por tipo.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
+        $vehiculos = Vehiculo::with(['modelo.marca', 'color', 'tipo'])
+            ->when($request->string('buscar')->trim()->value(), function ($consulta, string $termino) {
+                $consulta->where(function ($filtro) use ($termino) {
+                    $filtro->where('placa', 'like', "%{$termino}%")
+                        ->orWhereHas('modelo', fn ($modelo) => $modelo->where('nombre', 'like', "%{$termino}%"));
+                });
+            })
+            ->when($request->integer('tipo'), fn ($consulta, int $tipo) => $consulta->where('tipo_vehiculo_id', $tipo))
+            ->latest()
+            ->paginate($this->filasPorPagina($request))
+            ->withQueryString();
+
         return view('panel.vehiculos.vehiculos.Index', [
-            'vehiculos' => Vehiculo::with(['modelo.marca', 'color', 'tipo'])->latest()->get(),
+            'vehiculos' => $vehiculos,
             'modelos' => Modelo::with('marca')->orderBy('nombre')->get(),
             'colores' => ColorVehiculo::orderBy('nombre')->get(),
             'tipos' => TipoVehiculo::orderBy('nombre')->get(),
@@ -59,6 +71,16 @@ class VehiculoController extends Controller
         return redirect()
             ->route('panel.vehiculos.listado')
             ->with('exito', 'Vehículo eliminado correctamente.');
+    }
+
+    /**
+     * Filas que pide el usuario, acotadas entre 1 y 100 para no romper el listado.
+     */
+    private function filasPorPagina(Request $request): int
+    {
+        $filas = $request->integer('filas');
+
+        return $filas > 0 ? min($filas, 100) : 10;
     }
 
     /**
