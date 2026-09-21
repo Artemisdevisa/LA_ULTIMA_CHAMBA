@@ -32,17 +32,9 @@ class AsistenciaController extends Controller
 
         return view('panel.personal.asistencias.Index', [
             'asistencias' => $asistencias,
-            'personal' => Personal::orderBy('nombre')->get(),
+            'personal' => Personal::ordenado()->get(),
             'filtros' => $filtros,
         ]);
-    }
-
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create(): View
-    {
-        return view('panel.personal.asistencias.Create', ['personal' => Personal::orderBy('nombre')->get()]);
     }
 
     /**
@@ -56,24 +48,6 @@ class AsistenciaController extends Controller
         Asistencia::create($request->validate($reglas));
 
         return redirect()->route('panel.personal.asistencias.index')->with('exito', 'Asistencia registrada correctamente.');
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(Asistencia $asistencia): View
-    {
-        $asistencia->load('personal');
-
-        return view('panel.personal.asistencias.Show', ['asistencia' => $asistencia]);
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Asistencia $asistencia): View
-    {
-        return view('panel.personal.asistencias.Edit', ['asistencia' => $asistencia->load('personal')]);
     }
 
     /**

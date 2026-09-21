@@ -21,14 +21,6 @@ class FuncionController extends Controller
     }
 
     /**
-     * Show the form for creating a new resource.
-     */
-    public function create(): View
-    {
-        return view('panel.personal.funciones.Create');
-    }
-
-    /**
      * Store a newly created resource in storage.
      */
     public function store(Request $request): RedirectResponse
@@ -41,24 +33,6 @@ class FuncionController extends Controller
         Funcion::create($datos);
 
         return redirect()->route('panel.personal.funciones.index')->with('exito', 'Función registrada correctamente.');
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(Funcion $funcion): View
-    {
-        $funcion->loadCount('personal');
-
-        return view('panel.personal.funciones.Show', ['funcion' => $funcion]);
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Funcion $funcion): View
-    {
-        return view('panel.personal.funciones.Edit', ['funcion' => $funcion]);
     }
 
     /**

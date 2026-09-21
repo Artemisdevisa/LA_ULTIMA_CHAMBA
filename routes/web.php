@@ -30,19 +30,26 @@ Route::prefix('panel')->name('panel.')->group(function () {
     Route::prefix('personal')->name('personal.')->group(function () {
         Route::view('/', 'panel.personal.Index')->name('index');
 
+        // Crear, editar y ver se hacen en modales dentro del listado (no hay rutas create/edit).
+        // Personal conserva "show": su detalle es una página (foto, contratos y vacaciones).
         Route::resource('listado', PersonalController::class)
+            ->only(['index', 'store', 'show', 'update', 'destroy'])
             ->parameters(['listado' => 'personal']);
 
         Route::resource('funciones', FuncionController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['funciones' => 'funcion']);
 
         Route::resource('contratos', ContratoController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['contratos' => 'contrato']);
 
         Route::resource('vacaciones', VacacionController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['vacaciones' => 'vacacion']);
 
         Route::resource('asistencias', AsistenciaController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['asistencias' => 'asistencia']);
     });
 

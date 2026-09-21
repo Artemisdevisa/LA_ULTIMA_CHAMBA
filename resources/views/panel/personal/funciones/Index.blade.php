@@ -18,10 +18,12 @@
             <a href="{{ route('panel.personal.index') }}" class="btn btn-outline-neutro">
                 <i class="bi bi-arrow-left me-1"></i> Volver
             </a>
-
-            <a href="{{ route('panel.personal.funciones.create') }}" class="btn btn-verde">
+            
+            {{--Modal para crear una nueva función--}}
+            <button type="button" class="btn btn-verde" data-crear="modalFuncion">
                 <i class="bi bi-plus-lg me-1"></i> Nueva Función
-            </a>
+            </button>
+
         </div>
     </div>
 
@@ -57,16 +59,19 @@
 
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
-                                    <a href="{{ route('panel.personal.funciones.show', $funcion) }}" class="btn btn-sm btn-outline-oscuro" title="Ver detalle">
-                                        <i class="bi bi-eye"></i>
-                                    </a>
-                                    <a href="{{ route('panel.personal.funciones.edit', $funcion) }}" class="btn btn-sm btn-outline-neutro" title="Editar">
-                                        <i class="bi bi-pencil"></i>
-                                    </a>
-                                    @include('panel.personal._eliminar', [
-                                        'ruta' => route('panel.personal.funciones.destroy', $funcion),
-                                        'mensaje' => '¿Estás seguro de que deseas eliminar esta función?',
-                                    ])
+                                    <x-boton-ver modal="modalFuncionVer" :registro="[
+                                        'nombre' => $funcion->nombre,
+                                        'descripcion' => $funcion->descripcion ?? '—',
+                                        'tipo' => $funcion->es_predefinida ? 'Predefinida' : 'Personalizada',
+                                        'personal' => $funcion->personal_count,
+                                        'creada' => $funcion->created_at->format('d/m/Y'),
+                                        'actualizada' => $funcion->updated_at->format('d/m/Y'),
+                                    ]" />
+
+                                    <x-boton-editar modal="modalFuncion" :registro="$funcion" />
+
+                                    <x-boton-eliminar :ruta="route('panel.personal.funciones.destroy', $funcion)" :nombre="$funcion->nombre" />
+
                                 </div>
                             </td>
                         </tr>
@@ -81,5 +86,56 @@
             </table>
         </div>
     </div>
+
+    {{-- Modal para crear una nueva función --}}
+    <x-modal-crear-editar id="modalFuncion" titulo="Nueva función" titulo-editar="Editar función"
+                :accion="route('panel.personal.funciones.store')"
+                :base="route('panel.personal.funciones.index')">
+
+        <div class="mb-3">
+            <label for="nombre" class="form-label">Nombre</label>
+            <input type="text" class="form-control @error('nombre') is-invalid @enderror"
+                id="nombre" name="nombre" maxlength="100" value="{{ old('nombre') }}" required>
+            @error('nombre')
+                <div class="invalid-feedback">{{ $message }}</div>
+            @enderror
+        </div>
+
+        <div class="mb-0">
+            <label for="descripcion" class="form-label">Descripción <span class="texto-suave fw-normal">(opcional)</span></label>
+            <textarea class="form-control @error('descripcion') is-invalid @enderror"
+                    id="descripcion" name="descripcion" rows="3" maxlength="255">{{ old('descripcion') }}</textarea>
+            @error('descripcion')
+                <div class="invalid-feedback">{{ $message }}</div>
+            @enderror
+        </div>
+
+    </x-modal-crear-editar>
+    
+    {{-- Modal para ver los detalles de una función --}}
+    <x-modal-detalle id="modalFuncionVer" titulo="Detalle de la función">
+        <dl class="row mb-0">
+            <dt class="col-sm-4">Nombre</dt>
+            <dd class="col-sm-8" data-campo="nombre"></dd>
+
+            <dt class="col-sm-4">Descripción</dt>
+            <dd class="col-sm-8" data-campo="descripcion"></dd>
+
+            <dt class="col-sm-4">Tipo</dt>
+            <dd class="col-sm-8" data-campo="tipo"></dd>
+
+            <dt class="col-sm-4">Personal asignado</dt>
+            <dd class="col-sm-8" data-campo="personal"></dd>
+
+            <dt class="col-sm-4">Creada el</dt>
+            <dd class="col-sm-8" data-campo="creada"></dd>
+
+            <dt class="col-sm-4">Actualizada el</dt>
+            <dd class="col-sm-8" data-campo="actualizada"></dd>
+        </dl>
+    </x-modal-detalle>
+
+
+
 
 @endsection

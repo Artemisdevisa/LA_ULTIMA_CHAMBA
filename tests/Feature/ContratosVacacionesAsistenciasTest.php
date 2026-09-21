@@ -5,6 +5,7 @@ use App\Models\Contrato;
 use App\Models\Personal;
 use App\Models\Vacacion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 
 uses(RefreshDatabase::class);
 
@@ -172,8 +173,8 @@ it('exige la hora de marcado salvo que la persona haya faltado', function () {
 });
 
 it('filtra las asistencias por persona y rango de fechas', function () {
-    $ana = Personal::factory()->create(['nombre' => 'Ana Torres']);
-    $luis = Personal::factory()->create(['nombre' => 'Luis Rojas']);
+    $ana = Personal::factory()->create(['nombres' => 'Ana', 'apellido_paterno' => 'Torres']);
+    $luis = Personal::factory()->create(['nombres' => 'Luis', 'apellido_paterno' => 'Rojas']);
     Asistencia::factory()->for($ana)->create(['fecha' => '2026-09-10']);
     Asistencia::factory()->for($ana)->create(['fecha' => '2026-09-25']);
     Asistencia::factory()->for($luis)->create(['fecha' => '2026-09-10']);
@@ -198,25 +199,111 @@ it('rechaza un rango de fechas invertido', function () {
 
 // ---------------------------------------------------------------- Pantallas
 
-it('carga las pantallas de contratos, vacaciones y asistencias', function () {
-    $contrato = Contrato::factory()->create();
-    $vacacion = Vacacion::factory()->create();
+it('muestra cada listado con sus modales de crear, editar y ver', function (string $ruta, string $modal, string $modalVer) {
+    Contrato::factory()->create();
+    Vacacion::factory()->create();
+    Asistencia::factory()->create();
+
+    $this->get(route($ruta))
+        ->assertOk()
+        ->assertSee('id="'.$modal.'"', false)
+        ->assertSee('id="'.$modalVer.'"', false)
+        ->assertSee('data-crear="'.$modal.'"', false)
+        ->assertSee('data-editar="'.$modal.'"', false)
+        ->assertSee('data-ver="'.$modalVer.'"', false)
+        ->assertSee('data-eliminar', false);
+})->with([
+    'contratos' => ['panel.personal.contratos.index', 'modalContrato', 'modalContratoVer'],
+    'vacaciones' => ['panel.personal.vacaciones.index', 'modalVacacion', 'modalVacacionVer'],
+    'asistencias' => ['panel.personal.asistencias.index', 'modalAsistencia', 'modalAsistenciaVer'],
+]);
+
+it('ya no existen las pantallas de crear, editar ni ver de estos módulos', function () {
+    foreach (['contratos', 'vacaciones', 'asistencias', 'funciones'] as $modulo) {
+        expect(Route::has("panel.personal.{$modulo}.create"))->toBeFalse()
+            ->and(Route::has("panel.personal.{$modulo}.edit"))->toBeFalse()
+            ->and(Route::has("panel.personal.{$modulo}.show"))->toBeFalse();
+    }
+});
+
+it('lleva las fechas del contrato en formato de campo date al botón de editar', function () {
+    Contrato::factory()->create(['fecha_inicio' => '2026-03-15']);
+
+    $this->get(route('panel.personal.contratos.index'))
+        ->assertSee('&quot;fecha_inicio&quot;:&quot;2026-03-15&quot;', false);
+});
+
+it('lleva la hora de la asistencia como HH:MM al botón de editar', function () {
+    Asistencia::factory()->create(['hora_marcado' => '07:05:00']);
+
+    $this->get(route('panel.personal.asistencias.index'))
+        ->assertSee('&quot;hora_marcado&quot;:&quot;07:05&quot;', false);
+});
+
+it('actualiza una asistencia desde el modal sin enviar la persona y sin chocar consigo misma', function () {
+    $asistencia = Asistencia::factory()->create(['fecha' => '2026-09-21', 'hora_marcado' => '07:00:00']);
+
+    $this->put(route('panel.personal.asistencias.update', $asistencia), [
+        '_modal' => 'modalAsistencia',
+        'registro_id' => (string) $asistencia->id,
+        'fecha' => '2026-09-21',
+        'hora_marcado' => '07:30',
+        'estado' => 'tardanza',
+    ])->assertSessionHasNoErrors();
+
+    expect($asistencia->fresh())
+        ->estado->toBe('tardanza')
+        ->personal_id->toBe($asistencia->personal_id);
+});
+
+it('ofrece en vacaciones al personal con derecho y al de las filas mostradas, no al resto', function () {
+    $conDerecho = Personal::factory()->create();
+    Contrato::factory()->for($conDerecho)->create();
+
+    $yaNoTieneDerecho = Personal::factory()->create();
+    Contrato::factory()->eventual()->for($yaNoTieneDerecho)->create();
+    Vacacion::factory()->for($yaNoTieneDerecho)->create();
+
+    $sinContrato = Personal::factory()->create();
+
+    $ofrecidos = $this->get(route('panel.personal.vacaciones.index'))
+        ->assertOk()
+        ->viewData('personal')
+        ->pluck('id');
+
+    expect($ofrecidos)->toContain($conDerecho->id, $yaNoTieneDerecho->id)
+        ->not->toContain($sinContrato->id);
+});
+
+it('reabre el modal de contratos con lo escrito cuando falla la validación', function () {
+    $personal = Personal::factory()->create();
+
+    $this->followingRedirects()
+        ->from(route('panel.personal.contratos.index'))
+        ->post(route('panel.personal.contratos.store'), [
+            '_modal' => 'modalContrato',
+            'registro_id' => '',
+            'personal_id' => $personal->id,
+            'tipo' => 'eventual',
+            'fecha_inicio' => '2026-01-01',
+        ])
+        ->assertSee('data-reabrir="1"', false)
+        ->assertSee('is-invalid', false)
+        ->assertSee('value="2026-01-01"', false);
+});
+
+it('reabre el modal de asistencias en modo editar cuando falla la validación', function () {
     $asistencia = Asistencia::factory()->create();
 
-    foreach ([
-        route('panel.personal.contratos.index'),
-        route('panel.personal.contratos.create'),
-        route('panel.personal.contratos.show', $contrato),
-        route('panel.personal.contratos.edit', $contrato),
-        route('panel.personal.vacaciones.index'),
-        route('panel.personal.vacaciones.create'),
-        route('panel.personal.vacaciones.show', $vacacion),
-        route('panel.personal.vacaciones.edit', $vacacion),
-        route('panel.personal.asistencias.index'),
-        route('panel.personal.asistencias.create'),
-        route('panel.personal.asistencias.show', $asistencia),
-        route('panel.personal.asistencias.edit', $asistencia),
-    ] as $url) {
-        $this->get($url)->assertOk();
-    }
+    $this->followingRedirects()
+        ->from(route('panel.personal.asistencias.index'))
+        ->put(route('panel.personal.asistencias.update', $asistencia), [
+            '_modal' => 'modalAsistencia',
+            'registro_id' => (string) $asistencia->id,
+            'fecha' => $asistencia->fecha->format('Y-m-d'),
+            'estado' => 'presente',
+        ])
+        ->assertSee('data-reabrir="1"', false)
+        ->assertSee('name="registro_id" value="'.$asistencia->id.'"', false)
+        ->assertSee('name="_method" value="PUT"', false);
 });

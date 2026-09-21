@@ -19,7 +19,9 @@ class PersonalFactory extends Factory
     public function definition(): array
     {
         return [
-            'nombre' => fake()->name(),
+            'nombres' => fake()->firstName(),
+            'apellido_paterno' => fake()->lastName(),
+            'apellido_materno' => fake()->lastName(),
             'dni' => fake()->unique()->numerify('########'),
             'licencia' => null,
             'email' => fake()->unique()->safeEmail(),

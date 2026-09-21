@@ -22,7 +22,7 @@
         <div class="d-flex flex-wrap gap-4">
             <div>
                 @if ($personal->urlImagen())
-                    <img src="{{ $personal->urlImagen() }}" alt="Foto de {{ $personal->nombre }}" class="foto-personal-grande">
+                    <img src="{{ $personal->urlImagen() }}" alt="Foto de {{ $personal->nombre_completo }}" class="foto-personal-grande">
                 @else
                     <span class="foto-personal-grande foto-vacia fs-1"><i class="bi bi-person"></i></span>
                 @endif
@@ -30,13 +30,22 @@
 
             <dl class="row mb-0 flex-grow-1">
                 <dt class="col-sm-3">Nombre</dt>
-                <dd class="col-sm-9">{{ $personal->nombre }}</dd>
+                <dd class="col-sm-9">{{ $personal->nombre_completo }}</dd>
 
                 <dt class="col-sm-3">DNI</dt>
                 <dd class="col-sm-9">{{ $personal->dni }}</dd>
 
                 <dt class="col-sm-3">Licencia</dt>
-                <dd class="col-sm-9">{{ $personal->licencia ?? '—' }}</dd>
+                <dd class="col-sm-9">
+                    @if ($personal->licencia)
+                        {{ $personal->licencia }}
+                        @if ($personal->licencia_clase)
+                            <span class="texto-suave">— Clase {{ $personal->licencia_clase }}, categoría {{ $personal->licencia_categoria }}</span>
+                        @endif
+                    @else
+                        —
+                    @endif
+                </dd>
 
                 <dt class="col-sm-3">Correo</dt>
                 <dd class="col-sm-9">{{ $personal->email }}</dd>
@@ -54,7 +63,6 @@
 
         <div class="d-flex gap-2 mt-4">
             <a href="{{ route('panel.personal.listado.index') }}" class="btn btn-outline-neutro">Volver</a>
-            <a href="{{ route('panel.personal.listado.edit', $personal) }}" class="btn btn-verde">Editar</a>
         </div>
     </div>
 

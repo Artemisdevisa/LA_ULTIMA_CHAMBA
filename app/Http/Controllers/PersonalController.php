@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Funcion;
 use App\Models\Personal;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -20,25 +21,16 @@ class PersonalController extends Controller
         $busqueda = trim((string) $request->query('q'));
 
         $personal = Personal::with('funcion')
-            ->when($busqueda !== '', function ($consulta) use ($busqueda) {
-                $consulta->where(function ($filtro) use ($busqueda) {
-                    $filtro->where('nombre', 'like', "%{$busqueda}%")
-                        ->orWhere('dni', 'like', "%{$busqueda}%");
-                });
-            })
-            ->orderBy('nombre')
+            ->when($busqueda !== '', fn ($consulta) => $consulta->buscar($busqueda))
+            ->ordenado()
             ->paginate(10)
             ->withQueryString();
 
-        return view('panel.personal.listado.Index', ['personal' => $personal, 'busqueda' => $busqueda]);
-    }
-
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create(): View
-    {
-        return view('panel.personal.listado.Create', ['funciones' => Funcion::orderBy('nombre')->get()]);
+        return view('panel.personal.listado.Index', [
+            'personal' => $personal,
+            'busqueda' => $busqueda,
+            'funciones' => Funcion::orderBy('nombre')->get(),
+        ]);
     }
 
     /**
@@ -46,7 +38,7 @@ class PersonalController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $datos = $request->validate($this->reglas());
+        $datos = $request->validate($this->reglas($request));
 
         if ($request->hasFile('imagen')) {
             $datos['imagen'] = $request->file('imagen')->store('personal', 'public');
@@ -72,22 +64,11 @@ class PersonalController extends Controller
     }
 
     /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Personal $personal): View
-    {
-        return view('panel.personal.listado.Edit', [
-            'personal' => $personal,
-            'funciones' => Funcion::orderBy('nombre')->get(),
-        ]);
-    }
-
-    /**
      * Update the specified resource in storage.
      */
     public function update(Request $request, Personal $personal): RedirectResponse
     {
-        $datos = $request->validate($this->reglas($personal));
+        $datos = $request->validate($this->reglas($request, $personal));
 
         if ($request->hasFile('imagen')) {
             $this->eliminarImagen($personal);
@@ -113,20 +94,54 @@ class PersonalController extends Controller
     }
 
     /**
+     * Número, clase y categoría de la licencia son obligatorios cuando la función elegida es Conductor.
+     *
      * @return array<string, mixed>
      */
-    private function reglas(?Personal $personal = null): array
+    private function reglas(Request $request, ?Personal $personal = null): array
     {
+        $esConductor = $this->esConductor($request->input('funcion_id'));
+
         return [
-            'nombre' => 'required|string|max:150',
+            'nombres' => 'required|string|max:150',
+            'apellido_paterno' => 'required|string|max:100',
+            'apellido_materno' => 'required|string|max:100',
             'dni' => ['required', 'digits:8', Rule::unique('personal', 'dni')->ignore($personal?->id)],
-            'licencia' => ['nullable', 'string', 'max:20', Rule::unique('personal', 'licencia')->ignore($personal?->id)],
+            'licencia' => [
+                Rule::requiredIf($esConductor),
+                'nullable',
+                'string',
+                'max:20',
+                Rule::unique('personal', 'licencia')->ignore($personal?->id),
+            ],
+            'licencia_clase' => [
+                Rule::requiredIf($esConductor),
+                'nullable',
+                Rule::in(array_keys(Personal::CLASES_DE_LICENCIA)),
+            ],
+            'licencia_categoria' => [
+                Rule::requiredIf($esConductor),
+                'nullable',
+                Rule::in(Personal::categoriasDeLicencia()),
+                function (string $atributo, mixed $categoria, Closure $fallar) use ($request) {
+                    $clase = $request->input('licencia_clase');
+
+                    if (isset(Personal::CLASES_DE_LICENCIA[$clase]) && ! array_key_exists($categoria, Personal::CLASES_DE_LICENCIA[$clase])) {
+                        $fallar("La categoría {$categoria} no existe en la clase {$clase}.");
+                    }
+                },
+            ],
             'email' => ['required', 'email', 'max:150', Rule::unique('personal', 'email')->ignore($personal?->id)],
             'direccion' => 'nullable|string|max:255',
             'fecha_nacimiento' => 'required|date|before:today',
             'funcion_id' => 'required|exists:funciones,id',
             'imagen' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ];
+    }
+
+    private function esConductor(mixed $funcionId): bool
+    {
+        return Funcion::whereKey($funcionId)->where('nombre', 'Conductor')->exists();
     }
 
     private function eliminarImagen(Personal $personal): void

@@ -20,17 +20,13 @@ class VacacionController extends Controller
     {
         $vacaciones = Vacacion::with('personal')->orderByDesc('anio')->paginate(10);
 
-        return view('panel.personal.vacaciones.Index', ['vacaciones' => $vacaciones]);
-    }
+        // Al crear solo se ofrece personal con derecho a vacaciones; al editar, la persona de cada fila
+        // debe seguir apareciendo aunque su contrato haya cambiado.
+        $personal = Personal::where(function ($consulta) use ($vacaciones) {
+            $consulta->conDerechoAVacaciones()->orWhereIn('id', $vacaciones->pluck('personal_id'));
+        })->ordenado()->get();
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create(): View
-    {
-        return view('panel.personal.vacaciones.Create', [
-            'personal' => Personal::conDerechoAVacaciones()->orderBy('nombre')->get(),
-        ]);
+        return view('panel.personal.vacaciones.Index', ['vacaciones' => $vacaciones, 'personal' => $personal]);
     }
 
     /**
@@ -49,24 +45,6 @@ class VacacionController extends Controller
         Vacacion::create($request->validate($reglas));
 
         return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Vacaciones registradas correctamente.');
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(Vacacion $vacacion): View
-    {
-        $vacacion->load('personal');
-
-        return view('panel.personal.vacaciones.Show', ['vacacion' => $vacacion]);
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Vacacion $vacacion): View
-    {
-        return view('panel.personal.vacaciones.Edit', ['vacacion' => $vacacion->load('personal')]);
     }
 
     /**

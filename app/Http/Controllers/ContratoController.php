@@ -16,17 +16,10 @@ class ContratoController extends Controller
      */
     public function index(): View
     {
-        $contratos = Contrato::with('personal')->latest('fecha_inicio')->paginate(10);
-
-        return view('panel.personal.contratos.Index', ['contratos' => $contratos]);
-    }
-
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create(): View
-    {
-        return view('panel.personal.contratos.Create', ['personal' => Personal::orderBy('nombre')->get()]);
+        return view('panel.personal.contratos.Index', [
+            'contratos' => Contrato::with('personal')->latest('fecha_inicio')->paginate(10),
+            'personal' => Personal::ordenado()->get(),
+        ]);
     }
 
     /**
@@ -39,24 +32,6 @@ class ContratoController extends Controller
         Contrato::create($datos);
 
         return redirect()->route('panel.personal.contratos.index')->with('exito', 'Contrato registrado correctamente.');
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(Contrato $contrato): View
-    {
-        $contrato->load('personal');
-
-        return view('panel.personal.contratos.Show', ['contrato' => $contrato]);
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(Contrato $contrato): View
-    {
-        return view('panel.personal.contratos.Edit', ['contrato' => $contrato->load('personal')]);
     }
 
     /**
