@@ -76,18 +76,6 @@
             background-color: var(--color-primary);
         }
 
-        .etiqueta-seccion {
-            display: inline-block;
-            padding: .35rem .9rem;
-            border-radius: 999px;
-            background-color: var(--color-primary-soft);
-            color: var(--color-primary-hover);
-            font-size: .78rem;
-            font-weight: 700;
-            letter-spacing: .06em;
-            text-transform: uppercase;
-        }
-
         /* ---------- Navbar ---------- */
         .navbar-rsu {
             background-color: rgba(255, 255, 255, .92);
@@ -250,15 +238,6 @@
             box-shadow: 0 8px 20px rgba(22, 163, 74, .3);
         }
 
-        .icono-paso {
-            width: 64px;
-            height: 64px;
-            border-radius: 1rem;
-            background-color: var(--color-primary-soft);
-            color: var(--color-primary);
-            font-size: 1.75rem;
-        }
-
         /* ---------- Buscador de zona ---------- */
         .tarjeta-buscador {
             background-color: var(--color-white);
@@ -279,12 +258,6 @@
             object-fit: cover;
             border-radius: 50%;
             border: 2px solid var(--color-primary-soft);
-        }
-
-        .comilla-resena {
-            font-size: 2.5rem;
-            line-height: 1;
-            color: var(--color-primary-soft);
         }
 
         /* ---------- Footer ---------- */
@@ -415,17 +388,13 @@
     <section id="como-funciona" class="py-5 fondo-claro">
         <div class="container py-4">
             <div class="text-center mb-5">
-                <span class="etiqueta-seccion mb-3">En tres pasos</span>
-                <h2 class="titulo-seccion mt-3">¿Cómo funciona?</h2>
+                <h2 class="titulo-seccion">¿Cómo funciona?</h2>
             </div>
 
             <div class="row g-4 text-center">
                 <div class="col-md-4">
                     <div class="tarjeta tarjeta-elevable h-100 p-4 p-lg-5">
                         <div class="circulo-paso rounded-circle d-inline-flex align-items-center justify-content-center mb-4">1</div>
-                        <div class="icono-paso d-inline-flex align-items-center justify-content-center mb-3">
-                            <i class="bi bi-geo-alt"></i>
-                        </div>
                         <h5 class="fw-bold">Consulta tu zona</h5>
                         <p class="texto-suave mb-0">Encuentra el día y el horario de recolección de tu calle.</p>
                     </div>
@@ -434,9 +403,6 @@
                 <div class="col-md-4">
                     <div class="tarjeta tarjeta-elevable h-100 p-4 p-lg-5">
                         <div class="circulo-paso rounded-circle d-inline-flex align-items-center justify-content-center mb-4">2</div>
-                        <div class="icono-paso d-inline-flex align-items-center justify-content-center mb-3">
-                            <i class="bi bi-truck"></i>
-                        </div>
                         <h5 class="fw-bold">Espera el camión</h5>
                         <p class="texto-suave mb-0">Saca tus residuos en el turno programado para tu sector.</p>
                     </div>
@@ -445,9 +411,6 @@
                 <div class="col-md-4">
                     <div class="tarjeta tarjeta-elevable h-100 p-4 p-lg-5">
                         <div class="circulo-paso rounded-circle d-inline-flex align-items-center justify-content-center mb-4">3</div>
-                        <div class="icono-paso d-inline-flex align-items-center justify-content-center mb-3">
-                            <i class="bi bi-star"></i>
-                        </div>
                         <h5 class="fw-bold">Califica el servicio</h5>
                         <p class="texto-suave mb-0">Tu opinión nos ayuda a corregir rutas y turnos.</p>
                     </div>
@@ -467,8 +430,7 @@
                 </div>
 
                 <div class="col-lg-6">
-                    <span class="etiqueta-seccion mb-3">Separa en casa</span>
-                    <h2 class="fw-bold mt-3 mb-3" style="letter-spacing: -.02em;">
+                    <h2 class="fw-bold mb-3" style="letter-spacing: -.02em;">
                         Separar tus residuos acelera toda la ruta
                     </h2>
                     <p class="texto-suave mb-4">
@@ -507,8 +469,7 @@
 
                 <div class="col-lg-7 order-lg-1">
                     <div class="tarjeta-buscador p-4 p-md-5">
-                        <span class="etiqueta-seccion mb-3">Zonas de cobertura</span>
-                        <h3 class="fw-bold mt-3 mb-2" style="letter-spacing: -.02em;">Consulta tu zona</h3>
+                        <h3 class="fw-bold mb-2" style="letter-spacing: -.02em;">¿Qué día pasa el camión por tu calle?</h3>
                         <p class="texto-suave mb-4">
                             Escribe tu dirección o el nombre de tu urbanización para ver el día
                             y el turno en que pasa la unidad.
@@ -529,10 +490,6 @@
                             </div>
                         </form>
 
-                        <p class="texto-suave small mb-0 mt-3">
-                            <i class="bi bi-info-circle me-1"></i>
-                            24 zonas cubiertas en el distrito, de lunes a sábado.
-                        </p>
                     </div>
                 </div>
             </div>
@@ -543,14 +500,12 @@
     <section id="resenas" class="py-5 fondo-blanco">
         <div class="container py-4">
             <div class="text-center mb-5">
-                <span class="etiqueta-seccion mb-3">Lo que dicen los vecinos</span>
-                <h2 class="titulo-seccion mt-3">Reseñas recientes</h2>
+                <h2 class="titulo-seccion">Reseñas recientes</h2>
             </div>
 
             <div class="row g-4">
                 <div class="col-md-4">
                     <div class="tarjeta tarjeta-elevable h-100 p-4 d-flex flex-column">
-                        <div class="comilla-resena mb-2"><i class="bi bi-quote"></i></div>
                         <p class="mb-4">El camión llegó puntual en el turno de la mañana.</p>
 
                         <div class="d-flex align-items-center mt-auto">
@@ -572,7 +527,6 @@
 
                 <div class="col-md-4">
                     <div class="tarjeta tarjeta-elevable h-100 p-4 d-flex flex-column">
-                        <div class="comilla-resena mb-2"><i class="bi bi-quote"></i></div>
                         <p class="mb-4">Faltó recojo en una calle de mi urbanización.</p>
 
                         <div class="d-flex align-items-center mt-auto">
@@ -594,7 +548,6 @@
 
                 <div class="col-md-4">
                     <div class="tarjeta tarjeta-elevable h-100 p-4 d-flex flex-column">
-                        <div class="comilla-resena mb-2"><i class="bi bi-quote"></i></div>
                         <p class="mb-4">Buen servicio, el personal fue muy amable.</p>
 
                         <div class="d-flex align-items-center mt-auto">
