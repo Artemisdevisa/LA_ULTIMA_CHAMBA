@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\VehiculoFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class Vehiculo extends Model
+{
+    /** @use HasFactory<VehiculoFactory> */
+    use HasFactory;
+
+    protected $table = 'vehicle';
+
+    protected $fillable = [
+        'placa',
+        'anio',
+        'capacidad_ocupantes',
+        'capacidad_carga',
+        'descripcion',
+        'estado',
+        'modelo_id',
+        'color_id',
+        'tipo_vehiculo_id',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'estado' => 'boolean',
+        ];
+    }
+
+    public function modelo(): BelongsTo
+    {
+        return $this->belongsTo(Modelo::class);
+    }
+
+    public function color(): BelongsTo
+    {
+        return $this->belongsTo(ColorVehiculo::class, 'color_id');
+    }
+
+    public function tipo(): BelongsTo
+    {
+        return $this->belongsTo(TipoVehiculo::class, 'tipo_vehiculo_id');
+    }
+}

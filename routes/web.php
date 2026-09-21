@@ -1,7 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\FuncionController;
+use App\Http\Controllers\VehiculoController;
+use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'InicioRsu')->name('inicio');
 
@@ -12,7 +13,10 @@ Route::prefix('panel')->name('panel.')->group(function () {
 
     Route::prefix('vehiculos')->name('vehiculos.')->group(function () {
         Route::view('/', 'panel.vehiculos.Index')->name('index');
-        Route::view('/listado', 'panel.vehiculos.Listado')->name('listado');
+        Route::get('/listado', [VehiculoController::class, 'index'])->name('listado');
+        Route::post('/listado', [VehiculoController::class, 'store'])->name('listado.store');
+        Route::put('/listado/{vehiculo}', [VehiculoController::class, 'update'])->name('listado.update');
+        Route::delete('/listado/{vehiculo}', [VehiculoController::class, 'destroy'])->name('listado.destroy');
         Route::view('/marcas', 'panel.vehiculos.Marcas')->name('marcas');
         Route::view('/modelos', 'panel.vehiculos.Modelos')->name('modelos');
         Route::view('/colores', 'panel.vehiculos.Colores')->name('colores');
