@@ -1,7 +1,11 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AsistenciaController;
+use App\Http\Controllers\ContratoController;
 use App\Http\Controllers\FuncionController;
+use App\Http\Controllers\PersonalController;
+use App\Http\Controllers\VacacionController;
+use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'InicioRsu')->name('inicio');
 
@@ -22,28 +26,20 @@ Route::prefix('panel')->name('panel.')->group(function () {
     Route::prefix('personal')->name('personal.')->group(function () {
         Route::view('/', 'panel.personal.Index')->name('index');
 
-        Route::view('/listado', 'panel.EnConstruccion', [
-            'modulo' => 'Personal',
-            'descripcion' => 'Gestión del personal operativo',
-        ])->name('listado');
+        Route::resource('listado', PersonalController::class)
+            ->parameters(['listado' => 'personal']);
 
         Route::resource('funciones', FuncionController::class)
             ->parameters(['funciones' => 'funcion']);
 
-        Route::view('/contratos', 'panel.EnConstruccion', [
-            'modulo' => 'Contratos',
-            'descripcion' => 'Contratos del personal',
-        ])->name('contratos');
+        Route::resource('contratos', ContratoController::class)
+            ->parameters(['contratos' => 'contrato']);
 
-        Route::view('/vacaciones', 'panel.EnConstruccion', [
-            'modulo' => 'Vacaciones',
-            'descripcion' => 'Vacaciones del personal',
-        ])->name('vacaciones');
+        Route::resource('vacaciones', VacacionController::class)
+            ->parameters(['vacaciones' => 'vacacion']);
 
-        Route::view('/asistencias', 'panel.EnConstruccion', [
-            'modulo' => 'Asistencias',
-            'descripcion' => 'Asistencia diaria del personal',
-        ])->name('asistencias');
+        Route::resource('asistencias', AsistenciaController::class)
+            ->parameters(['asistencias' => 'asistencia']);
     });
 
     Route::view('/zonas', 'panel.EnConstruccion', [

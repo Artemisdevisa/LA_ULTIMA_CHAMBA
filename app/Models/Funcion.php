@@ -2,18 +2,29 @@
 
 namespace App\Models;
 
+use Database\Factories\FuncionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Funcion extends Model
 {
-    /** @use HasFactory<\Database\Factories\FuncionFactory> */
+    /** @use HasFactory<FuncionFactory> */
     use HasFactory;
+
     protected $table = 'funciones';
+
     protected $fillable = ['nombre', 'descripcion', 'es_predefinida'];
-    protected function casts(): array{
+
+    protected function casts(): array
+    {
         return [
-            'es_predefinida' => 'boolean'
+            'es_predefinida' => 'boolean',
         ];
+    }
+
+    public function personal(): HasMany
+    {
+        return $this->hasMany(Personal::class);
     }
 }

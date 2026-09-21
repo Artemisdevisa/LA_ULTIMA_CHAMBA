@@ -25,12 +25,6 @@
                 @enderror
             </div>
 
-            <div class="form-check mb-4">
-                <input type="hidden" name="es_predefinida" value="0">
-                <input type="checkbox" name="es_predefinida" id="es_predefinida" class="form-check-input" value="1" @checked(old('es_predefinida'))>
-                <label for="es_predefinida" class="form-check-label">Función predefinida</label>
-            </div>
-
             <div class="d-flex gap-2">
                 <button type="submit" class="btn btn-verde">
                     <i class="bi bi-check-lg me-1"></i> Guardar
