@@ -1,0 +1,89 @@
+<style>
+    .etiqueta {
+        display: inline-block;
+        padding: .2rem .6rem;
+        border-radius: 999px;
+        font-size: .72rem;
+        font-weight: 600;
+        line-height: 1.4;
+    }
+
+    .etiqueta-verde {
+        background-color: #DCFCE7;
+        color: #15803D;
+    }
+
+    .etiqueta-ambar {
+        background-color: #FEF3C7;
+        color: #B45309;
+    }
+
+    .etiqueta-azul {
+        background-color: #DBEAFE;
+        color: #1D4ED8;
+    }
+
+    .etiqueta-roja {
+        background-color: #FEE2E2;
+        color: #B91C1C;
+    }
+
+    .etiqueta-gris {
+        background-color: #F1F5F9;
+        color: var(--color-muted);
+    }
+
+    /* ---------- Tabla ---------- */
+    .tabla-panel {
+        --bs-table-hover-bg: var(--color-light-bg);
+        margin-bottom: 0;
+    }
+
+    .tabla-panel thead th {
+        background-color: var(--color-light-bg);
+        color: var(--color-dark);
+        font-weight: 700;
+        font-size: .75rem;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        white-space: nowrap;
+        border-bottom: 1px solid var(--color-border);
+    }
+
+    .tabla-panel th,
+    .tabla-panel td {
+        border-color: var(--color-border);
+        vertical-align: middle;
+        padding-top: .85rem;
+        padding-bottom: .85rem;
+    }
+
+    .tabla-panel tbody tr:last-child td {
+        border-bottom: 0;
+    }
+
+    /* ---------- Foto del personal ---------- */
+    .foto-personal {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 1px solid var(--color-border);
+    }
+
+    .foto-personal-grande {
+        width: 120px;
+        height: 120px;
+        border-radius: .75rem;
+        object-fit: cover;
+        border: 1px solid var(--color-border);
+    }
+
+    .foto-vacia {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background-color: var(--color-light-bg);
+        color: var(--color-muted);
+    }
+</style>

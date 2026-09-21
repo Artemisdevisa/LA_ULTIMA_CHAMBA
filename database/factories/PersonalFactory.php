@@ -1,0 +1,32 @@
+<?php
+
+namespace Database\Factories;
+
+use App\Models\Funcion;
+use App\Models\Personal;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/**
+ * @extends Factory<Personal>
+ */
+class PersonalFactory extends Factory
+{
+    /**
+     * Define the model's default state.
+     *
+     * @return array<string, mixed>
+     */
+    public function definition(): array
+    {
+        return [
+            'nombre' => fake()->name(),
+            'dni' => fake()->unique()->numerify('########'),
+            'licencia' => null,
+            'email' => fake()->unique()->safeEmail(),
+            'direccion' => fake()->address(),
+            'fecha_nacimiento' => fake()->dateTimeBetween('-60 years', '-20 years')->format('Y-m-d'),
+            'imagen' => null,
+            'funcion_id' => Funcion::factory(),
+        ];
+    }
+}

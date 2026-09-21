@@ -5,58 +5,12 @@
 @section('role', 'Gestión de funciones del personal')
 
 @push('estilos')
-    <style>
-        .etiqueta {
-            display: inline-block;
-            padding: .2rem .6rem;
-            border-radius: 999px;
-            font-size: .72rem;
-            font-weight: 600;
-            line-height: 1.4;
-        }
-
-        .etiqueta-azul {
-            background-color: #DBEAFE;
-            color: #1D4ED8;
-        }
-
-        .etiqueta-gris {
-            background-color: #F1F5F9;
-            color: var(--color-muted);
-        }
-
-        /* ---------- Tabla ---------- */
-        .tabla-funciones {
-            --bs-table-hover-bg: var(--color-light-bg);
-            margin-bottom: 0;
-        }
-
-        .tabla-funciones thead th {
-            background-color: var(--color-light-bg);
-            color: var(--color-dark);
-            font-weight: 700;
-            font-size: .75rem;
-            text-transform: uppercase;
-            letter-spacing: .04em;
-            white-space: nowrap;
-            border-bottom: 1px solid var(--color-border);
-        }
-
-        .tabla-funciones th,
-        .tabla-funciones td {
-            border-color: var(--color-border);
-            vertical-align: middle;
-            padding-top: .85rem;
-            padding-bottom: .85rem;
-        }
-
-        .tabla-funciones tbody tr:last-child td {
-            border-bottom: 0;
-        }
-    </style>
+    @include('panel.personal._estilos')
 @endpush
 
 @section('content')
+
+    @include('panel.personal._alertas')
 
     {{-- ============ BARRA DE ACCIONES ============ --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
@@ -74,12 +28,13 @@
     {{-- ============ TABLA DE FUNCIONES ============ --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table class="table table-hover tabla-funciones align-middle">
+            <table class="table table-hover tabla-panel align-middle">
                 <thead>
                     <tr>
                         <th scope="col">Nombre</th>
                         <th scope="col">Descripción</th>
                         <th scope="col">Tipo</th>
+                        <th scope="col">Personal</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
@@ -98,23 +53,26 @@
                                 @endif
                             </td>
 
+                            <td>{{ $funcion->personal_count }}</td>
+
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
-                                    <a href="#" class="btn btn-sm btn-outline-oscuro" title="Ver detalle">
+                                    <a href="{{ route('panel.personal.funciones.show', $funcion) }}" class="btn btn-sm btn-outline-oscuro" title="Ver detalle">
                                         <i class="bi bi-eye"></i>
                                     </a>
-                                    <a href="#" class="btn btn-sm btn-outline-neutro" title="Editar">
+                                    <a href="{{ route('panel.personal.funciones.edit', $funcion) }}" class="btn btn-sm btn-outline-neutro" title="Editar">
                                         <i class="bi bi-pencil"></i>
                                     </a>
-                                    <a href="#" class="btn btn-sm btn-outline-rojo" title="Eliminar">
-                                        <i class="bi bi-trash"></i>
-                                    </a>
+                                    @include('panel.personal._eliminar', [
+                                        'ruta' => route('panel.personal.funciones.destroy', $funcion),
+                                        'mensaje' => '¿Estás seguro de que deseas eliminar esta función?',
+                                    ])
                                 </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="text-center texto-suave py-4">
+                            <td colspan="5" class="text-center texto-suave py-4">
                                 Aún no hay funciones registradas.
                             </td>
                         </tr>

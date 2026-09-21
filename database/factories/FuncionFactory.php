@@ -18,7 +18,14 @@ class FuncionFactory extends Factory
     public function definition(): array
     {
         return [
-            //
+            'nombre' => fake()->unique()->jobTitle(),
+            'descripcion' => fake()->sentence(),
+            'es_predefinida' => false,
         ];
+    }
+
+    public function predefinida(): static
+    {
+        return $this->state(['es_predefinida' => true]);
     }
 }
