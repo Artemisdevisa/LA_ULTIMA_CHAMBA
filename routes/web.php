@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\FuncionController;
 
 Route::view('/', 'InicioRsu')->name('inicio');
 
@@ -18,10 +19,32 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::view('/tipos', 'panel.vehiculos.Tipos')->name('tipos');
     });
 
-    Route::view('/personal', 'panel.EnConstruccion', [
-        'modulo' => 'Personal',
-        'descripcion' => 'Gestión del personal operativo',
-    ])->name('personal');
+    Route::prefix('personal')->name('personal.')->group(function () {
+        Route::view('/', 'panel.personal.Index')->name('index');
+
+        Route::view('/listado', 'panel.EnConstruccion', [
+            'modulo' => 'Personal',
+            'descripcion' => 'Gestión del personal operativo',
+        ])->name('listado');
+
+        Route::resource('funciones', FuncionController::class)
+            ->parameters(['funciones' => 'funcion']);
+
+        Route::view('/contratos', 'panel.EnConstruccion', [
+            'modulo' => 'Contratos',
+            'descripcion' => 'Contratos del personal',
+        ])->name('contratos');
+
+        Route::view('/vacaciones', 'panel.EnConstruccion', [
+            'modulo' => 'Vacaciones',
+            'descripcion' => 'Vacaciones del personal',
+        ])->name('vacaciones');
+
+        Route::view('/asistencias', 'panel.EnConstruccion', [
+            'modulo' => 'Asistencias',
+            'descripcion' => 'Asistencia diaria del personal',
+        ])->name('asistencias');
+    });
 
     Route::view('/zonas', 'panel.EnConstruccion', [
         'modulo' => 'Zonas',

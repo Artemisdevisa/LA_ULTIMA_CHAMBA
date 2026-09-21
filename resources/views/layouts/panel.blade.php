@@ -248,7 +248,7 @@
         /** @var array<int, array{ruta: string, icono: string, texto: string, activo?: string, ancho?: bool}> $modulosSidebar */
         $modulosSidebar = [
             ['ruta' => 'panel.vehiculos.index', 'icono' => 'bi-truck',             'texto' => 'Vehículos', 'activo' => 'panel.vehiculos.*'],
-            ['ruta' => 'panel.personal',       'icono' => 'bi-person',             'texto' => 'Personal'],
+            ['ruta' => 'panel.personal.index', 'icono' => 'bi-person',             'texto' => 'Personal', 'activo' => 'panel.personal.*'],
             ['ruta' => 'panel.zonas',          'icono' => 'bi-geo-alt',            'texto' => 'Zonas'],
             ['ruta' => 'panel.programacion',   'icono' => 'bi-calendar',           'texto' => 'Programación'],
             ['ruta' => 'panel.turnos',         'icono' => 'bi-clock',              'texto' => 'Turnos'],
