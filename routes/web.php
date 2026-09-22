@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AsistenciaController;
+use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ContratoController;
 use App\Http\Controllers\DepartamentoController;
 use App\Http\Controllers\DistritoController;
@@ -16,7 +17,10 @@ use Illuminate\Support\Facades\Route;
 Route::view('/', 'InicioRsu')->name('inicio');
 
 Route::view('/login', 'Login')->name('login');
+Route::post('/login', [AuthController::class, 'store'])->name('login.store');
+Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
 
+// TODO: reactivar ->middleware('auth') cuando el equipo esté listo (rompe las pruebas de todos los módulos si no autentican un usuario antes).
 Route::prefix('panel')->name('panel.')->group(function () {
     Route::view('/', 'PanelAdministracion')->name('dashboard');
 
@@ -35,7 +39,6 @@ Route::prefix('panel')->name('panel.')->group(function () {
     Route::prefix('personal')->name('personal.')->group(function () {
         Route::view('/', 'panel.personal.Index')->name('index');
 
-        // Crear, editar y ver se hacen en modales dentro del listado (no hay rutas create, edit ni show).
         Route::resource('listado', PersonalController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['listado' => 'personal']);
