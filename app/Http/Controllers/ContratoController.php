@@ -7,19 +7,18 @@ use App\Models\Personal;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
 
 class ContratoController extends Controller
 {
     /**
      * Display a listing of the resource.
      */
-    public function index(): View
+    public function index()
     {
-        return view('panel.personal.contratos.Index', [
-            'contratos' => Contrato::with('personal')->latest('fecha_inicio')->paginate(10),
-            'personal' => Personal::ordenado()->get(),
-        ]);
+        $contratos = Contrato::with('personal')->latest('fecha_inicio')->paginate(10);
+        $personal = Personal::ordenado()->get();
+
+        return view('panel.personal.contratos.Index', ['contratos' => $contratos, 'personal' => $personal]);
     }
 
     /**
@@ -27,8 +26,12 @@ class ContratoController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $datos = $request->validate(['personal_id' => 'required|exists:personal,id'] + $this->reglas($request));
-
+        $datos = $request->validate([
+            'personal_id' => ['required', 'exists:personal,id'],
+            'tipo' => ['required', Rule::in(Contrato::TIPOS)],
+            'fecha_inicio' => ['required', 'date'],
+            'fecha_termino' => ['nullable', 'date', 'after_or_equal:fecha_inicio', Rule::requiredIf($request->input('tipo') === Contrato::TIPO_EVENTUAL)],
+        ]);
         Contrato::create($datos);
 
         return redirect()->route('panel.personal.contratos.index')->with('exito', 'Contrato registrado correctamente.');
@@ -39,7 +42,12 @@ class ContratoController extends Controller
      */
     public function update(Request $request, Contrato $contrato): RedirectResponse
     {
-        $contrato->update($request->validate($this->reglas($request)));
+        $datos = $request->validate([
+            'tipo' => ['required', Rule::in(Contrato::TIPOS)],
+            'fecha_inicio' => ['required', 'date'],
+            'fecha_termino' => ['nullable', 'date', 'after_or_equal:fecha_inicio', Rule::requiredIf($request->input('tipo') === Contrato::TIPO_EVENTUAL)],
+        ]);
+        $contrato->update($datos);
 
         return redirect()->route('panel.personal.contratos.index')->with('exito', 'Contrato actualizado correctamente.');
     }
@@ -52,24 +60,5 @@ class ContratoController extends Controller
         $contrato->delete();
 
         return redirect()->route('panel.personal.contratos.index')->with('exito', 'Contrato eliminado correctamente.');
-    }
-
-    /**
-     * El contrato eventual siempre debe tener fecha de término.
-     *
-     * @return array<string, array<int, mixed>>
-     */
-    private function reglas(Request $request): array
-    {
-        return [
-            'tipo' => ['required', Rule::in(Contrato::TIPOS)],
-            'fecha_inicio' => ['required', 'date'],
-            'fecha_termino' => [
-                'nullable',
-                'date',
-                'after_or_equal:fecha_inicio',
-                Rule::requiredIf($request->input('tipo') === Contrato::TIPO_EVENTUAL),
-            ],
-        ];
     }
 }

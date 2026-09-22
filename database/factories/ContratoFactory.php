@@ -21,21 +21,8 @@ class ContratoFactory extends Factory
         return [
             'personal_id' => Personal::factory(),
             'tipo' => Contrato::TIPO_PERMANENTE,
-            'fecha_inicio' => now()->startOfYear()->toDateString(),
+            'fecha_inicio' => now()->toDateString(),
             'fecha_termino' => null,
         ];
-    }
-
-    public function nombrado(): static
-    {
-        return $this->state(['tipo' => Contrato::TIPO_NOMBRADO]);
-    }
-
-    public function eventual(): static
-    {
-        return $this->state([
-            'tipo' => Contrato::TIPO_EVENTUAL,
-            'fecha_termino' => now()->startOfYear()->addMonths(2)->toDateString(),
-        ]);
     }
 }

@@ -12,25 +12,32 @@ class Contrato extends Model
     /** @use HasFactory<ContratoFactory> */
     use HasFactory;
 
+    protected $table = 'contratos';
+
+    protected $fillable = [
+        'personal_id',
+        'tipo',
+        'fecha_inicio',
+        'fecha_termino',
+    ];
+
     public const TIPO_NOMBRADO = 'nombrado';
 
     public const TIPO_PERMANENTE = 'permanente';
 
     public const TIPO_EVENTUAL = 'eventual';
 
-    /** @var list<string> */
-    public const TIPOS = [self::TIPO_NOMBRADO, self::TIPO_PERMANENTE, self::TIPO_EVENTUAL];
+    public const TIPOS = [
+        self::TIPO_NOMBRADO,
+        self::TIPO_PERMANENTE,
+        self::TIPO_EVENTUAL,
+    ];
 
-    /** @var list<string> */
-    public const TIPOS_CON_VACACIONES = [self::TIPO_NOMBRADO, self::TIPO_PERMANENTE];
+    public const TIPOS_CON_VACACIONES = [
+        self::TIPO_NOMBRADO,
+        self::TIPO_PERMANENTE,
+    ];
 
-    protected $table = 'contratos';
-
-    protected $fillable = ['personal_id', 'tipo', 'fecha_inicio', 'fecha_termino'];
-
-    /**
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
