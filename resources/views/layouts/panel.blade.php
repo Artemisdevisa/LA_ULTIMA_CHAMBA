@@ -256,11 +256,11 @@
         $modulosSidebar = [
             ['ruta' => 'panel.vehiculos.index', 'icono' => 'bi-truck',             'texto' => 'Vehículos', 'activo' => 'panel.vehiculos.*'],
             ['ruta' => 'panel.personal.index', 'icono' => 'bi-person',             'texto' => 'Personal', 'activo' => 'panel.personal.*'],
-            ['ruta' => 'panel.zonas',          'icono' => 'bi-geo-alt',            'texto' => 'Zonas'],
+            ['ruta' => 'panel.zonas.index',    'icono' => 'bi-geo-alt',            'texto' => 'Zonas', 'activo' => 'panel.zonas.*'],
             ['ruta' => 'panel.programacion',   'icono' => 'bi-calendar',           'texto' => 'Programación'],
             ['ruta' => 'panel.turnos',         'icono' => 'bi-clock',              'texto' => 'Turnos'],
             ['ruta' => 'panel.recorridos',     'icono' => 'bi-signpost',           'texto' => 'Recorridos'],
-            ['ruta' => 'panel.usuarios-roles', 'icono' => 'bi-people',             'texto' => 'Usuarios y Roles'],
+            ['ruta' => 'panel.usuarios-roles.index', 'icono' => 'bi-people',        'texto' => 'Usuarios y Roles', 'activo' => 'panel.usuarios-roles.*'],
             ['ruta' => 'panel.resenas',        'icono' => 'bi-star',               'texto' => 'Reseñas'],
             ['ruta' => 'panel.reportes',       'icono' => 'bi-file-earmark-text',  'texto' => 'Reportes', 'ancho' => true],
         ];

@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $this->call(FuncionSeeder::class);
+        $this->call(ZonaGeograficaSeeder::class);
 
         // User::factory(10)->create();
 

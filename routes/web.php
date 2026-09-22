@@ -2,8 +2,13 @@
 
 use App\Http\Controllers\AsistenciaController;
 use App\Http\Controllers\ContratoController;
+use App\Http\Controllers\DepartamentoController;
+use App\Http\Controllers\DistritoController;
 use App\Http\Controllers\FuncionController;
 use App\Http\Controllers\PersonalController;
+use App\Http\Controllers\ProvinciaController;
+use App\Http\Controllers\RolController;
+use App\Http\Controllers\UsuarioRolController;
 use App\Http\Controllers\VacacionController;
 use App\Http\Controllers\VehiculoController;
 use Illuminate\Support\Facades\Route;
@@ -53,10 +58,21 @@ Route::prefix('panel')->name('panel.')->group(function () {
             ->parameters(['asistencias' => 'asistencia']);
     });
 
-    Route::view('/zonas', 'panel.EnConstruccion', [
-        'modulo' => 'Zonas',
-        'descripcion' => 'Zonas de cobertura del distrito',
-    ])->name('zonas');
+    Route::prefix('zonas')->name('zonas.')->group(function () {
+        Route::view('/', 'panel.zonas.Index')->name('index');
+
+        Route::resource('departamentos', DepartamentoController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
+            ->parameters(['departamentos' => 'departamento']);
+
+        Route::resource('provincias', ProvinciaController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
+            ->parameters(['provincias' => 'provincia']);
+
+        Route::resource('distritos', DistritoController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
+            ->parameters(['distritos' => 'distrito']);
+    });
 
     Route::view('/programacion', 'panel.EnConstruccion', [
         'modulo' => 'Programación',
@@ -73,10 +89,18 @@ Route::prefix('panel')->name('panel.')->group(function () {
         'descripcion' => 'Recorridos de las unidades',
     ])->name('recorridos');
 
-    Route::view('/usuarios-roles', 'panel.EnConstruccion', [
-        'modulo' => 'Usuarios y Roles',
-        'descripcion' => 'Cuentas de acceso y permisos',
-    ])->name('usuarios-roles');
+    Route::prefix('usuarios-roles')->name('usuarios-roles.')->group(function () {
+        Route::view('/', 'panel.usuariosRoles.Index')->name('index');
+
+        Route::resource('roles', RolController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
+            ->parameters(['roles' => 'rol']);
+
+        // No es un CRUD de "usuario_roles": solo se lista a los usuarios y se
+        // actualizan los roles que tiene marcados cada uno (ver UsuarioRolController).
+        Route::get('usuarios', [UsuarioRolController::class, 'index'])->name('usuarios.index');
+        Route::put('usuarios/{usuario}', [UsuarioRolController::class, 'update'])->name('usuarios.update');
+    });
 
     Route::view('/resenas', 'panel.EnConstruccion', [
         'modulo' => 'Reseñas',
