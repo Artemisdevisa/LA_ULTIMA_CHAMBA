@@ -20,7 +20,7 @@ class PersonalController extends Controller
     {
         $busqueda = trim((string) $request->query('q'));
 
-        $personal = Personal::with('funcion')
+        $personal = Personal::with(['funcion', 'contratos', 'vacaciones'])
             ->when($busqueda !== '', fn ($consulta) => $consulta->buscar($busqueda))
             ->ordenado()
             ->paginate(10)
@@ -47,20 +47,6 @@ class PersonalController extends Controller
         Personal::create($datos);
 
         return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal registrado correctamente.');
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(Personal $personal): View
-    {
-        $personal->load([
-            'funcion',
-            'contratos' => fn ($contratos) => $contratos->latest('fecha_inicio'),
-            'vacaciones' => fn ($vacaciones) => $vacaciones->latest('anio'),
-        ]);
-
-        return view('panel.personal.listado.Show', ['personal' => $personal]);
     }
 
     /**
@@ -117,16 +103,18 @@ class PersonalController extends Controller
             'licencia_clase' => [
                 Rule::requiredIf($esConductor),
                 'nullable',
-                Rule::in(array_keys(Personal::CLASES_DE_LICENCIA)),
+                Rule::in(Personal::CLASES_DE_LICENCIA),
             ],
             'licencia_categoria' => [
                 Rule::requiredIf($esConductor),
                 'nullable',
-                Rule::in(Personal::categoriasDeLicencia()),
+                Rule::in(array_keys(Personal::CATEGORIAS_DE_LICENCIA)),
+                // La categoría debe existir en la clase elegida (por ejemplo, la IIc solo existe en la clase B).
                 function (string $atributo, mixed $categoria, Closure $fallar) use ($request) {
                     $clase = $request->input('licencia_clase');
+                    $clasesDeLaCategoria = Personal::CATEGORIAS_DE_LICENCIA[$categoria] ?? [];
 
-                    if (isset(Personal::CLASES_DE_LICENCIA[$clase]) && ! array_key_exists($categoria, Personal::CLASES_DE_LICENCIA[$clase])) {
+                    if ($clase && ! in_array($clase, $clasesDeLaCategoria)) {
                         $fallar("La categoría {$categoria} no existe en la clase {$clase}.");
                     }
                 },

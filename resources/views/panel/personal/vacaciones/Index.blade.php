@@ -71,8 +71,8 @@
         </div>
     </div>
 
-    <div class="mt-4 d-flex justify-content-center">
-        {{ $vacaciones->links('pagination::bootstrap-5') }}
+    <div class="mt-4">
+        {{ $vacaciones->links() }}
     </div>
 
     {{-- Modal para crear y editar vacaciones --}}

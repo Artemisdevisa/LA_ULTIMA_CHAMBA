@@ -86,4 +86,27 @@
         background-color: var(--color-light-bg);
         color: var(--color-muted);
     }
+
+    /* ---------- Paginación (mismos colores que Vehículos) ---------- */
+    .page-link {
+        color: var(--color-dark);
+        border-color: var(--color-border);
+    }
+
+    .page-link:hover {
+        color: var(--color-primary);
+        background-color: var(--color-primary-soft);
+        border-color: var(--color-border);
+    }
+
+    .page-item.active .page-link {
+        background-color: var(--color-primary);
+        border-color: var(--color-primary);
+        color: var(--color-white);
+    }
+
+    .page-item.disabled .page-link {
+        color: var(--color-muted);
+        border-color: var(--color-border);
+    }
 </style>

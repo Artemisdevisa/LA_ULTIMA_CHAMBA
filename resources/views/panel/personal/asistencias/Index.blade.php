@@ -128,8 +128,8 @@
         </div>
     </div>
 
-    <div class="mt-4 d-flex justify-content-center">
-        {{ $asistencias->links('pagination::bootstrap-5') }}
+    <div class="mt-4">
+        {{ $asistencias->links() }}
     </div>
 
     {{-- Modal para crear y editar una asistencia --}}

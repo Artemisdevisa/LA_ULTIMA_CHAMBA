@@ -80,8 +80,8 @@
         </div>
     </div>
 
-    <div class="mt-4 d-flex justify-content-center">
-        {{ $contratos->links('pagination::bootstrap-5') }}
+    <div class="mt-4">
+        {{ $contratos->links() }}
     </div>
 
     {{-- Modal para crear y editar un contrato --}}

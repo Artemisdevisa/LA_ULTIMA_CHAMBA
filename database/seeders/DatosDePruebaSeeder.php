@@ -1,0 +1,214 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Asistencia;
+use App\Models\Contrato;
+use App\Models\Funcion;
+use App\Models\Personal;
+use App\Models\Vacacion;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Seeder;
+
+/**
+ * Datos de prueba realistas para el módulo de personal (10 personas de una cuadrilla de recolección).
+ *
+ * Se puede ejecutar varias veces sin duplicar nada: cada registro se identifica por su DNI, o por
+ * persona + fecha / año. Los contratos eventuales duran el mes actual, para que las asistencias
+ * recientes siempre caigan dentro de un contrato vigente.
+ *
+ * Uso: php artisan db:seed --class=DatosDePruebaSeeder
+ */
+class DatosDePruebaSeeder extends Seeder
+{
+    private const MES_ACTUAL = 'mes-actual';
+
+    /**
+     * @var array<string, string>
+     */
+    private const FUNCIONES_PERSONALIZADAS = [
+        'Supervisor' => 'Supervisa las cuadrillas y el cumplimiento de las rutas.',
+        'Barrendero' => 'Limpieza y barrido de calles y espacios públicos.',
+    ];
+
+    /**
+     * Nombres, apellidos, DNI (ficticios, serie 7000000x), nacimiento, función, licencia [clase, categoría],
+     * tipo de contrato, inicio, término y dirección.
+     *
+     * @var list<array<int, mixed>>
+     */
+    private const PERSONAL = [
+        ['Juan Carlos', 'Quispe', 'Mamani', '70000001', '1984-03-15', 'Conductor', ['A', 'IIIb'], 'nombrado', '2015-03-01', null, 'Av. Augusto B. Leguía 450, José Leonardo Ortiz'],
+        ['Luis Alberto', 'Chávez', 'Rojas', '70000002', '1979-11-02', 'Conductor', ['A', 'IIIc'], 'permanente', '2018-01-15', null, 'Jr. San Martín 215, José Leonardo Ortiz'],
+        ['Segundo Manuel', 'Huamán', 'Fernández', '70000003', '1988-07-21', 'Conductor', ['A', 'IIIb'], 'permanente', '2020-06-01', null, 'Calle Los Pinos 128, José Leonardo Ortiz'],
+        ['Wilmer Edgar', 'Condori', 'Vásquez', '70000004', '1992-01-30', 'Conductor', ['B', 'IIc'], 'eventual', self::MES_ACTUAL, self::MES_ACTUAL, 'Av. Chiclayo 87, José Leonardo Ortiz'],
+        ['Rosa Elena', 'Flores', 'Ramírez', '70000005', '1990-05-09', 'Ayudante', null, 'permanente', '2021-02-01', null, 'Jr. Bolognesi 340, José Leonardo Ortiz'],
+        ['José Antonio', 'Díaz', 'Salazar', '70000006', '1995-08-14', 'Ayudante', null, 'eventual', self::MES_ACTUAL, self::MES_ACTUAL, 'Pasaje Las Flores 22, José Leonardo Ortiz'],
+        ['Carlos Enrique', 'Mendoza', 'Paredes', '70000007', '1987-12-03', 'Ayudante', null, 'eventual', self::MES_ACTUAL, self::MES_ACTUAL, 'Av. Perú 1020, José Leonardo Ortiz'],
+        ['Miriam Yesenia', 'Sánchez', 'Cabrera', '70000008', '1993-10-27', 'Ayudante', null, 'nombrado', '2012-05-01', null, 'Calle Real 76, José Leonardo Ortiz'],
+        ['Pedro Pablo', 'Ramos', 'Alarcón', '70000009', '1975-04-18', 'Supervisor', null, 'permanente', '2016-09-01', null, 'Jr. Elías Aguirre 560, José Leonardo Ortiz'],
+        ['Elena Marleni', 'Gonzales', 'Bustamante', '70000010', '1982-06-06', 'Barrendero', null, 'eventual', self::MES_ACTUAL, self::MES_ACTUAL, 'Av. Sáenz Peña 301, José Leonardo Ortiz'],
+    ];
+
+    /**
+     * Vacaciones: DNI, año respecto al actual (0 = este año, -1 = el anterior), días programados y pendientes.
+     * Solo personal nombrado o permanente, con un máximo de 30 días por año.
+     *
+     * @var list<array{0: string, 1: int, 2: int, 3: int}>
+     */
+    private const VACACIONES = [
+        ['70000001', -1, 30, 0],
+        ['70000001', 0, 10, 20],
+        ['70000002', 0, 30, 0],
+        ['70000003', 0, 15, 15],
+        ['70000005', 0, 0, 30],
+        ['70000008', 0, 20, 10],
+        ['70000009', 0, 5, 25],
+    ];
+
+    public function run(): void
+    {
+        $this->call(FuncionSeeder::class);
+
+        $funciones = $this->crearFunciones();
+
+        foreach (self::PERSONAL as $indice => $fila) {
+            [$nombres, $paterno, $materno, $dni, $nacimiento, $funcion, $licencia, $tipo, $inicio, $termino, $direccion] = $fila;
+
+            $persona = Personal::updateOrCreate(['dni' => $dni], [
+                'nombres' => $nombres,
+                'apellido_paterno' => $paterno,
+                'apellido_materno' => $materno,
+                'email' => $this->correo($nombres, $paterno),
+                'direccion' => $direccion,
+                'fecha_nacimiento' => $nacimiento,
+                'funcion_id' => $funciones[$funcion]->id,
+                'licencia' => $licencia ? 'Q'.$dni : null,
+                'licencia_clase' => $licencia[0] ?? null,
+                'licencia_categoria' => $licencia[1] ?? null,
+            ]);
+
+            $this->crearContrato($persona, $tipo, $this->fecha($inicio, inicioDeMes: true), $termino ? $this->fecha($termino, inicioDeMes: false) : null);
+            $this->crearAsistencias($persona, $indice);
+        }
+
+        $this->renovacionDeCarlos();
+        $this->crearVacaciones();
+    }
+
+    /**
+     * @return array<string, Funcion>
+     */
+    private function crearFunciones(): array
+    {
+        foreach (self::FUNCIONES_PERSONALIZADAS as $nombre => $descripcion) {
+            Funcion::firstOrCreate(['nombre' => $nombre], ['descripcion' => $descripcion]);
+        }
+
+        return Funcion::whereIn('nombre', ['Conductor', 'Ayudante', ...array_keys(self::FUNCIONES_PERSONALIZADAS)])
+            ->get()
+            ->keyBy('nombre')
+            ->all();
+    }
+
+    private function crearContrato(Personal $persona, string $tipo, string $inicio, ?string $termino): void
+    {
+        Contrato::updateOrCreate(
+            ['personal_id' => $persona->id, 'tipo' => $tipo, 'fecha_inicio' => $inicio],
+            ['fecha_termino' => $termino],
+        );
+    }
+
+    /**
+     * Carlos ya tuvo un contrato eventual el mes pasado, y este mes se lo renovaron.
+     */
+    private function renovacionDeCarlos(): void
+    {
+        $carlos = Personal::where('dni', '70000007')->firstOrFail();
+        $mesPasado = CarbonImmutable::today()->subMonthNoOverflow();
+
+        $this->crearContrato($carlos, Contrato::TIPO_EVENTUAL, $mesPasado->startOfMonth()->toDateString(), $mesPasado->endOfMonth()->toDateString());
+    }
+
+    private function crearVacaciones(): void
+    {
+        foreach (self::VACACIONES as [$dni, $desfase, $programados, $pendientes]) {
+            $persona = Personal::where('dni', $dni)->firstOrFail();
+
+            Vacacion::updateOrCreate(
+                ['personal_id' => $persona->id, 'anio' => CarbonImmutable::today()->year + $desfase],
+                ['dias_programados' => $programados, 'dias_pendientes' => $pendientes],
+            );
+        }
+    }
+
+    /**
+     * Asistencia de los últimos 4 días hábiles: casi todos presentes, con alguna tardanza y alguna falta.
+     * Es determinista (sin azar) para que el resultado sea siempre el mismo.
+     */
+    private function crearAsistencias(Personal $persona, int $indice): void
+    {
+        foreach ($this->ultimosDiasHabiles(4) as $posicion => $dia) {
+            $estado = match (true) {
+                ($indice * 3 + $posicion + 4) % 11 === 0 => 'falta',
+                ($indice + $posicion) % 5 === 0 => 'tardanza',
+                default => 'presente',
+            };
+
+            $hora = match ($estado) {
+                'falta' => null,
+                'tardanza' => sprintf('07:%02d', 20 + ($indice + $posicion * 5) % 25),
+                default => sprintf('06:%02d', 45 + ($indice * 7 + $posicion * 3) % 15),
+            };
+
+            Asistencia::updateOrCreate(
+                ['personal_id' => $persona->id, 'fecha' => $dia->toDateString()],
+                ['hora_marcado' => $hora, 'estado' => $estado],
+            );
+        }
+    }
+
+    /**
+     * @return list<CarbonImmutable>
+     */
+    private function ultimosDiasHabiles(int $cantidad): array
+    {
+        $dias = [];
+        $dia = CarbonImmutable::today();
+
+        while (count($dias) < $cantidad) {
+            if ($dia->isWeekday()) {
+                $dias[] = $dia;
+            }
+            $dia = $dia->subDay();
+        }
+
+        return $dias;
+    }
+
+    /**
+     * "mes-actual" se convierte en el primer o el último día de este mes; cualquier otra cosa es una fecha fija.
+     */
+    private function fecha(string $valor, bool $inicioDeMes): string
+    {
+        if ($valor !== self::MES_ACTUAL) {
+            return $valor;
+        }
+
+        $hoy = CarbonImmutable::today();
+
+        return ($inicioDeMes ? $hoy->startOfMonth() : $hoy->endOfMonth())->toDateString();
+    }
+
+    private function correo(string $nombres, string $paterno): string
+    {
+        $primerNombre = explode(' ', $nombres)[0];
+
+        return strtolower($this->sinTildes($primerNombre).'.'.$this->sinTildes($paterno)).'@example.com';
+    }
+
+    private function sinTildes(string $texto): string
+    {
+        return strtr($texto, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n', 'Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ñ' => 'N']);
+    }
+}

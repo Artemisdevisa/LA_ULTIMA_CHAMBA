@@ -4,32 +4,39 @@ namespace App\Models;
 
 use Database\Factories\PersonalFactory;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\Storage;
 
 class Personal extends Model
 {
     /** @use HasFactory<PersonalFactory> */
     use HasFactory;
 
-    /**
-     * Licencias que se aceptan para los conductores: solo las que sirven para los vehículos de la
-     * municipalidad. Clase A para camiones y clase B para moto carguera, con lo que permite cada categoría.
-     *
-     * @var array<string, array<string, string>>
-     */
-    public const CLASES_DE_LICENCIA = [
-        'A' => [
-            'IIIb' => 'Los de la A-I, A-IIa y A-IIb: camiones pesados, chasis cabinado, remolques, grúas y volquetes.',
-            'IIIc' => 'Máxima categoría: todos los vehículos de las categorías anteriores, incluidos los camiones.',
-        ],
-        'B' => [
-            'IIc' => 'Los de la B-IIa y B-IIb, más mototaxis y trimotos (3 ruedas), incluidas las de carga (moto carguera).',
-        ],
+    public const CLASES_DE_LICENCIA = ['A', 'B'];
+
+    public const CATEGORIAS_DE_LICENCIA = [
+        'I' => ['A', 'B'],
+        'IIa' => ['A', 'B'],
+        'IIb' => ['A', 'B'],
+        'IIc' => ['B'],
+        'IIIa' => ['A'],
+        'IIIb' => ['A'],
+        'IIIc' => ['A'],
+    ];
+
+    public const DESCRIPCIONES_DE_LICENCIA = [
+        'A-I' => 'Autos, camionetas y vehículos de carga ligera particulares (hasta 3.5 toneladas). Es la licencia base que se obtiene por primera vez.',
+        'A-IIa' => 'Taxis, transporte escolar, turístico, ambulancias y vehículos de emergencia.',
+        'A-IIb' => 'Microbuses y minibuses, o carga de hasta 12 toneladas.',
+        'A-IIIa' => 'Ómnibus urbanos e interurbanos de gran capacidad para transporte de pasajeros.',
+        'A-IIIb' => 'Vehículos de carga pesada mayores a 12 toneladas (remolques, volquetes, grúas).',
+        'A-IIIc' => 'La más completa: incluye todos los vehículos de las categorías anteriores y el transporte de materiales peligrosos.',
+        'B-I' => 'Vehículos no motorizados de 3 ruedas (triciclos) para transporte público especial de pasajeros.',
+        'B-IIa' => 'Bicimotos para transportar pasajeros o mercancías.',
+        'B-IIb' => 'Bicimotos y motocicletas de 2 ruedas o con sidecar.',
+        'B-IIc' => 'Mototaxis y trimotos motorizados dedicados al transporte de pasajeros o mercancías.',
     ];
 
     protected $table = 'personal';
@@ -49,26 +56,11 @@ class Personal extends Model
         'funcion_id',
     ];
 
-    /**
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [
             'fecha_nacimiento' => 'date:Y-m-d',
         ];
-    }
-
-    /**
-     * Nombre para mostrar: "Apellido paterno Apellido materno, Nombres".
-     */
-    protected function nombreCompleto(): Attribute
-    {
-        return Attribute::get(function () {
-            $apellidos = trim("{$this->apellido_paterno} {$this->apellido_materno}");
-
-            return $apellidos === '' ? $this->nombres : "{$apellidos}, {$this->nombres}";
-        });
     }
 
     public function funcion(): BelongsTo
@@ -91,21 +83,30 @@ class Personal extends Model
         return $this->hasMany(Asistencia::class);
     }
 
-    /**
-     * Orden alfabético por apellidos y luego por nombres.
-     */
-    public function scopeOrdenado(Builder $query): Builder
+    public function getNombreCompletoAttribute(): string
     {
-        return $query->orderBy('apellido_paterno')->orderBy('apellido_materno')->orderBy('nombres');
+        $apellidos = trim($this->apellido_paterno.' '.$this->apellido_materno);
+
+        if ($apellidos === '') {
+            return $this->nombres;
+        }
+
+        return $apellidos.', '.$this->nombres;
     }
 
-    /**
-     * Busca por nombres, apellidos o DNI. Cada palabra escrita debe coincidir con alguno de ellos.
-     */
-    public function scopeBuscar(Builder $query, string $texto): Builder
+    public function scopeOrdenado(Builder $consulta): Builder
     {
-        foreach (preg_split('/\s+/', trim($texto), -1, PREG_SPLIT_NO_EMPTY) as $palabra) {
-            $query->where(function (Builder $filtro) use ($palabra) {
+        return $consulta->orderBy('apellido_paterno')->orderBy('apellido_materno')->orderBy('nombres');
+    }
+
+    public function scopeBuscar(Builder $consulta, string $texto): Builder
+    {
+        foreach (explode(' ', trim($texto)) as $palabra) {
+            if ($palabra === '') {
+                continue;
+            }
+
+            $consulta->where(function (Builder $filtro) use ($palabra) {
                 $filtro->where('nombres', 'like', "%{$palabra}%")
                     ->orWhere('apellido_paterno', 'like', "%{$palabra}%")
                     ->orWhere('apellido_materno', 'like', "%{$palabra}%")
@@ -113,31 +114,61 @@ class Personal extends Model
             });
         }
 
-        return $query;
+        return $consulta;
     }
 
-    /**
-     * Solo el personal nombrado o con contrato permanente tiene vacaciones.
-     */
-    public function scopeConDerechoAVacaciones(Builder $query): Builder
+    public function scopeConDerechoAVacaciones(Builder $consulta): Builder
     {
-        return $query->whereHas('contratos', function (Builder $contratos) {
+        return $consulta->whereHas('contratos', function (Builder $contratos) {
             $contratos->whereIn('tipo', Contrato::TIPOS_CON_VACACIONES);
         });
     }
 
-    /**
-     * Todas las categorías de licencia, sin repetir.
-     *
-     * @return list<string>
-     */
-    public static function categoriasDeLicencia(): array
-    {
-        return array_values(array_unique(array_merge(...array_map('array_keys', array_values(self::CLASES_DE_LICENCIA)))));
-    }
-
     public function urlImagen(): ?string
     {
-        return $this->imagen ? Storage::disk('public')->url($this->imagen) : null;
+        if ($this->imagen === null) {
+            return null;
+        }
+
+        return asset('storage/'.$this->imagen);
+    }
+
+    public function resumenParaDetalle(): array
+    {
+        $contratos = [];
+        foreach ($this->contratos->sortByDesc('fecha_inicio') as $contrato) {
+            $contratos[] = [
+                'tipo' => ucfirst($contrato->tipo),
+                'inicio' => $contrato->fecha_inicio->format('d/m/Y'),
+                'termino' => $contrato->fecha_termino?->format('d/m/Y') ?? '—',
+            ];
+        }
+
+        $vacaciones = [];
+        foreach ($this->vacaciones->sortByDesc('anio') as $vacacion) {
+            $vacaciones[] = [
+                'anio' => $vacacion->anio,
+                'programados' => $vacacion->dias_programados,
+                'pendientes' => $vacacion->dias_pendientes,
+            ];
+        }
+
+        $licencia = '—';
+        if ($this->licencia) {
+            $licencia = $this->licencia.' — Clase '.$this->licencia_clase.', categoría '.$this->licencia_categoria;
+        }
+
+        return [
+            'foto' => $this->urlImagen(),
+            'nombre' => $this->nombre_completo,
+            'dni' => $this->dni,
+            'licencia' => $licencia,
+            'correo' => $this->email,
+            'direccion' => $this->direccion ?? '—',
+            'nacimiento' => $this->fecha_nacimiento->format('d/m/Y'),
+            'funcion' => $this->funcion->nombre,
+            'contratos' => $contratos,
+            'vacaciones' => $vacaciones,
+        ];
     }
 }
