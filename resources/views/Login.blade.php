@@ -201,6 +201,10 @@
             padding-right: 3rem;
         }
 
+        .campo-password .form-control.is-invalid {
+            background-image: none;
+        }
+
         .btn-ingresar {
             background-color: var(--color-primary);
             border: 1px solid var(--color-primary);
@@ -351,11 +355,17 @@
 
                         <form id="formLogin" method="POST" action="{{ route('login.store') }}">
                             @csrf
+
+                            @error('email')
+                                <div class="alert alert-danger py-2">{{ $message }}</div>
+                            @enderror
+
                             <div class="mb-3">
                                 <label for="email" class="form-label label-campo">EMAIL</label>
                                 <div class="campo">
                                     <i class="bi bi-envelope icono-campo"></i>
-                                    <input type="email" class="form-control" id="email" name="email"
+                                    <input type="email" class="form-control @error('email') is-invalid @enderror"
+                                           id="email" name="email" value="{{ old('email') }}"
                                            placeholder="nombre@muni.gob" autocomplete="username">
                                 </div>
                             </div>
@@ -364,8 +374,9 @@
                                 <label for="password" class="form-label label-campo">CONTRASEÑA</label>
                                 <div class="campo campo-password">
                                     <i class="bi bi-lock icono-campo"></i>
-                                    <input type="password" class="form-control" id="password" name="password"
-                                           placeholder="••••••••" autocomplete="current-password">
+                                    <input type="password" class="form-control @error('email') is-invalid @enderror"
+                                           id="password" name="password"
+                                           placeholder="Tu contraseña" autocomplete="current-password">
                                     <button class="btn btn-ojo" type="button" id="btnVerPassword"
                                             aria-label="Mostrar u ocultar la contraseña">
                                         <i class="bi bi-eye" id="iconoOjo"></i>

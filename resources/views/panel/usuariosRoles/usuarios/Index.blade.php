@@ -2,7 +2,7 @@
 
 @section('title', 'Usuarios - RECOLECTA')
 @section('greeting', 'Usuarios')
-@section('role', 'Roles asignados a cada usuario')
+@section('role', 'Cuentas de personal y de ciudadanos')
 
 @push('estilos')
     @include('panel.usuariosRoles._estilos')
@@ -25,64 +25,264 @@
         </div>
     </div>
 
-    {{-- ============ TABLA DE USUARIOS ============ --}}
-    <div class="tarjeta shadow-sm p-3 p-md-4">
-        <div class="table-responsive">
-            <table class="table table-hover tabla-panel align-middle">
-                <thead>
-                    <tr>
-                        <th scope="col">Usuario</th>
-                        <th scope="col">Correo</th>
-                        <th scope="col">Roles</th>
-                        <th scope="col" class="text-end">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($usuarios as $usuario)
-                        <tr>
-                            <td class="fw-bold">{{ $usuario->name }}</td>
+    <ul class="nav nav-tabs mb-3" id="tabsUsuarios" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="tab-personal-boton" data-bs-toggle="tab" data-bs-target="#tab-personal"
+                    type="button" role="tab" aria-controls="tab-personal" aria-selected="true">
+                Personal
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-ciudadanos-boton" data-bs-toggle="tab" data-bs-target="#tab-ciudadanos"
+                    type="button" role="tab" aria-controls="tab-ciudadanos" aria-selected="false">
+                Ciudadanos
+            </button>
+        </li>
+    </ul>
 
-                            <td class="texto-suave">{{ $usuario->email }}</td>
+    <div class="tab-content" id="contenidoTabsUsuarios">
 
-                            <td>
-                                @forelse ($usuario->roles as $rol)
-                                    <span class="etiqueta etiqueta-azul">{{ $rol->nombre }}</span>
-                                @empty
-                                    <span class="etiqueta etiqueta-gris">Sin roles</span>
-                                @endforelse
-                            </td>
+        {{-- ============ PESTAÑA: PERSONAL ============ --}}
+        <div class="tab-pane fade show active" id="tab-personal" role="tabpanel" aria-labelledby="tab-personal-boton">
+            <div class="tarjeta shadow-sm p-3 mb-3">
+                <div class="d-flex justify-content-end">
+                    <button type="button" class="btn btn-verde" data-crear="modalCuentaPersonal">
+                        <i class="bi bi-plus-lg me-1"></i> Nueva cuenta de personal
+                    </button>
+                </div>
+            </div>
 
-                            <td>
-                                <div class="d-flex gap-2 justify-content-end">
-                                    <button type="button" class="btn btn-sm btn-outline-neutro" title="Editar roles"
-                                            data-bs-toggle="modal" data-bs-target="#modalRoles{{ $usuario->id }}">
-                                        <i class="bi bi-pencil"></i>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="4" class="text-center texto-suave py-4">
-                                Aún no hay usuarios registrados.
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
+            <div class="tarjeta shadow-sm p-3 p-md-4">
+                <div class="table-responsive">
+                    <table class="table table-hover tabla-panel align-middle">
+                        <thead>
+                            <tr>
+                                <th scope="col">Nombre</th>
+                                <th scope="col">Función</th>
+                                <th scope="col">Correo</th>
+                                <th scope="col">Estado</th>
+                                <th scope="col">Rol</th>
+                                <th scope="col" class="text-end">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($personal as $usuario)
+                                <tr>
+                                    <td class="fw-bold">{{ $usuario->name }}</td>
+
+                                    <td>
+                                        @if ($usuario->personal)
+                                            <span class="etiqueta etiqueta-azul">{{ $usuario->personal->funcion->nombre }}</span>
+                                        @endif
+                                    </td>
+
+                                    <td class="texto-suave">{{ $usuario->email }}</td>
+
+                                    <td>
+                                        <span class="etiqueta {{ $usuario->activo ? 'etiqueta-verde' : 'etiqueta-gris' }}">
+                                            {{ $usuario->activo ? 'Activa' : 'Inactiva' }}
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        @forelse ($usuario->roles as $rol)
+                                            <span class="etiqueta etiqueta-azul">{{ $rol->nombre }}</span>
+                                        @empty
+                                            <span class="etiqueta etiqueta-gris">Sin rol</span>
+                                        @endforelse
+                                    </td>
+
+                                    <td>
+                                        <div class="d-flex gap-2 justify-content-end">
+                                            <x-boton-editar modal="modalCuentaPersonal" :registro="[
+                                                'id' => $usuario->id,
+                                                'name' => $usuario->name,
+                                                'email' => $usuario->email,
+                                                'personal_id' => $usuario->personal_id,
+                                            ]" />
+
+                                            <button type="button" class="btn btn-sm btn-outline-neutro" title="Asignar rol"
+                                                    data-bs-toggle="modal" data-bs-target="#modalRoles{{ $usuario->id }}">
+                                                <i class="bi bi-shield-lock"></i>
+                                            </button>
+
+                                            <form method="POST" action="{{ route('panel.usuarios-roles.usuarios.estado', $usuario) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit" class="btn btn-sm btn-outline-neutro"
+                                                        title="{{ $usuario->activo ? 'Desactivar cuenta' : 'Activar cuenta' }}">
+                                                    <i class="bi {{ $usuario->activo ? 'bi-toggle2-on' : 'bi-toggle2-off' }}"></i>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="6" class="text-center texto-suave py-4">Aún no hay cuentas de personal.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        {{-- ============ PESTAÑA: CIUDADANOS ============ --}}
+        <div class="tab-pane fade" id="tab-ciudadanos" role="tabpanel" aria-labelledby="tab-ciudadanos-boton">
+            <div class="tarjeta shadow-sm p-3 mb-3">
+                <div class="d-flex justify-content-end">
+                    <button type="button" class="btn btn-verde" data-crear="modalCuentaCiudadano">
+                        <i class="bi bi-plus-lg me-1"></i> Nueva cuenta de ciudadano
+                    </button>
+                </div>
+            </div>
+
+            <div class="tarjeta shadow-sm p-3 p-md-4">
+                <div class="table-responsive">
+                    <table class="table table-hover tabla-panel align-middle">
+                        <thead>
+                            <tr>
+                                <th scope="col">Nombre</th>
+                                <th scope="col">Correo</th>
+                                <th scope="col">Registrado</th>
+                                <th scope="col" class="text-end">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($ciudadanos as $usuario)
+                                <tr>
+                                    <td class="fw-bold">{{ $usuario->name }}</td>
+                                    <td class="texto-suave">{{ $usuario->email }}</td>
+                                    <td>{{ $usuario->created_at->format('d/m/Y') }}</td>
+                                    <td>
+                                        <div class="d-flex gap-2 justify-content-end">
+                                            <x-boton-editar modal="modalCuentaCiudadano" :registro="[
+                                                'id' => $usuario->id,
+                                                'name' => $usuario->name,
+                                                'email' => $usuario->email,
+                                            ]" />
+
+                                            <form method="POST" action="{{ route('panel.usuarios-roles.usuarios.estado', $usuario) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                <button type="submit" class="btn btn-sm btn-outline-neutro"
+                                                        title="{{ $usuario->activo ? 'Desactivar cuenta' : 'Activar cuenta' }}">
+                                                    <i class="bi {{ $usuario->activo ? 'bi-toggle2-on' : 'bi-toggle2-off' }}"></i>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="4" class="text-center texto-suave py-4">Aún no hay cuentas de ciudadanos.</td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
     </div>
 
-    {{--
-        Un modal por usuario, con un checkbox por cada rol disponible. No se usa
-        <x-modal-crear-editar> porque ese componente rellena campos de valor único
-        (texto, select...) y aquí el formulario es una lista de casillas que ya
-        vienen marcadas según los roles que el usuario tiene en usuario_roles.
-    --}}
-    @foreach ($usuarios as $usuario)
+    <x-modal-crear-editar id="modalCuentaPersonal" titulo="Nueva cuenta de personal" titulo-editar="Editar cuenta"
+                :accion="route('panel.usuarios-roles.usuarios.store')"
+                :base="route('panel.usuarios-roles.usuarios.index')">
+
+        <input type="hidden" name="modo" value="personal" data-defecto="personal">
+
+        <div class="row g-3">
+            <div class="col-12">
+                <label for="cuenta_personal_personal_id" class="form-label">Personal vinculado</label>
+                <select class="form-select @error('personal_id') is-invalid @enderror"
+                        id="cuenta_personal_personal_id" name="personal_id" data-bloquear-al-editar required>
+                    <option value="">Seleccione...</option>
+                    @foreach ($personalTodos as $persona)
+                        <option value="{{ $persona->id }}" @disabled($persona->usuario !== null)>
+                            {{ $persona->nombre_completo }}{{ $persona->usuario ? ' (ya tiene cuenta)' : '' }}
+                        </option>
+                    @endforeach
+                </select>
+                <div class="form-text">No se puede cambiar después de crear la cuenta.</div>
+                @error('personal_id')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <div class="col-12 col-md-6">
+                <label for="cuenta_personal_name" class="form-label">Nombre de la cuenta</label>
+                <input type="text" class="form-control @error('name') is-invalid @enderror"
+                       id="cuenta_personal_name" name="name" maxlength="150" value="{{ old('name') }}" required>
+                @error('name')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <div class="col-12 col-md-6">
+                <label for="cuenta_personal_email" class="form-label">Correo electrónico</label>
+                <input type="email" class="form-control @error('email') is-invalid @enderror"
+                       id="cuenta_personal_email" name="email" maxlength="150" value="{{ old('email') }}" required>
+                @error('email')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <div class="col-12">
+                <label for="cuenta_personal_password" class="form-label">Contraseña</label>
+                <input type="password" class="form-control @error('password') is-invalid @enderror"
+                       id="cuenta_personal_password" name="password" minlength="8">
+                <div class="form-text">Al editar, déjala en blanco para conservar la actual.</div>
+                @error('password')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+        </div>
+
+    </x-modal-crear-editar>
+
+    <x-modal-crear-editar id="modalCuentaCiudadano" titulo="Nueva cuenta de ciudadano" titulo-editar="Editar cuenta"
+                :accion="route('panel.usuarios-roles.usuarios.store')"
+                :base="route('panel.usuarios-roles.usuarios.index')">
+
+        <input type="hidden" name="modo" value="ciudadano" data-defecto="ciudadano">
+
+        <div class="row g-3">
+            <div class="col-12 col-md-6">
+                <label for="cuenta_ciudadano_name" class="form-label">Nombre</label>
+                <input type="text" class="form-control @error('name') is-invalid @enderror"
+                       id="cuenta_ciudadano_name" name="name" maxlength="150" value="{{ old('name') }}" required>
+                @error('name')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <div class="col-12 col-md-6">
+                <label for="cuenta_ciudadano_email" class="form-label">Correo electrónico</label>
+                <input type="email" class="form-control @error('email') is-invalid @enderror"
+                       id="cuenta_ciudadano_email" name="email" maxlength="150" value="{{ old('email') }}" required>
+                @error('email')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <div class="col-12">
+                <label for="cuenta_ciudadano_password" class="form-label">Contraseña</label>
+                <input type="password" class="form-control @error('password') is-invalid @enderror"
+                       id="cuenta_ciudadano_password" name="password" minlength="8">
+                <div class="form-text">Al editar, déjala en blanco para conservar la actual.</div>
+                @error('password')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+        </div>
+
+    </x-modal-crear-editar>
+
+    @foreach ($personal as $usuario)
         <div class="modal fade" id="modalRoles{{ $usuario->id }}" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
-                <form method="POST" action="{{ route('panel.usuarios-roles.usuarios.update', $usuario) }}" class="modal-content">
+                <form method="POST" action="{{ route('panel.usuarios-roles.usuarios.roles.update', $usuario) }}" class="modal-content">
                     @csrf
                     @method('PUT')
 

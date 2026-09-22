@@ -13,6 +13,11 @@
         color: #1D4ED8;
     }
 
+    .etiqueta-verde {
+        background-color: #DCFCE7;
+        color: #15803D;
+    }
+
     .etiqueta-gris {
         background-color: #F1F5F9;
         color: var(--color-muted);

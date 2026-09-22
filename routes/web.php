@@ -9,7 +9,7 @@ use App\Http\Controllers\FuncionController;
 use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\ProvinciaController;
 use App\Http\Controllers\RolController;
-use App\Http\Controllers\UsuarioRolController;
+use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\VacacionController;
 use App\Http\Controllers\VehiculoController;
 use Illuminate\Support\Facades\Route;
@@ -98,10 +98,12 @@ Route::prefix('panel')->name('panel.')->group(function () {
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['roles' => 'rol']);
 
-        // No es un CRUD de "usuario_roles": solo se lista a los usuarios y se
-        // actualizan los roles que tiene marcados cada uno (ver UsuarioRolController).
-        Route::get('usuarios', [UsuarioRolController::class, 'index'])->name('usuarios.index');
-        Route::put('usuarios/{usuario}', [UsuarioRolController::class, 'update'])->name('usuarios.update');
+        Route::get('usuarios', [UsuarioController::class, 'index'])->name('usuarios.index');
+        Route::post('usuarios', [UsuarioController::class, 'store'])->name('usuarios.store');
+        Route::put('usuarios/{usuario}', [UsuarioController::class, 'actualizarDatos'])->name('usuarios.update');
+        Route::patch('usuarios/{usuario}/estado', [UsuarioController::class, 'alternarEstado'])->name('usuarios.estado');
+
+        Route::put('usuarios/{usuario}/roles', [UsuarioController::class, 'actualizarRoles'])->name('usuarios.roles.update');
     });
 
     Route::view('/resenas', 'panel.EnConstruccion', [
