@@ -67,12 +67,10 @@
                             <td class="texto-suave">{{ $persona->email }}</td>
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
-                                    {{-- El detalle de una persona es una página: incluye foto, contratos y vacaciones. --}}
-                                    <a href="{{ route('panel.personal.listado.show', $persona) }}" class="btn btn-sm btn-outline-oscuro" title="Ver detalle">
-                                        <i class="bi bi-eye"></i>
-                                    </a>
+                                    <x-boton-ver modal="modalPersonalVer" :registro="$persona->resumenParaDetalle()" />
 
-                                    <x-boton-editar modal="modalPersonal" :registro="$persona" />
+                                    {{-- Solo los datos de la persona (sin las relaciones cargadas para el detalle). --}}
+                                    <x-boton-editar modal="modalPersonal" :registro="$persona->attributesToArray()" />
 
                                     <x-boton-eliminar :ruta="route('panel.personal.listado.destroy', $persona)"
                                                       :nombre="$persona->nombre_completo" />
@@ -89,8 +87,8 @@
         </div>
     </div>
 
-    <div class="mt-4 d-flex justify-content-center">
-        {{ $personal->links('pagination::bootstrap-5') }}
+    <div class="mt-4">
+        {{ $personal->links() }}
     </div>
 
     {{-- Modal para crear y editar personal (con foto) --}}
@@ -188,7 +186,7 @@
                         <select class="form-select @error('licencia_clase') is-invalid @enderror"
                                 id="persona_licencia_clase" name="licencia_clase">
                             <option value="">Seleccione...</option>
-                            @foreach (array_keys(\App\Models\Personal::CLASES_DE_LICENCIA) as $clase)
+                            @foreach (\App\Models\Personal::CLASES_DE_LICENCIA as $clase)
                                 <option value="{{ $clase }}" @selected(old('licencia_clase') === $clase)>{{ $clase }}</option>
                             @endforeach
                         </select>
@@ -202,14 +200,9 @@
                         <select class="form-select @error('licencia_categoria') is-invalid @enderror"
                                 id="persona_licencia_categoria" name="licencia_categoria" disabled>
                             <option value="">Seleccione clase primero</option>
-                            @foreach (\App\Models\Personal::categoriasDeLicencia() as $categoria)
-                                @php
-                                    $clasesDeLaCategoria = collect(\App\Models\Personal::CLASES_DE_LICENCIA)
-                                        ->filter(fn ($categorias) => array_key_exists($categoria, $categorias))
-                                        ->keys()
-                                        ->implode(' ');
-                                @endphp
-                                <option value="{{ $categoria }}" data-clases="{{ $clasesDeLaCategoria }}"
+                            {{-- data-clases dice en qué clases existe cada categoría (por ejemplo "A B"); el JS lo usa para filtrar. --}}
+                            @foreach (\App\Models\Personal::CATEGORIAS_DE_LICENCIA as $categoria => $clases)
+                                <option value="{{ $categoria }}" data-clases="{{ implode(' ', $clases) }}"
                                         @selected(old('licencia_categoria') === $categoria)>{{ $categoria }}</option>
                             @endforeach
                         </select>
@@ -247,6 +240,87 @@
 
     </x-modal-crear-editar>
 
+    {{-- Modal para ver el detalle de una persona: foto, datos, contratos y vacaciones --}}
+    <x-modal-detalle id="modalPersonalVer" titulo="Detalle del personal" tamano="modal-lg">
+        <div class="d-flex flex-column flex-sm-row gap-4 mb-4">
+            <div class="flex-shrink-0">
+                <img data-imagen="foto" alt="Foto de la persona" class="foto-personal-grande d-none">
+                <span data-sin-imagen="foto" class="foto-personal-grande foto-vacia fs-1"><i class="bi bi-person"></i></span>
+            </div>
+
+            <dl class="row mb-0 align-content-start" style="flex: 1 1 0; min-width: 0;">
+                <dt class="col-sm-4">Nombre</dt>
+                <dd class="col-sm-8" data-campo="nombre"></dd>
+
+                <dt class="col-sm-4">DNI</dt>
+                <dd class="col-sm-8" data-campo="dni"></dd>
+
+                <dt class="col-sm-4">Función</dt>
+                <dd class="col-sm-8" data-campo="funcion"></dd>
+
+                <dt class="col-sm-4">Licencia</dt>
+                <dd class="col-sm-8" data-campo="licencia"></dd>
+
+                <dt class="col-sm-4">Correo</dt>
+                <dd class="col-sm-8" data-campo="correo"></dd>
+
+                <dt class="col-sm-4">Dirección</dt>
+                <dd class="col-sm-8" data-campo="direccion"></dd>
+
+                <dt class="col-sm-4">Nacimiento</dt>
+                <dd class="col-sm-8" data-campo="nacimiento"></dd>
+            </dl>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-12 col-md-6">
+                <h6 class="fw-bold mb-2">Contratos</h6>
+                <table class="table tabla-panel align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Tipo</th>
+                            <th>Inicio</th>
+                            <th>Término</th>
+                        </tr>
+                    </thead>
+                    <tbody data-lista="contratos">
+                        <template>
+                            <tr>
+                                <td data-campo="tipo"></td>
+                                <td data-campo="inicio"></td>
+                                <td data-campo="termino"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+                <p class="small texto-suave text-center mt-2 mb-0" data-vacio="contratos">Sin contratos registrados.</p>
+            </div>
+
+            <div class="col-12 col-md-6">
+                <h6 class="fw-bold mb-2">Vacaciones</h6>
+                <table class="table tabla-panel align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Año</th>
+                            <th>Programados</th>
+                            <th>Pendientes</th>
+                        </tr>
+                    </thead>
+                    <tbody data-lista="vacaciones">
+                        <template>
+                            <tr>
+                                <td data-campo="anio"></td>
+                                <td data-campo="programados"></td>
+                                <td data-campo="pendientes"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+                <p class="small texto-suave text-center mt-2 mb-0" data-vacio="vacaciones">Sin vacaciones registradas.</p>
+            </div>
+        </div>
+    </x-modal-detalle>
+
 @endsection
 
 @push('scripts')
@@ -270,8 +344,8 @@
             camposDeLicencia.forEach((campo) => { campo.required = esConductor; });
         }
 
-        /** Clases de licencia con sus categorías y lo que permite cada una: { A: { I: '...', IIa: '...' }, B: {...} }. */
-        const licencias = @json(\App\Models\Personal::CLASES_DE_LICENCIA);
+        /** Qué vehículos permite cada licencia, por "clase-categoría": { 'A-I': '...', 'A-IIa': '...', 'B-I': '...' }. */
+        const descripciones = @json(\App\Models\Personal::DESCRIPCIONES_DE_LICENCIA);
         const descripcionLicencia = document.getElementById('descripcion_licencia');
 
         /** La categoría se habilita solo después de elegir la clase, y muestra solo las de esa clase. */
@@ -299,7 +373,7 @@
 
         /** Explica debajo qué vehículos permite la clase y categoría elegidas. */
         function mostrarDescripcionDeLaCategoria() {
-            descripcionLicencia.textContent = licencias[selectClase.value]?.[selectCategoria.value] ?? '';
+            descripcionLicencia.textContent = descripciones[selectClase.value + '-' + selectCategoria.value] ?? '';
         }
 
         selectFuncion.addEventListener('change', mostrarLicenciaSiEsConductor);

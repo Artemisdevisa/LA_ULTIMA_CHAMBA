@@ -56,7 +56,7 @@
         $catalogos = [
             ['ruta' => 'panel.personal.listado.index',     'icono' => 'bi-person-badge',      'titulo' => 'Personal',    'descripcion' => 'Listado del personal', 'principal' => true],
             ['ruta' => 'panel.personal.funciones.index',   'icono' => 'bi-briefcase',         'titulo' => 'Funciones',   'descripcion' => 'Cargos y funciones'],
-            ['ruta' => 'panel.personal.contratos.index',   'icono' => 'bi-file-earmark-text', 'titulo' => 'Contratos',   'descripcion' => 'Contratos del personal'],
+            ['ruta' => 'panel.personal.contratos.index', 'icono' => 'bi-file-earmark-text', 'titulo' => 'Contratos', 'descripcion' => 'Contratos del personal'],
             ['ruta' => 'panel.personal.vacaciones.index',  'icono' => 'bi-sun',               'titulo' => 'Vacaciones',  'descripcion' => 'Días programados y pendientes'],
             ['ruta' => 'panel.personal.asistencias.index', 'icono' => 'bi-calendar-check',    'titulo' => 'Asistencias', 'descripcion' => 'Asistencia diaria'],
         ];

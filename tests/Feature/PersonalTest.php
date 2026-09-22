@@ -1,9 +1,12 @@
 <?php
 
+use App\Models\Contrato;
 use App\Models\Funcion;
 use App\Models\Personal;
+use App\Models\Vacacion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
@@ -170,13 +173,40 @@ it('rechaza clases y categorías de licencia que no existen o que no van juntas'
 
     expect(Personal::count())->toBe(0);
 })->with([
-    'clase inexistente' => ['Z', 'IIIb'],
+    'clase inexistente' => ['Z', 'I'],
     'categoría inexistente' => ['A', 'IV'],
-    'categoría de otra clase' => ['A', 'IIc'],
-    'categoría que la municipalidad no usa (auto)' => ['A', 'I'],
-    'categoría que la municipalidad no usa (bus)' => ['A', 'IIIa'],
-    'categoría que la municipalidad no usa (moto)' => ['B', 'IIb'],
+    'categoría de otra clase (IIc no existe en A)' => ['A', 'IIc'],
+    'categoría de otra clase (IIIb no existe en B)' => ['B', 'IIIb'],
 ]);
+
+it('acepta todas las combinaciones de clase y categoría que existen', function (string $clase, string $categoria) {
+    $conductor = Funcion::factory()->predefinida()->create(['nombre' => 'Conductor']);
+
+    $this->post(route('panel.personal.listado.store'), datosDePersonal([
+        'funcion_id' => $conductor->id,
+        'licencia' => 'Q12345678',
+        'licencia_clase' => $clase,
+        'licencia_categoria' => $categoria,
+    ]))->assertSessionHasNoErrors();
+})->with(function () {
+    foreach (Personal::CATEGORIAS_DE_LICENCIA as $categoria => $clases) {
+        foreach ($clases as $clase) {
+            yield "{$clase}-{$categoria}" => [$clase, $categoria];
+        }
+    }
+});
+
+it('cada clase y categoría tiene su descripción, y no sobra ninguna', function () {
+    $combinaciones = [];
+    foreach (Personal::CATEGORIAS_DE_LICENCIA as $categoria => $clases) {
+        foreach ($clases as $clase) {
+            $combinaciones[] = "{$clase}-{$categoria}";
+        }
+    }
+
+    expect(array_keys(Personal::DESCRIPCIONES_DE_LICENCIA))->toEqualCanonicalizing($combinaciones)
+        ->and(collect(Personal::CATEGORIAS_DE_LICENCIA)->flatten()->unique()->sort()->values()->all())->toBe(Personal::CLASES_DE_LICENCIA);
+});
 
 it('acepta la categoría IIc solo en la clase B', function () {
     $conductor = Funcion::factory()->predefinida()->create(['nombre' => 'Conductor']);
@@ -200,13 +230,13 @@ it('marca solo la función Conductor para mostrar el campo de licencia en el mod
         ->toContain('id="persona_licencia"')
         ->toContain('id="persona_licencia_clase"')
         ->toContain('id="persona_licencia_categoria"')
+        ->toContain('data-clases="A B"')
         ->toContain('data-clases="A"')
         ->toContain('data-clases="B"')
-        ->not->toContain('data-clases="A B"')
         ->toContain('id="descripcion_licencia"')
         ->toContain('Seleccione clase primero')
-        ->toContain('camiones pesados')
-        ->toContain('mototaxis y trimotos');
+        ->toContain('carga pesada')
+        ->toContain('Mototaxis y trimotos');
 });
 
 it('exige la licencia también al editar a alguien y pasarlo a Conductor', function () {
@@ -220,21 +250,52 @@ it('exige la licencia también al editar a alguien y pasarlo a Conductor', funct
     ]))->assertSessionHasErrors(['licencia', 'licencia_clase', 'licencia_categoria']);
 });
 
-it('muestra la licencia completa en el detalle del conductor', function () {
+it('arma el resumen del detalle con la licencia completa, los contratos y las vacaciones', function () {
     $conductor = Personal::factory()->create([
+        'nombres' => 'Luis',
+        'apellido_paterno' => 'Chávez',
+        'apellido_materno' => 'Rojas',
+        'fecha_nacimiento' => '1979-11-02',
         'licencia' => 'Q12345678',
         'licencia_clase' => 'A',
         'licencia_categoria' => 'IIIb',
     ]);
+    Contrato::factory()->for($conductor)->create(['tipo' => 'eventual', 'fecha_inicio' => '2026-01-01', 'fecha_termino' => '2026-01-31']);
+    Contrato::factory()->for($conductor)->create(['tipo' => 'permanente', 'fecha_inicio' => '2026-02-01', 'fecha_termino' => null]);
+    Vacacion::factory()->for($conductor)->create(['anio' => 2025, 'dias_programados' => 30, 'dias_pendientes' => 0]);
+    Vacacion::factory()->for($conductor)->create(['anio' => 2026, 'dias_programados' => 10, 'dias_pendientes' => 20]);
 
-    $this->get(route('panel.personal.listado.show', $conductor))
-        ->assertOk()
-        ->assertSee('Q12345678')
-        ->assertSee('Clase A, categoría IIIb');
+    $resumen = $conductor->load(['funcion', 'contratos', 'vacaciones'])->resumenParaDetalle();
+
+    expect($resumen)
+        ->nombre->toBe('Chávez Rojas, Luis')
+        ->licencia->toBe('Q12345678 — Clase A, categoría IIIb')
+        ->nacimiento->toBe('02/11/1979')
+        ->foto->toBeNull()
+        ->and($resumen['contratos'])->toBe([
+            ['tipo' => 'Permanente', 'inicio' => '01/02/2026', 'termino' => '—'],
+            ['tipo' => 'Eventual', 'inicio' => '01/01/2026', 'termino' => '31/01/2026'],
+        ])
+        ->and($resumen['vacaciones'])->toBe([
+            ['anio' => 2026, 'programados' => 10, 'pendientes' => 20],
+            ['anio' => 2025, 'programados' => 30, 'pendientes' => 0],
+        ]);
 });
 
-it('muestra el listado con el modal de crear y editar (con foto) y los botones de cada fila', function () {
-    $personal = Personal::factory()->create(['nombres' => 'Ana', 'apellido_paterno' => 'Torres']);
+it('el resumen de quien no tiene licencia, dirección, contratos ni vacaciones no falla', function () {
+    $persona = Personal::factory()->create(['direccion' => null, 'licencia' => null]);
+
+    $resumen = $persona->load(['funcion', 'contratos', 'vacaciones'])->resumenParaDetalle();
+
+    expect($resumen)
+        ->licencia->toBe('—')
+        ->direccion->toBe('—')
+        ->contratos->toBe([])
+        ->vacaciones->toBe([]);
+});
+
+it('muestra el listado con los modales de crear, editar y ver, y los botones de cada fila', function () {
+    Personal::factory()->create(['nombres' => 'Ana', 'apellido_paterno' => 'Torres']);
 
     $this->get(route('panel.personal.listado.index'))
         ->assertOk()
@@ -242,18 +303,50 @@ it('muestra el listado con el modal de crear y editar (con foto) y los botones d
         ->assertSee('enctype="multipart/form-data"', false)
         ->assertSee('data-crear="modalPersonal"', false)
         ->assertSee('data-editar="modalPersonal"', false)
-        ->assertSee('data-eliminar', false)
-        ->assertSee(route('panel.personal.listado.show', $personal), false);
+        ->assertSee('id="modalPersonalVer"', false)
+        ->assertSee('data-ver="modalPersonalVer"', false)
+        ->assertSee('data-lista="contratos"', false)
+        ->assertSee('data-lista="vacaciones"', false)
+        ->assertSee('data-eliminar', false);
 });
 
-it('conserva la página de detalle del personal y ya no hay pantallas de crear ni editar', function () {
-    $personal = Personal::factory()->create();
+it('el botón de editar lleva solo los datos de la persona, sin contratos ni vacaciones', function () {
+    $persona = Personal::factory()->create(['nombres' => 'Ana']);
+    Contrato::factory()->for($persona)->create(['tipo' => 'nombrado']);
 
+    $html = $this->get(route('panel.personal.listado.index'))->assertOk()->getContent();
+
+    preg_match('/data-editar="modalPersonal"\s+data-registro="([^"]*)"/', $html, $coincidencia);
+    $registro = json_decode(html_entity_decode($coincidencia[1]), true);
+
+    expect($registro)->toHaveKey('nombres', 'Ana')
+        ->not->toHaveKeys(['contratos', 'vacaciones', 'funcion']);
+});
+
+it('el listado no consulta de más al cargar contratos y vacaciones de cada persona', function () {
+    $consultas = function () {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        test()->get(route('panel.personal.listado.index'))->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+
+    Personal::factory()->count(2)->create();
+    $conDos = $consultas();
+
+    Personal::factory()->count(6)->create()->each(fn (Personal $persona) => Contrato::factory()->for($persona)->create());
+    $conOcho = $consultas();
+
+    expect($conOcho)->toBe($conDos);
+});
+
+it('ya no hay pantallas de crear, editar ni ver del personal: todo se hace en modales', function () {
     $this->get(route('panel.personal.index'))->assertOk();
-    $this->get(route('panel.personal.listado.show', $personal))->assertOk()->assertSee($personal->nombres);
 
     expect(Route::has('panel.personal.listado.create'))->toBeFalse()
-        ->and(Route::has('panel.personal.listado.edit'))->toBeFalse();
+        ->and(Route::has('panel.personal.listado.edit'))->toBeFalse()
+        ->and(Route::has('panel.personal.listado.show'))->toBeFalse();
 });
 
 it('reabre el modal de personal con lo escrito cuando falla la validación', function () {
