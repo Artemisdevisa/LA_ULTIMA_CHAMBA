@@ -25,4 +25,17 @@ class ContratoFactory extends Factory
             'fecha_termino' => null,
         ];
     }
+
+    public function nombrado(): static
+    {
+        return $this->state(['tipo' => Contrato::TIPO_NOMBRADO]);
+    }
+
+    public function eventual(): static
+    {
+        return $this->state([
+            'tipo' => Contrato::TIPO_EVENTUAL,
+            'fecha_termino' => now()->startOfYear()->addMonths(2)->toDateString(),
+        ]);
+    }
 }

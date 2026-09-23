@@ -8,11 +8,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Personal extends Model
 {
     /** @use HasFactory<PersonalFactory> */
     use HasFactory;
+
+    public const FUNCIONES_CON_ACCESO_AL_PANEL = ['Conductor', 'Administrador', 'Ayudante'];
 
     public const CLASES_DE_LICENCIA = ['A', 'B'];
 
@@ -83,6 +86,11 @@ class Personal extends Model
         return $this->hasMany(Asistencia::class);
     }
 
+    public function usuario(): HasOne
+    {
+        return $this->hasOne(User::class);
+    }
+
     public function getNombreCompletoAttribute(): string
     {
         $apellidos = trim($this->apellido_paterno.' '.$this->apellido_materno);
@@ -121,6 +129,13 @@ class Personal extends Model
     {
         return $consulta->whereHas('contratos', function (Builder $contratos) {
             $contratos->whereIn('tipo', Contrato::TIPOS_CON_VACACIONES);
+        });
+    }
+
+    public function scopeConAccesoAlPanel(Builder $consulta): Builder
+    {
+        return $consulta->whereHas('funcion', function (Builder $funcion) {
+            $funcion->whereIn('nombre', self::FUNCIONES_CON_ACCESO_AL_PANEL);
         });
     }
 

@@ -201,6 +201,10 @@
             padding-right: 3rem;
         }
 
+        .campo-password .form-control.is-invalid {
+            background-image: none;
+        }
+
         .btn-ingresar {
             background-color: var(--color-primary);
             border: 1px solid var(--color-primary);
@@ -349,13 +353,19 @@
                         <h2 class="fw-bold mb-1" style="letter-spacing: -.02em;">Iniciar Sesión</h2>
                         <p class="texto-suave mb-4">Ingresa con tu cuenta institucional</p>
 
-                        <form id="formLogin">
+                        <form id="formLogin" method="POST" action="{{ route('login.store') }}">
+                            @csrf
+
+                            @error('email')
+                                <div class="alert alert-danger py-2">{{ $message }}</div>
+                            @enderror
 
                             <div class="mb-3">
                                 <label for="email" class="form-label label-campo">EMAIL</label>
                                 <div class="campo">
                                     <i class="bi bi-envelope icono-campo"></i>
-                                    <input type="email" class="form-control" id="email"
+                                    <input type="email" class="form-control @error('email') is-invalid @enderror"
+                                           id="email" name="email" value="{{ old('email') }}"
                                            placeholder="nombre@muni.gob" autocomplete="username">
                                 </div>
                             </div>
@@ -364,8 +374,9 @@
                                 <label for="password" class="form-label label-campo">CONTRASEÑA</label>
                                 <div class="campo campo-password">
                                     <i class="bi bi-lock icono-campo"></i>
-                                    <input type="password" class="form-control" id="password"
-                                           placeholder="••••••••" autocomplete="current-password">
+                                    <input type="password" class="form-control @error('email') is-invalid @enderror"
+                                           id="password" name="password"
+                                           placeholder="Tu contraseña" autocomplete="current-password">
                                     <button class="btn btn-ojo" type="button" id="btnVerPassword"
                                             aria-label="Mostrar u ocultar la contraseña">
                                         <i class="bi bi-eye" id="iconoOjo"></i>
@@ -375,7 +386,7 @@
 
                             <div class="d-flex justify-content-between align-items-center mb-4">
                                 <div class="form-check mb-0">
-                                    <input class="form-check-input" type="checkbox" id="recordarme">
+                                    <input class="form-check-input" type="checkbox" id="recordarme" name="remember">
                                     <label class="form-check-label small texto-suave" for="recordarme">Recordarme</label>
                                 </div>
                                 <a href="#" class="small enlace-verde">¿Olvidaste tu contraseña?</a>
@@ -430,10 +441,6 @@
             icono.classList.toggle("bi-eye-slash", oculto);
         });
 
-        document.getElementById("formLogin").addEventListener("submit", function (e) {
-            e.preventDefault();
-            window.location.href = "{{ route('panel.dashboard') }}";
-        });
     </script>
 </body>
 </html>

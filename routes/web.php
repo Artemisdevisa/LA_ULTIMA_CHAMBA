@@ -1,15 +1,17 @@
 <?php
 
 use App\Http\Controllers\AsistenciaController;
-use App\Http\Controllers\ColorVehiculoController;
+
 use App\Http\Controllers\ContratoController;
+use App\Http\Controllers\ColorVehiculoController;
+use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DepartamentoController;
 use App\Http\Controllers\DistritoController;
 use App\Http\Controllers\FuncionController;
 use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\ProvinciaController;
 use App\Http\Controllers\RolController;
-use App\Http\Controllers\UsuarioRolController;
+use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\VacacionController;
 use App\Http\Controllers\VehiculoController;
 use Illuminate\Support\Facades\Route;
@@ -17,6 +19,8 @@ use Illuminate\Support\Facades\Route;
 Route::view('/', 'InicioRsu')->name('inicio');
 
 Route::view('/login', 'Login')->name('login');
+Route::post('/login', [AuthController::class, 'store'])->name('login.store');
+Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
 
 Route::prefix('panel')->name('panel.')->group(function () {
     Route::view('/', 'PanelAdministracion')->name('dashboard');
@@ -38,7 +42,6 @@ Route::prefix('panel')->name('panel.')->group(function () {
     Route::prefix('personal')->name('personal.')->group(function () {
         Route::view('/', 'panel.personal.Index')->name('index');
 
-        // Crear, editar y ver se hacen en modales dentro del listado (no hay rutas create, edit ni show).
         Route::resource('listado', PersonalController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['listado' => 'personal']);
@@ -98,10 +101,12 @@ Route::prefix('panel')->name('panel.')->group(function () {
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['roles' => 'rol']);
 
-        // No es un CRUD de "usuario_roles": solo se lista a los usuarios y se
-        // actualizan los roles que tiene marcados cada uno (ver UsuarioRolController).
-        Route::get('usuarios', [UsuarioRolController::class, 'index'])->name('usuarios.index');
-        Route::put('usuarios/{usuario}', [UsuarioRolController::class, 'update'])->name('usuarios.update');
+        Route::get('usuarios', [UsuarioController::class, 'index'])->name('usuarios.index');
+        Route::post('usuarios', [UsuarioController::class, 'store'])->name('usuarios.store');
+        Route::put('usuarios/{usuario}', [UsuarioController::class, 'actualizarDatos'])->name('usuarios.update');
+        Route::patch('usuarios/{usuario}/estado', [UsuarioController::class, 'alternarEstado'])->name('usuarios.estado');
+
+        Route::put('usuarios/{usuario}/roles', [UsuarioController::class, 'actualizarRoles'])->name('usuarios.roles.update');
     });
 
     Route::view('/resenas', 'panel.EnConstruccion', [
