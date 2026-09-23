@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AsistenciaController;
+use App\Http\Controllers\ColorVehiculoController;
 use App\Http\Controllers\ContratoController;
 use App\Http\Controllers\DepartamentoController;
 use App\Http\Controllers\DistritoController;
@@ -28,7 +29,9 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::delete('/listado/{vehiculo}', [VehiculoController::class, 'destroy'])->name('listado.destroy');
         Route::view('/marcas', 'panel.vehiculos.Marcas')->name('marcas');
         Route::view('/modelos', 'panel.vehiculos.Modelos')->name('modelos');
-        Route::view('/colores', 'panel.vehiculos.Colores')->name('colores');
+
+        //
+        Route::get('/colores', [ColorVehiculoController::class, 'index'])->name('colores');
         Route::view('/tipos', 'panel.vehiculos.Tipos')->name('tipos');
     });
 

@@ -17,18 +17,31 @@ class VehiculoController extends Controller
      */
     public function index(Request $request): View
     {
-        $vehiculos = Vehiculo::with(['modelo.marca', 'color', 'tipo'])
-            ->when($request->string('buscar')->trim()->value(), function ($consulta, string $termino) {
-                $consulta->where(function ($filtro) use ($termino) {
-                    $filtro->where('placa', 'like', "%{$termino}%")
-                        ->orWhereHas('modelo', fn ($modelo) => $modelo->where('nombre', 'like', "%{$termino}%"));
-                });
-            })
-            ->when($request->integer('tipo'), fn ($consulta, int $tipo) => $consulta->where('tipo_vehiculo_id', $tipo))
-            ->latest()
-            ->paginate($this->filasPorPagina($request))
-            ->withQueryString();
+        // Filtros de la URL, ej: ?buscar=ABC&tipo=2&filas=10
+        $buscar = trim((string) $request->input('buscar'));
+        $tipo = $request->integer('tipo');
+        $filas = $request->integer('filas');
+        $filas = $filas > 0 ? min($filas, 10) : 10;
 
+        // select * from vehicle
+        $consulta = Vehiculo::with(['modelo.marca', 'color', 'tipo']);
+
+        // ... where (placa like '%ABC%' or el nombre del modelo like '%ABC%')
+        if ($buscar !== '') {
+            $consulta->where(fn ($filtro) => $filtro
+                ->where('placa', 'like', "%{$buscar}%")
+                ->orWhereRelation('modelo', 'nombre', 'like', "%{$buscar}%"));
+        }
+
+        // ... and tipo_vehiculo_id = 2
+        if ($tipo) {
+            $consulta->where('tipo_vehiculo_id', $tipo);
+        }
+
+        // ... order by created_at desc limit 10  (aquí se ejecuta)
+        $vehiculos = $consulta->latest()->paginate($filas)->withQueryString();
+
+        // Datos para la tabla y para los <select> del modal
         return view('panel.vehiculos.vehiculos.Index', [
             'vehiculos' => $vehiculos,
             'modelos' => Modelo::with('marca')->orderBy('nombre')->get(),
@@ -71,16 +84,6 @@ class VehiculoController extends Controller
         return redirect()
             ->route('panel.vehiculos.listado')
             ->with('exito', 'Vehículo eliminado correctamente.');
-    }
-
-    /**
-     * Filas que pide el usuario, acotadas entre 1 y 100 para no romper el listado.
-     */
-    private function filasPorPagina(Request $request): int
-    {
-        $filas = $request->integer('filas');
-
-        return $filas > 0 ? min($filas, 100) : 10;
     }
 
     /**

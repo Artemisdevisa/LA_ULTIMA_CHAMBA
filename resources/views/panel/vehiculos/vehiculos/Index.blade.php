@@ -5,7 +5,6 @@
 @section('role', 'Gestión de la flota vehicular')
 
 @push('estilos')
-    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
     <style>
         .etiqueta {
             display: inline-block;
@@ -218,7 +217,6 @@
 @endsection
 
 @push('scripts')
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js"></script>
     <script>
         const modalVehiculo = new bootstrap.Modal('#modalVehiculo');
         const formulario = document.getElementById('formularioVehiculo');

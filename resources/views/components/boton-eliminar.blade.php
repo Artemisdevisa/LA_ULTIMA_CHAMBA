@@ -19,14 +19,6 @@
     </button>
 </form>
 
-@pushOnce('estilos', 'sweetalert2-css')
-    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
-@endPushOnce
-
-@pushOnce('scripts', 'sweetalert2-js')
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js"></script>
-@endPushOnce
-
 @pushOnce('scripts', 'confirmar-eliminacion')
     <script>
         document.querySelectorAll('[data-eliminar]').forEach((boton) => {
