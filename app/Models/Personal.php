@@ -15,6 +15,8 @@ class Personal extends Model
     /** @use HasFactory<PersonalFactory> */
     use HasFactory;
 
+    public const FUNCIONES_CON_ACCESO_AL_PANEL = ['Conductor', 'Administrador', 'Ayudante'];
+
     public const CLASES_DE_LICENCIA = ['A', 'B'];
 
     public const CATEGORIAS_DE_LICENCIA = [
@@ -127,6 +129,13 @@ class Personal extends Model
     {
         return $consulta->whereHas('contratos', function (Builder $contratos) {
             $contratos->whereIn('tipo', Contrato::TIPOS_CON_VACACIONES);
+        });
+    }
+
+    public function scopeConAccesoAlPanel(Builder $consulta): Builder
+    {
+        return $consulta->whereHas('funcion', function (Builder $funcion) {
+            $funcion->whereIn('nombre', self::FUNCIONES_CON_ACCESO_AL_PANEL);
         });
     }
 

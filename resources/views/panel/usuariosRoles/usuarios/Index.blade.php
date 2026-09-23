@@ -99,6 +99,7 @@
                                                 'name' => $usuario->name,
                                                 'email' => $usuario->email,
                                                 'personal_id' => $usuario->personal_id,
+                                                'personal_nombre' => $usuario->personal->nombre_completo,
                                             ]" />
 
                                             <button type="button" class="btn btn-sm btn-outline-neutro" title="Asignar rol"
@@ -130,14 +131,6 @@
 
         {{-- ============ PESTAÑA: CIUDADANOS ============ --}}
         <div class="tab-pane fade" id="tab-ciudadanos" role="tabpanel" aria-labelledby="tab-ciudadanos-boton">
-            <div class="tarjeta shadow-sm p-3 mb-3">
-                <div class="d-flex justify-content-end">
-                    <button type="button" class="btn btn-verde" data-crear="modalCuentaCiudadano">
-                        <i class="bi bi-plus-lg me-1"></i> Nueva cuenta de ciudadano
-                    </button>
-                </div>
-            </div>
-
             <div class="tarjeta shadow-sm p-3 p-md-4">
                 <div class="table-responsive">
                     <table class="table table-hover tabla-panel align-middle">
@@ -157,12 +150,6 @@
                                     <td>{{ $usuario->created_at->format('d/m/Y') }}</td>
                                     <td>
                                         <div class="d-flex gap-2 justify-content-end">
-                                            <x-boton-editar modal="modalCuentaCiudadano" :registro="[
-                                                'id' => $usuario->id,
-                                                'name' => $usuario->name,
-                                                'email' => $usuario->email,
-                                            ]" />
-
                                             <form method="POST" action="{{ route('panel.usuarios-roles.usuarios.estado', $usuario) }}">
                                                 @csrf
                                                 @method('PATCH')
@@ -190,20 +177,19 @@
                 :accion="route('panel.usuarios-roles.usuarios.store')"
                 :base="route('panel.usuarios-roles.usuarios.index')">
 
-        <input type="hidden" name="modo" value="personal" data-defecto="personal">
-
         <div class="row g-3">
             <div class="col-12">
-                <label for="cuenta_personal_personal_id" class="form-label">Personal vinculado</label>
-                <select class="form-select @error('personal_id') is-invalid @enderror"
-                        id="cuenta_personal_personal_id" name="personal_id" data-bloquear-al-editar required>
-                    <option value="">Seleccione...</option>
-                    @foreach ($personalTodos as $persona)
-                        <option value="{{ $persona->id }}" @disabled($persona->usuario !== null)>
-                            {{ $persona->nombre_completo }}{{ $persona->usuario ? ' (ya tiene cuenta)' : '' }}
-                        </option>
-                    @endforeach
-                </select>
+                <label for="cuenta_personal_personal_nombre" class="form-label">Personal vinculado</label>
+                <div class="position-relative">
+                    <input type="text" class="form-control @error('personal_id') is-invalid @enderror"
+                           id="cuenta_personal_personal_nombre" name="personal_nombre"
+                           autocomplete="off" data-bloquear-al-editar required
+                           placeholder="Escribe el nombre...">
+                    <div class="lista-sugerencias d-none" id="sugerenciasPersonal"></div>
+                </div>
+
+                <input type="hidden" id="cuenta_personal_personal_id" name="personal_id" data-bloquear-al-editar>
+
                 <div class="form-text">No se puede cambiar después de crear la cuenta.</div>
                 @error('personal_id')
                     <div class="invalid-feedback">{{ $message }}</div>
@@ -230,46 +216,13 @@
 
             <div class="col-12">
                 <label for="cuenta_personal_password" class="form-label">Contraseña</label>
-                <input type="password" class="form-control @error('password') is-invalid @enderror"
-                       id="cuenta_personal_password" name="password" minlength="8">
-                <div class="form-text">Al editar, déjala en blanco para conservar la actual.</div>
-                @error('password')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-        </div>
-
-    </x-modal-crear-editar>
-
-    <x-modal-crear-editar id="modalCuentaCiudadano" titulo="Nueva cuenta de ciudadano" titulo-editar="Editar cuenta"
-                :accion="route('panel.usuarios-roles.usuarios.store')"
-                :base="route('panel.usuarios-roles.usuarios.index')">
-
-        <input type="hidden" name="modo" value="ciudadano" data-defecto="ciudadano">
-
-        <div class="row g-3">
-            <div class="col-12 col-md-6">
-                <label for="cuenta_ciudadano_name" class="form-label">Nombre</label>
-                <input type="text" class="form-control @error('name') is-invalid @enderror"
-                       id="cuenta_ciudadano_name" name="name" maxlength="150" value="{{ old('name') }}" required>
-                @error('name')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12 col-md-6">
-                <label for="cuenta_ciudadano_email" class="form-label">Correo electrónico</label>
-                <input type="email" class="form-control @error('email') is-invalid @enderror"
-                       id="cuenta_ciudadano_email" name="email" maxlength="150" value="{{ old('email') }}" required>
-                @error('email')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12">
-                <label for="cuenta_ciudadano_password" class="form-label">Contraseña</label>
-                <input type="password" class="form-control @error('password') is-invalid @enderror"
-                       id="cuenta_ciudadano_password" name="password" minlength="8">
+                <div class="position-relative campo-password">
+                    <input type="password" class="form-control @error('password') is-invalid @enderror"
+                           id="cuenta_personal_password" name="password" minlength="8">
+                    <button type="button" class="btn btn-ojo" data-toggle-ojo="cuenta_personal_password">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </div>
                 <div class="form-text">Al editar, déjala en blanco para conservar la actual.</div>
                 @error('password')
                     <div class="invalid-feedback">{{ $message }}</div>
@@ -323,3 +276,70 @@
     @endforeach
 
 @endsection
+
+@push('scripts')
+    <script>
+        const personalSinCuenta = @json($personalSinCuenta->map(fn ($persona) => [
+            'id' => $persona->id,
+            'nombre' => $persona->nombre_completo,
+        ]));
+
+        const inputPersonalNombre = document.getElementById('cuenta_personal_personal_nombre');
+        const inputPersonalId = document.getElementById('cuenta_personal_personal_id');
+        const listaSugerencias = document.getElementById('sugerenciasPersonal');
+
+        function ocultarSugerencias() {
+            listaSugerencias.classList.add('d-none');
+            listaSugerencias.innerHTML = '';
+        }
+
+        function elegirPersona(persona) {
+            inputPersonalNombre.value = persona.nombre;
+            inputPersonalId.value = persona.id;
+            ocultarSugerencias();
+        }
+
+        inputPersonalNombre.addEventListener('input', () => {
+            inputPersonalId.value = '';
+
+            const texto = inputPersonalNombre.value.trim().toLowerCase();
+            if (texto === '') {
+                ocultarSugerencias();
+                return;
+            }
+
+            const coincidencias = personalSinCuenta.filter((persona) => persona.nombre.toLowerCase().includes(texto));
+            if (coincidencias.length === 0) {
+                ocultarSugerencias();
+                return;
+            }
+
+            listaSugerencias.innerHTML = '';
+            coincidencias.forEach((persona) => {
+                const boton = document.createElement('button');
+                boton.type = 'button';
+                boton.textContent = persona.nombre;
+                boton.addEventListener('mousedown', (evento) => {
+                    evento.preventDefault();
+                    elegirPersona(persona);
+                });
+                listaSugerencias.appendChild(boton);
+            });
+            listaSugerencias.classList.remove('d-none');
+        });
+
+        inputPersonalNombre.addEventListener('blur', ocultarSugerencias);
+
+        document.querySelectorAll('[data-toggle-ojo]').forEach((boton) => {
+            boton.addEventListener('click', () => {
+                const campo = document.getElementById(boton.dataset.toggleOjo);
+                const icono = boton.querySelector('i');
+                const oculto = campo.type === 'password';
+
+                campo.type = oculto ? 'text' : 'password';
+                icono.classList.toggle('bi-eye', !oculto);
+                icono.classList.toggle('bi-eye-slash', oculto);
+            });
+        });
+    </script>
+@endpush

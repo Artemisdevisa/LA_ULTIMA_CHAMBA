@@ -24,19 +24,19 @@ class UsuarioController extends Controller
                 ->orderBy('name')
                 ->get(),
             'roles' => Rol::orderBy('nombre')->get(),
-            'personalTodos' => Personal::with('usuario')->ordenado()->get(),
+            'personalSinCuenta' => Personal::whereDoesntHave('usuario')->conAccesoAlPanel()->ordenado()->get(),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $datos = $request->validate($this->reglasCuenta($request));
+        $datos = $request->validate($this->reglasCuenta());
 
         User::create([
             'name' => $datos['name'],
             'email' => $datos['email'],
             'password' => Hash::make($datos['password']),
-            'personal_id' => $datos['personal_id'] ?? null,
+            'personal_id' => $datos['personal_id'],
         ]);
 
         return redirect()->route('panel.usuarios-roles.usuarios.index')->with('exito', 'Cuenta creada correctamente.');
@@ -46,7 +46,7 @@ class UsuarioController extends Controller
     {
         $request->merge(['password' => $request->filled('password') ? $request->input('password') : null]);
 
-        $datos = $request->validate($this->reglasCuenta($request, $usuario));
+        $datos = $request->validate($this->reglasCuenta($usuario));
 
         $usuario->update([
             'name' => $datos['name'],
@@ -77,16 +77,14 @@ class UsuarioController extends Controller
             ->with('exito', $usuario->activo ? 'Cuenta activada correctamente.' : 'Cuenta desactivada correctamente.');
     }
 
-    private function reglasCuenta(Request $request, ?User $usuario = null): array
+    private function reglasCuenta(?User $usuario = null): array
     {
-        $esPersonalNueva = $request->input('modo') === 'personal' && $usuario === null;
-
         return [
             'name' => 'required|string|max:150',
             'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($usuario?->id)],
             'password' => [$usuario ? 'nullable' : 'required', 'string', 'min:8'],
             'personal_id' => [
-                Rule::requiredIf($esPersonalNueva),
+                Rule::requiredIf($usuario === null),
                 'nullable',
                 'exists:personal,id',
                 Rule::unique('users', 'personal_id')->ignore($usuario?->id),

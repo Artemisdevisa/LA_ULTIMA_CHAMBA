@@ -20,7 +20,6 @@ Route::view('/login', 'Login')->name('login');
 Route::post('/login', [AuthController::class, 'store'])->name('login.store');
 Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
 
-// TODO: reactivar ->middleware('auth') cuando el equipo esté listo (rompe las pruebas de todos los módulos si no autentican un usuario antes).
 Route::prefix('panel')->name('panel.')->group(function () {
     Route::view('/', 'PanelAdministracion')->name('dashboard');
 

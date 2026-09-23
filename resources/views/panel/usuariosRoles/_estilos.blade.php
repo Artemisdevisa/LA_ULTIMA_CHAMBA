@@ -51,4 +51,58 @@
     .tabla-panel tbody tr:last-child td {
         border-bottom: 0;
     }
+
+    /* ---------- Combobox de personal (input + lista propia) ---------- */
+    .lista-sugerencias {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        z-index: 20;
+        margin-top: .25rem;
+        max-height: 220px;
+        overflow-y: auto;
+        background-color: var(--color-white);
+        border: 1px solid var(--color-border);
+        border-radius: .5rem;
+        box-shadow: 0 .5rem 1rem rgba(15, 23, 42, .1);
+    }
+
+    .lista-sugerencias button {
+        display: block;
+        width: 100%;
+        padding: .5rem .85rem;
+        text-align: left;
+        background: none;
+        border: 0;
+        font-size: .9rem;
+    }
+
+    .lista-sugerencias button:hover,
+    .lista-sugerencias button:focus {
+        background-color: var(--color-light-bg);
+    }
+
+    /* ---------- Botón para mostrar/ocultar contraseña ---------- */
+    .campo-password .form-control {
+        padding-right: 2.75rem;
+    }
+
+    .btn-ojo {
+        position: absolute;
+        right: .4rem;
+        top: 50%;
+        transform: translateY(-50%);
+        border: 0;
+        background-color: transparent;
+        color: var(--color-muted);
+        padding: .35rem .5rem;
+        line-height: 1;
+    }
+
+    .btn-ojo:hover,
+    .btn-ojo:focus {
+        color: var(--color-primary);
+        background-color: transparent;
+    }
 </style>
