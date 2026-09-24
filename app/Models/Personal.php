@@ -86,6 +86,26 @@ class Personal extends Model
         return $this->hasMany(Asistencia::class);
     }
 
+    public function programacionesComoConductor(): HasMany
+    {
+        return $this->hasMany(Programacion::class, 'conductor_id');
+    }
+
+    public function programacionesComoAyudante(): HasMany
+    {
+        return $this->hasMany(Programacion::class, 'ayudante_id');
+    }
+
+    public function recorridosComoConductor(): HasMany
+    {
+        return $this->hasMany(Recorrido::class, 'conductor_id');
+    }
+
+    public function recorridosComoAyudante(): HasMany
+    {
+        return $this->hasMany(Recorrido::class, 'ayudante_id');
+    }
+
     public function usuario(): HasOne
     {
         return $this->hasOne(User::class);
