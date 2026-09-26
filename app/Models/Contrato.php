@@ -33,6 +33,8 @@ class Contrato extends Model
         self::TIPO_EVENTUAL,
     ];
 
+    public const MESES_MAXIMOS_EVENTUAL = 2;
+
     public const TIPOS_CON_VACACIONES = [
         self::TIPO_NOMBRADO,
         self::TIPO_PERMANENTE,

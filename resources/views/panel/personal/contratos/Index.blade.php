@@ -118,7 +118,7 @@
                 @enderror
             </div>
             <div class="col-12 col-md-6">
-                <label for="contrato_fecha_termino" class="form-label">Fecha de término <span class="texto-suave fw-normal">(obligatoria en eventuales)</span></label>
+                <label for="contrato_fecha_termino" class="form-label">Fecha de término <span class="texto-suave fw-normal">(obligatoria en eventuales, máximo 2 meses desde el inicio)</span></label>
                 <input type="date" class="form-control @error('fecha_termino') is-invalid @enderror"
                     id="contrato_fecha_termino" name="fecha_termino" value="{{ old('fecha_termino') }}">
                 @error('fecha_termino')

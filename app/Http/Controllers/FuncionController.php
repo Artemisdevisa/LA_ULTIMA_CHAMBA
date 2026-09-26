@@ -40,6 +40,10 @@ class FuncionController extends Controller
      */
     public function update(Request $request, Funcion $funcion): RedirectResponse
     {
+        if ($funcion->es_predefinida && $request->input('nombre') !== $funcion->nombre) {
+            return back()->withErrors(['nombre' => 'No se puede cambiar el nombre de una función predefinida.'])->withInput();
+        }
+
         $datos = $request->validate([
             'nombre' => ['required', 'string', 'max:100', Rule::unique('funciones', 'nombre')->ignore($funcion->id)],
             'descripcion' => 'nullable|string|max:255',
@@ -59,7 +63,7 @@ class FuncionController extends Controller
             return back()->with('error', 'No se puede eliminar una función predefinida.');
         }
 
-        if ($funcion->personal()->exists()) {
+        if ($funcion->personal()->withTrashed()->exists()) {
             return back()->with('error', 'No se puede eliminar una función que tiene personal asignado.');
         }
 

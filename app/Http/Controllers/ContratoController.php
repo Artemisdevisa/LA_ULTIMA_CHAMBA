@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Contrato;
 use App\Models\Personal;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -30,7 +31,7 @@ class ContratoController extends Controller
             'personal_id' => ['required', 'exists:personal,id'],
             'tipo' => ['required', Rule::in(Contrato::TIPOS)],
             'fecha_inicio' => ['required', 'date'],
-            'fecha_termino' => ['nullable', 'date', 'after_or_equal:fecha_inicio', Rule::requiredIf($request->input('tipo') === Contrato::TIPO_EVENTUAL)],
+            'fecha_termino' => $this->reglaDeTermino($request),
         ]);
         Contrato::create($datos);
 
@@ -45,7 +46,7 @@ class ContratoController extends Controller
         $datos = $request->validate([
             'tipo' => ['required', Rule::in(Contrato::TIPOS)],
             'fecha_inicio' => ['required', 'date'],
-            'fecha_termino' => ['nullable', 'date', 'after_or_equal:fecha_inicio', Rule::requiredIf($request->input('tipo') === Contrato::TIPO_EVENTUAL)],
+            'fecha_termino' => $this->reglaDeTermino($request),
         ]);
         $contrato->update($datos);
 
@@ -60,5 +61,28 @@ class ContratoController extends Controller
         $contrato->delete();
 
         return redirect()->route('panel.personal.contratos.index')->with('exito', 'Contrato eliminado correctamente.');
+    }
+
+    /**
+     * @return array<int, mixed>
+     */
+    private function reglaDeTermino(Request $request): array
+    {
+        $esEventual = $request->input('tipo') === Contrato::TIPO_EVENTUAL;
+        $meses = Contrato::MESES_MAXIMOS_EVENTUAL;
+
+        return [
+            'nullable',
+            'date',
+            'after_or_equal:fecha_inicio',
+            Rule::requiredIf($esEventual),
+            function (string $atributo, mixed $termino, Closure $fallar) use ($request, $esEventual, $meses) {
+                $inicio = strtotime((string) $request->input('fecha_inicio'));
+
+                if ($esEventual && $inicio && strtotime((string) $termino) > strtotime("+{$meses} months", $inicio)) {
+                    $fallar("Un contrato eventual dura como máximo {$meses} meses.");
+                }
+            },
+        ];
     }
 }

@@ -92,6 +92,8 @@
                 :accion="route('panel.personal.funciones.store')"
                 :base="route('panel.personal.funciones.index')">
 
+        <input type="hidden" id="es_predefinida" name="es_predefinida">
+
         <div class="mb-3">
             <label for="nombre" class="form-label">Nombre</label>
             <input type="text" class="form-control @error('nombre') is-invalid @enderror"
@@ -99,6 +101,7 @@
             @error('nombre')
                 <div class="invalid-feedback">{{ $message }}</div>
             @enderror
+            <div class="form-text d-none" id="aviso_predefinida">Las funciones predefinidas no se pueden renombrar.</div>
         </div>
 
         <div class="mb-0">
@@ -139,3 +142,18 @@
 
 
 @endsection
+
+@push('scripts')
+    <script>
+        const marcaPredefinida = document.getElementById('es_predefinida');
+        const campoNombre = document.getElementById('nombre');
+        const avisoPredefinida = document.getElementById('aviso_predefinida');
+
+        marcaPredefinida.addEventListener('change', () => {
+            const esPredefinida = marcaPredefinida.value === 'true' || marcaPredefinida.value === '1';
+
+            campoNombre.readOnly = esPredefinida;
+            avisoPredefinida.classList.toggle('d-none', !esPredefinida);
+        });
+    </script>
+@endpush
