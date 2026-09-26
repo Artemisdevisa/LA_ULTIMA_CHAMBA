@@ -1,0 +1,311 @@
+<?php
+
+use App\Models\Asistencia;
+use App\Models\CoordenadaRecorrido;
+use App\Models\Distrito;
+use App\Models\Funcion;
+use App\Models\Personal;
+use App\Models\Programacion;
+use App\Models\Recorrido;
+use App\Models\Turno;
+use App\Models\User;
+use App\Models\Vehiculo;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+function setupOperacionBase(): array
+{
+    $funcionConductor = Funcion::firstOrCreate(['nombre' => 'Conductor'], ['descripcion' => 'Conduce']);
+    $funcionAyudante = Funcion::firstOrCreate(['nombre' => 'Ayudante'], ['descripcion' => 'Ayuda']);
+
+    $conductor = Personal::factory()->create(['funcion_id' => $funcionConductor->id, 'nombres' => 'Carlos Conductor']);
+    $ayudante = Personal::factory()->create(['funcion_id' => $funcionAyudante->id, 'nombres' => 'Mario Ayudante']);
+    $vehiculo = Vehiculo::factory()->create(['estado' => true, 'placa' => 'EAA-123']);
+    $turno = Turno::create(['nombre' => 'Turno Mañana', 'hora_inicio' => '07:00:00', 'hora_fin' => '15:00:00']);
+    $zona = Distrito::factory()->create(['nombre' => 'Zona Centro']);
+
+    $hoy = now()->toDateString();
+
+    $programacion = Programacion::create([
+        'zona_id' => $zona->id,
+        'vehiculo_id' => $vehiculo->id,
+        'conductor_id' => $conductor->id,
+        'ayudante_id' => $ayudante->id,
+        'turno_id' => $turno->id,
+        'dias_semana' => 'L-M-V',
+        'fecha_inicio' => $hoy,
+        'fecha_termino' => $hoy,
+    ]);
+
+    return compact('conductor', 'ayudante', 'vehiculo', 'turno', 'zona', 'programacion', 'funcionConductor', 'funcionAyudante');
+}
+
+it('redirecciona a login si el usuario no esta autenticado', function () {
+    $this->get(route('panel.recorridos.index'))
+        ->assertRedirect(route('login'));
+});
+
+it('muestra rutas pendientes de hoy y recorridos en curso para usuario autenticado', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    $this->actingAs($user)
+        ->get(route('panel.recorridos.index'))
+        ->assertOk()
+        ->assertSee('Rutas Pendientes de Hoy')
+        ->assertSee('Recorridos en Curso (Hoy)')
+        ->assertSee($base['turno']->nombre)
+        ->assertSee($base['vehiculo']->placa)
+        ->assertSee($base['conductor']->nombre_completo);
+});
+
+it('detecta correctamente si el personal programado asistio hoy o falto', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    // El conductor asistió hoy, pero el ayudante no
+    Asistencia::factory()->create([
+        'personal_id' => $base['conductor']->id,
+        'fecha' => now()->toDateString(),
+        'estado' => 'presente',
+    ]);
+
+    $respuesta = $this->actingAs($user)->get(route('panel.recorridos.index'));
+    $respuesta->assertOk();
+
+    $pendientes = $respuesta->viewData('programacionesPendientes');
+    expect($pendientes)->toHaveCount(1)
+        ->and($pendientes->first()->conductor_asistio)->toBeTrue()
+        ->and($pendientes->first()->ayudante_asistio)->toBeFalse()
+        ->and($pendientes->first()->requiere_reten)->toBeTrue();
+});
+
+it('permite iniciar un recorrido directamente cuando conductor y ayudante asistieron', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    // Ambos asistieron
+    Asistencia::factory()->create([
+        'personal_id' => $base['conductor']->id,
+        'fecha' => now()->toDateString(),
+        'estado' => 'presente',
+    ]);
+    Asistencia::factory()->create([
+        'personal_id' => $base['ayudante']->id,
+        'fecha' => now()->toDateString(),
+        'estado' => 'presente',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('panel.recorridos.store'), [
+            'programacion_id' => $base['programacion']->id,
+        ])
+        ->assertRedirect(route('panel.recorridos.index'))
+        ->assertSessionHas('exito');
+
+    $this->assertDatabaseHas('recorridos', [
+        'programacion_id' => $base['programacion']->id,
+        'conductor_id' => $base['conductor']->id,
+        'ayudante_id' => $base['ayudante']->id,
+        'estado' => 'en_curso',
+    ]);
+});
+
+it('bloquea el inicio de recorrido si el conductor titular no asistio y no se asigna reten', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    // Ayudante asistió, pero el conductor no
+    Asistencia::factory()->create([
+        'personal_id' => $base['ayudante']->id,
+        'fecha' => now()->toDateString(),
+        'estado' => 'presente',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('panel.recorridos.store'), [
+            'programacion_id' => $base['programacion']->id,
+        ])
+        ->assertSessionHasErrors(['conductor_sustituto_id']);
+
+    $this->assertDatabaseEmpty('recorridos');
+});
+
+it('permite iniciar recorrido asignando un conductor de reten si el titular falto', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    // Ayudante titular asistió
+    Asistencia::factory()->create([
+        'personal_id' => $base['ayudante']->id,
+        'fecha' => now()->toDateString(),
+        'estado' => 'presente',
+    ]);
+
+    // Crear un conductor de retén con función Conductor
+    $retenConductor = Personal::factory()->create([
+        'funcion_id' => $base['funcionConductor']->id,
+        'nombres' => 'Roberto Reten Conductor',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('panel.recorridos.store'), [
+            'programacion_id' => $base['programacion']->id,
+            'conductor_sustituto_id' => $retenConductor->id,
+        ])
+        ->assertRedirect(route('panel.recorridos.index'))
+        ->assertSessionHas('exito');
+
+    $this->assertDatabaseHas('recorridos', [
+        'programacion_id' => $base['programacion']->id,
+        'conductor_id' => $retenConductor->id,
+        'ayudante_id' => $base['ayudante']->id,
+        'estado' => 'en_curso',
+    ]);
+});
+
+it('bloquea el inicio si el ayudante titular falto y no se asigna reten', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    // Conductor asistió, pero el ayudante faltó
+    Asistencia::factory()->create([
+        'personal_id' => $base['conductor']->id,
+        'fecha' => now()->toDateString(),
+        'estado' => 'presente',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('panel.recorridos.store'), [
+            'programacion_id' => $base['programacion']->id,
+        ])
+        ->assertSessionHasErrors(['ayudante_sustituto_id']);
+
+    $this->assertDatabaseEmpty('recorridos');
+});
+
+it('rechaza que el conductor y el ayudante sean la misma persona', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    Asistencia::factory()->create([
+        'personal_id' => $base['conductor']->id,
+        'fecha' => now()->toDateString(),
+        'estado' => 'presente',
+    ]);
+
+    // Intenta poner al mismo conductor como ayudante sustituto
+    $this->actingAs($user)
+        ->post(route('panel.recorridos.store'), [
+            'programacion_id' => $base['programacion']->id,
+            'ayudante_sustituto_id' => $base['conductor']->id,
+        ])
+        ->assertSessionHasErrors(['ayudante_sustituto_id']);
+});
+
+it('rechaza iniciar un recorrido duplicado para la misma programacion hoy', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    Recorrido::create([
+        'programacion_id' => $base['programacion']->id,
+        'fecha_ejecucion' => now()->toDateString(),
+        'estado' => 'en_curso',
+        'conductor_id' => $base['conductor']->id,
+        'ayudante_id' => $base['ayudante']->id,
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('panel.recorridos.store'), [
+            'programacion_id' => $base['programacion']->id,
+            'conductor_id' => $base['conductor']->id,
+        ])
+        ->assertSessionHasErrors(['programacion_id']);
+});
+
+it('permite actualizar el estado de un recorrido a completado', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    $recorrido = Recorrido::create([
+        'programacion_id' => $base['programacion']->id,
+        'fecha_ejecucion' => now()->toDateString(),
+        'estado' => 'en_curso',
+        'conductor_id' => $base['conductor']->id,
+        'ayudante_id' => $base['ayudante']->id,
+    ]);
+
+    $this->actingAs($user)
+        ->put(route('panel.recorridos.update', $recorrido), [
+            'estado' => 'completado',
+        ])
+        ->assertRedirect(route('panel.recorridos.index'))
+        ->assertSessionHas('exito');
+
+    expect($recorrido->fresh()->estado)->toBe('completado')
+        ->and($recorrido->fresh()->hora_fin_real)->not->toBeNull();
+});
+
+it('elimina un recorrido sin coordenadas vinculadas', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    $recorrido = Recorrido::create([
+        'programacion_id' => $base['programacion']->id,
+        'fecha_ejecucion' => now()->toDateString(),
+        'estado' => 'en_curso',
+        'conductor_id' => $base['conductor']->id,
+        'ayudante_id' => $base['ayudante']->id,
+    ]);
+
+    $this->actingAs($user)
+        ->delete(route('panel.recorridos.destroy', $recorrido))
+        ->assertRedirect(route('panel.recorridos.index'))
+        ->assertSessionHas('exito');
+
+    $this->assertDatabaseMissing('recorridos', ['id' => $recorrido->id]);
+});
+
+it('bloquea eliminar un recorrido si contiene coordenadas vinculadas', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    $recorrido = Recorrido::create([
+        'programacion_id' => $base['programacion']->id,
+        'fecha_ejecucion' => now()->toDateString(),
+        'estado' => 'en_curso',
+        'conductor_id' => $base['conductor']->id,
+        'ayudante_id' => $base['ayudante']->id,
+    ]);
+
+    CoordenadaRecorrido::create([
+        'recorrido_id' => $recorrido->id,
+        'latitud' => -12.046374,
+        'longitud' => -77.042793,
+        'orden' => 1,
+        'registrado_en' => now(),
+    ]);
+
+    $this->actingAs($user)
+        ->delete(route('panel.recorridos.destroy', $recorrido))
+        ->assertSessionHasErrors(['error']);
+
+    $this->assertDatabaseHas('recorridos', ['id' => $recorrido->id]);
+});
+
+it('retorna datos de verificacion de asistencia en formato json en el metodo create', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    $this->actingAs($user)
+        ->getJson(route('panel.recorridos.create', ['programacion_id' => $base['programacion']->id]))
+        ->assertOk()
+        ->assertJsonStructure([
+            'programacion',
+            'conductor_asistio',
+            'ayudante_asistio',
+            'retenes_conductores',
+            'retenes_ayudantes',
+        ]);
+});

@@ -2,63 +2,322 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Asistencia;
+use App\Models\Personal;
+use App\Models\Programacion;
+use App\Models\Recorrido;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 class RecorridoController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Muestra las rutas pendientes de hoy y los recorridos en curso.
      */
-    public function index()
+    public function index(Request $request): View
     {
-        //
+        $hoy = $request->query('fecha', now()->toDateString());
+
+        // Programaciones vigentes para HOY que aún no han iniciado su recorrido
+        $programacionesPendientes = Programacion::with(['vehiculo.modelo', 'conductor', 'ayudante', 'turno', 'zona'])
+            ->whereDate('fecha_inicio', '<=', $hoy)
+            ->whereDate('fecha_termino', '>=', $hoy)
+            ->whereDoesntHave('recorridos', function ($consulta) use ($hoy) {
+                $consulta->whereDate('fecha_ejecucion', $hoy);
+            })
+            ->orderByDesc('id')
+            ->get();
+
+        // Consulta cruzada con asistencias de hoy (para evitar N+1)
+        $personalIds = $programacionesPendientes->pluck('conductor_id')
+            ->merge($programacionesPendientes->pluck('ayudante_id'))
+            ->filter()
+            ->unique();
+
+        $asistenciasHoy = Asistencia::whereIn('personal_id', $personalIds)
+            ->whereDate('fecha', $hoy)
+            ->whereIn('estado', ['presente', 'tardanza'])
+            ->pluck('estado', 'personal_id');
+
+        foreach ($programacionesPendientes as $prog) {
+            $prog->conductor_asistio = $prog->conductor_id && isset($asistenciasHoy[$prog->conductor_id]);
+            $prog->ayudante_asistio = ! $prog->ayudante_id || isset($asistenciasHoy[$prog->ayudante_id]);
+            $prog->requiere_reten = (! $prog->conductor_asistio) || ($prog->ayudante_id && ! $prog->ayudante_asistio);
+        }
+
+        // Recorridos de hoy (en curso o completados)
+        $recorridosHoy = Recorrido::with([
+            'programacion.vehiculo.modelo',
+            'programacion.turno',
+            'programacion.zona',
+            'conductor',
+            'ayudante',
+        ])
+            ->whereDate('fecha_ejecucion', $hoy)
+            ->orderByDesc('id')
+            ->paginate(15);
+
+        // Catálogos de retenes (personal con rol Conductor o Ayudante)
+        $todosAsistenciasHoy = Asistencia::whereDate('fecha', $hoy)
+            ->whereIn('estado', ['presente', 'tardanza'])
+            ->pluck('estado', 'personal_id');
+
+        $conductoresReten = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))
+            ->ordenado()
+            ->get()
+            ->map(function ($personal) use ($todosAsistenciasHoy) {
+                $personal->asistio_hoy = isset($todosAsistenciasHoy[$personal->id]);
+
+                return $personal;
+            });
+
+        $ayudantesReten = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Ayudante'))
+            ->ordenado()
+            ->get()
+            ->map(function ($personal) use ($todosAsistenciasHoy) {
+                $personal->asistio_hoy = isset($todosAsistenciasHoy[$personal->id]);
+
+                return $personal;
+            });
+
+        return view('panel.recorridos.Index', [
+            'programacionesPendientes' => $programacionesPendientes,
+            'recorridosHoy' => $recorridosHoy,
+            'recorridosEnCurso' => $recorridosHoy,
+            'retenesConductores' => $conductoresReten,
+            'retenesAyudantes' => $ayudantesReten,
+            'conductoresReten' => $conductoresReten,
+            'ayudantesReten' => $ayudantesReten,
+            'fechaHoy' => $hoy,
+        ]);
     }
 
     /**
-     * Show the form for creating a new resource.
+     * API / Formulario para consultar asistencias y retenes al intentar iniciar una programación.
      */
-    public function create()
+    public function create(Request $request): View|JsonResponse
     {
-        //
+        $programacionId = $request->query('programacion_id');
+        $hoy = $request->query('fecha', now()->toDateString());
+
+        $programacion = $programacionId
+            ? Programacion::with(['vehiculo', 'conductor', 'ayudante', 'turno', 'zona'])->find($programacionId)
+            : null;
+
+        $asistenciasHoy = Asistencia::whereDate('fecha', $hoy)
+            ->whereIn('estado', ['presente', 'tardanza'])
+            ->pluck('estado', 'personal_id');
+
+        $conductorAsistio = $programacion && $programacion->conductor_id && isset($asistenciasHoy[$programacion->conductor_id]);
+        $ayudanteAsistio = $programacion && (! $programacion->ayudante_id || isset($asistenciasHoy[$programacion->ayudante_id]));
+
+        $conductoresReten = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))
+            ->ordenado()
+            ->get()
+            ->map(fn ($p) => [
+                'id' => $p->id,
+                'nombre_completo' => $p->nombre_completo,
+                'asistio_hoy' => isset($asistenciasHoy[$p->id]),
+            ]);
+
+        $ayudantesReten = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Ayudante'))
+            ->ordenado()
+            ->get()
+            ->map(fn ($p) => [
+                'id' => $p->id,
+                'nombre_completo' => $p->nombre_completo,
+                'asistio_hoy' => isset($asistenciasHoy[$p->id]),
+            ]);
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'programacion' => $programacion,
+                'conductor_asistio' => $conductorAsistio,
+                'ayudante_asistio' => $ayudanteAsistio,
+                'retenes_conductores' => $conductoresReten,
+                'retenes_ayudantes' => $ayudantesReten,
+            ]);
+        }
+
+        return redirect()->route('panel.recorridos.index');
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Registra el inicio de un recorrido validando asistencias y exigiendo retén si faltó el titular.
      */
-    public function store(Request $request)
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
-        //
+        $hoy = $request->input('fecha_ejecucion', now()->toDateString());
+
+        $datos = $request->validate([
+            'programacion_id' => ['required', 'exists:programaciones,id'],
+            'conductor_sustituto_id' => ['nullable', 'exists:personal,id'],
+            'ayudante_sustituto_id' => ['nullable', 'exists:personal,id'],
+            'conductor_id' => ['nullable', 'exists:personal,id'],
+            'ayudante_id' => ['nullable', 'exists:personal,id'],
+            'fecha_ejecucion' => ['nullable', 'date'],
+        ]);
+
+        $programacion = Programacion::with(['conductor', 'ayudante', 'vehiculo', 'turno'])->findOrFail($datos['programacion_id']);
+
+        // 1. Validar que no exista ya un recorrido hoy para esta programación
+        $yaExiste = Recorrido::where('programacion_id', $programacion->id)
+            ->whereDate('fecha_ejecucion', $hoy)
+            ->exists();
+
+        if ($yaExiste) {
+            return back()->withErrors([
+                'programacion_id' => 'Esta programación ya tiene un recorrido iniciado hoy.',
+            ])->withInput();
+        }
+
+        // 2. Determinar conductor asignado y validar asistencia
+        $conductorSustitutoId = $datos['conductor_sustituto_id'] ?? null;
+        if (! $conductorSustitutoId && isset($datos['conductor_id']) && (int) $datos['conductor_id'] !== (int) $programacion->conductor_id) {
+            $conductorSustitutoId = $datos['conductor_id'];
+        }
+
+        $conductorAsistio = $this->asistioHoy($programacion->conductor_id, $hoy);
+
+        if (! $conductorAsistio && ! $conductorSustitutoId) {
+            return back()->withErrors([
+                'conductor_sustituto_id' => 'El conductor titular no marcó asistencia hoy. Debe asignar un retén obligatorio.',
+                'conductor_id' => 'El conductor titular no marcó asistencia hoy. Debe asignar un retén obligatorio.',
+            ])->withInput();
+        }
+
+        $conductorFinalId = $conductorSustitutoId ?: $programacion->conductor_id;
+
+        if ($conductorSustitutoId) {
+            $esConductor = Personal::where('id', $conductorSustitutoId)
+                ->whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))
+                ->exists();
+
+            if (! $esConductor) {
+                return back()->withErrors([
+                    'conductor_sustituto_id' => 'El personal seleccionado como retén debe tener la función de Conductor.',
+                ])->withInput();
+            }
+        }
+
+        // 3. Determinar ayudante asignado y validar asistencia si aplica
+        $ayudanteSustitutoId = $datos['ayudante_sustituto_id'] ?? null;
+        if (! $ayudanteSustitutoId && isset($datos['ayudante_id']) && (int) $datos['ayudante_id'] !== (int) $programacion->ayudante_id) {
+            $ayudanteSustitutoId = $datos['ayudante_id'];
+        }
+
+        if ($programacion->ayudante_id) {
+            $ayudanteAsistio = $this->asistioHoy($programacion->ayudante_id, $hoy);
+
+            if (! $ayudanteAsistio && ! $ayudanteSustitutoId) {
+                return back()->withErrors([
+                    'ayudante_sustituto_id' => 'El ayudante titular no marcó asistencia hoy. Debe asignar un retén obligatorio.',
+                    'ayudante_id' => 'El ayudante titular no marcó asistencia hoy. Debe asignar un retén obligatorio.',
+                ])->withInput();
+            }
+        }
+
+        $ayudanteFinalId = $ayudanteSustitutoId ?: $programacion->ayudante_id;
+
+        if ($ayudanteSustitutoId) {
+            $esAyudante = Personal::where('id', $ayudanteSustitutoId)
+                ->whereHas('funcion', fn ($q) => $q->where('nombre', 'Ayudante'))
+                ->exists();
+
+            if (! $esAyudante) {
+                return back()->withErrors([
+                    'ayudante_sustituto_id' => 'El personal seleccionado como retén debe tener la función de Ayudante.',
+                ])->withInput();
+            }
+        }
+
+        // 4. Conductor y ayudante no pueden ser la misma persona
+        if ($conductorFinalId && $ayudanteFinalId && (int) $conductorFinalId === (int) $ayudanteFinalId) {
+            return back()->withErrors([
+                'ayudante_sustituto_id' => 'El conductor y el ayudante no pueden ser la misma persona.',
+            ])->withInput();
+        }
+
+        // 5. Crear el recorrido en curso
+        $recorrido = Recorrido::create([
+            'programacion_id' => $programacion->id,
+            'fecha_ejecucion' => $hoy,
+            'estado' => 'en_curso',
+            'hora_inicio_real' => now(),
+            'conductor_id' => $conductorFinalId,
+            'ayudante_id' => $ayudanteFinalId,
+        ]);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'exito' => true,
+                'mensaje' => 'Recorrido iniciado correctamente.',
+                'recorrido' => $recorrido,
+            ], 201);
+        }
+
+        return redirect()->route('panel.recorridos.index')->with('exito', 'Recorrido iniciado correctamente.');
     }
 
     /**
-     * Display the specified resource.
+     * Muestra el detalle del recorrido (útil para API y modal).
      */
-    public function show(string $id)
+    public function show(Recorrido $recorrido): JsonResponse|View
     {
-        //
+        $recorrido->load(['programacion.vehiculo', 'programacion.turno', 'programacion.zona', 'conductor', 'ayudante', 'coordenadas']);
+
+        if (request()->wantsJson() || request()->ajax()) {
+            return response()->json($recorrido);
+        }
+
+        return view('panel.recorridos.Index', ['recorridoSeleccionado' => $recorrido]);
     }
 
     /**
-     * Show the form for editing the specified resource.
+     * Actualiza el estado del recorrido (ej. marcar como completado o cancelado).
      */
-    public function edit(string $id)
+    public function update(Request $request, Recorrido $recorrido): RedirectResponse
     {
-        //
+        $datos = $request->validate([
+            'estado' => ['required', 'string', 'in:en_curso,completado,cancelado'],
+            'hora_fin_real' => ['nullable', 'date'],
+        ]);
+
+        if ($datos['estado'] === 'completado' && ! $recorrido->hora_fin_real) {
+            $datos['hora_fin_real'] = now();
+        }
+
+        $recorrido->update($datos);
+
+        return redirect()->route('panel.recorridos.index')->with('exito', 'Recorrido actualizado correctamente.');
     }
 
     /**
-     * Update the specified resource in storage.
+     * Elimina un recorrido si no tiene coordenadas vinculadas.
      */
-    public function update(Request $request, string $id)
+    public function destroy(Recorrido $recorrido): RedirectResponse
     {
-        //
+        if ($recorrido->coordenadas()->exists()) {
+            return back()->withErrors([
+                'error' => 'No se puede eliminar el recorrido porque contiene coordenadas de monitoreo registradas.',
+            ]);
+        }
+
+        $recorrido->delete();
+
+        return redirect()->route('panel.recorridos.index')->with('exito', 'Recorrido eliminado correctamente.');
     }
 
     /**
-     * Remove the specified resource from storage.
+     * Verifica si un personal marcó asistencia como presente o tardanza en una fecha dada.
      */
-    public function destroy(string $id)
+    private function asistioHoy(int $personalId, string $fecha): bool
     {
-        //
+        return Asistencia::where('personal_id', $personalId)
+            ->whereDate('fecha', $fecha)
+            ->whereIn('estado', ['presente', 'tardanza'])
+            ->exists();
     }
 }

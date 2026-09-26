@@ -1,16 +1,18 @@
 <?php
 
 use App\Http\Controllers\AsistenciaController;
-
-use App\Http\Controllers\ContratoController;
-use App\Http\Controllers\ColorVehiculoController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ColorVehiculoController;
+use App\Http\Controllers\ContratoController;
 use App\Http\Controllers\DepartamentoController;
 use App\Http\Controllers\DistritoController;
 use App\Http\Controllers\FuncionController;
 use App\Http\Controllers\PersonalController;
+use App\Http\Controllers\ProgramacionController;
 use App\Http\Controllers\ProvinciaController;
+use App\Http\Controllers\RecorridoController;
 use App\Http\Controllers\RolController;
+use App\Http\Controllers\TurnoController;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\VacacionController;
 use App\Http\Controllers\VehiculoController;
@@ -79,20 +81,18 @@ Route::prefix('panel')->name('panel.')->group(function () {
             ->parameters(['distritos' => 'distrito']);
     });
 
-    Route::view('/programacion', 'panel.EnConstruccion', [
-        'modulo' => 'Programación',
-        'descripcion' => 'Programación de la recolección',
-    ])->name('programacion');
+    Route::resource('programaciones', ProgramacionController::class)
+        ->middleware('auth')
+        ->parameters(['programaciones' => 'programacion']);
+    Route::get('/programacion', fn () => redirect()->route('panel.programaciones.index'))->name('programacion');
 
-    Route::view('/turnos', 'panel.EnConstruccion', [
-        'modulo' => 'Turnos',
-        'descripcion' => 'Turnos de trabajo del personal',
-    ])->name('turnos');
+    Route::resource('turnos', TurnoController::class)
+        ->parameters(['turnos' => 'turno']);
 
-    Route::view('/recorridos', 'panel.EnConstruccion', [
-        'modulo' => 'Recorridos',
-        'descripcion' => 'Recorridos de las unidades',
-    ])->name('recorridos');
+    Route::resource('recorridos', RecorridoController::class)
+        ->middleware('auth')
+        ->parameters(['recorridos' => 'recorrido']);
+    Route::get('/recorrido', fn () => redirect()->route('panel.recorridos.index'))->name('recorridos');
 
     Route::prefix('usuarios-roles')->name('usuarios-roles.')->group(function () {
         Route::view('/', 'panel.usuariosRoles.Index')->name('index');

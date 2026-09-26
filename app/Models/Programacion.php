@@ -61,6 +61,11 @@ class Programacion extends Model
         return $this->belongsTo(Personal::class, 'ayudante_id', 'id');
     }
 
+    public function zona(): BelongsTo
+    {
+        return $this->belongsTo(Distrito::class, 'zona_id');
+    }
+
     public function recorridos(): HasMany
     {
         return $this->hasMany(Recorrido::class, 'programacion_id');
