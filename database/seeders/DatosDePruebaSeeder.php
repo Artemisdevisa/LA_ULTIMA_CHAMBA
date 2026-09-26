@@ -51,19 +51,18 @@ class DatosDePruebaSeeder extends Seeder
     ];
 
     /**
-     * Vacaciones: DNI, año respecto al actual (0 = este año, -1 = el anterior), días programados y pendientes.
-     * Solo personal nombrado o permanente, con un máximo de 30 días por año.
+     * Vacaciones: DNI, año respecto al actual (0 = este año, -1 = el anterior), mes-día de inicio y días.
+     * Solo personal nombrado o permanente; el periodo cae dentro de su contrato y no pasa de 30 días.
      *
-     * @var list<array{0: string, 1: int, 2: int, 3: int}>
+     * @var list<array{0: string, 1: int, 2: string, 3: int}>
      */
     private const VACACIONES = [
-        ['70000001', -1, 30, 0],
-        ['70000001', 0, 10, 20],
-        ['70000002', 0, 30, 0],
-        ['70000003', 0, 15, 15],
-        ['70000005', 0, 0, 30],
-        ['70000008', 0, 20, 10],
-        ['70000009', 0, 5, 25],
+        ['70000001', -1, '01-06', 30],
+        ['70000001', 0, '02-02', 10],
+        ['70000002', 0, '03-02', 30],
+        ['70000003', 0, '02-16', 15],
+        ['70000008', 0, '04-06', 20],
+        ['70000009', 0, '05-04', 5],
     ];
 
     public function run(): void
@@ -132,12 +131,19 @@ class DatosDePruebaSeeder extends Seeder
 
     private function crearVacaciones(): void
     {
-        foreach (self::VACACIONES as [$dni, $desfase, $programados, $pendientes]) {
+        foreach (self::VACACIONES as [$dni, $desfase, $mesDia, $dias]) {
             $persona = Personal::where('dni', $dni)->firstOrFail();
+            $anio = CarbonImmutable::today()->year + $desfase;
+            $inicio = CarbonImmutable::parse("{$anio}-{$mesDia}");
 
             Vacacion::updateOrCreate(
-                ['personal_id' => $persona->id, 'anio' => CarbonImmutable::today()->year + $desfase],
-                ['dias_programados' => $programados, 'dias_pendientes' => $pendientes],
+                ['personal_id' => $persona->id, 'anio' => $anio],
+                [
+                    'dias_programados' => $dias,
+                    'dias_pendientes' => Vacacion::MAXIMO_DIAS_POR_ANIO - $dias,
+                    'fecha_inicio' => $inicio->toDateString(),
+                    'fecha_fin' => $inicio->addDays($dias - 1)->toDateString(),
+                ],
             );
         }
     }

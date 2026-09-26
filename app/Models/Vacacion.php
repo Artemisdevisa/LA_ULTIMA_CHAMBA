@@ -16,7 +16,15 @@ class Vacacion extends Model
 
     protected $table = 'vacaciones';
 
-    protected $fillable = ['personal_id', 'anio', 'dias_programados', 'dias_pendientes'];
+    protected $fillable = ['personal_id', 'anio', 'dias_programados', 'dias_pendientes', 'fecha_inicio', 'fecha_fin'];
+
+    protected function casts(): array
+    {
+        return [
+            'fecha_inicio' => 'date:Y-m-d',
+            'fecha_fin' => 'date:Y-m-d',
+        ];
+    }
 
     public function personal(): BelongsTo
     {

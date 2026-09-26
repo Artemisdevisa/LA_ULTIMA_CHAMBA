@@ -34,7 +34,7 @@ class VacacionController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $reglas = $this->reglas($request) + [
+        $reglas = $this->reglas($request, $request->input('personal_id')) + [
             'personal_id' => [
                 'required',
                 Rule::exists('contratos', 'personal_id')->whereIn('tipo', Contrato::TIPOS_CON_VACACIONES),
@@ -42,7 +42,7 @@ class VacacionController extends Controller
         ];
         $reglas['anio'][] = Rule::unique('vacaciones', 'anio')->where('personal_id', $request->input('personal_id'));
 
-        Vacacion::create($request->validate($reglas));
+        Vacacion::create($this->conDias($request->validate($reglas)));
 
         return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Vacaciones registradas correctamente.');
     }
@@ -52,12 +52,12 @@ class VacacionController extends Controller
      */
     public function update(Request $request, Vacacion $vacacion): RedirectResponse
     {
-        $reglas = $this->reglas($request);
+        $reglas = $this->reglas($request, $vacacion->personal_id);
         $reglas['anio'][] = Rule::unique('vacaciones', 'anio')
             ->where('personal_id', $vacacion->personal_id)
             ->ignore($vacacion->id);
 
-        $vacacion->update($request->validate($reglas));
+        $vacacion->update($this->conDias($request->validate($reglas)));
 
         return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Vacaciones actualizadas correctamente.');
     }
@@ -73,25 +73,52 @@ class VacacionController extends Controller
     }
 
     /**
-     * Máximo 30 días por año entre programados y pendientes.
-     *
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private function conDias(array $datos): array
+    {
+        $dias = $this->diasDelPeriodo($datos['fecha_inicio'], $datos['fecha_fin']);
+
+        return $datos + [
+            'dias_programados' => $dias,
+            'dias_pendientes' => Vacacion::MAXIMO_DIAS_POR_ANIO - $dias,
+        ];
+    }
+
+    private function diasDelPeriodo(mixed $inicio, mixed $fin): int
+    {
+        return (int) round((strtotime((string) $fin) - strtotime((string) $inicio)) / 86400) + 1;
+    }
+
+    /**
      * @return array<string, array<int, mixed>>
      */
-    private function reglas(Request $request): array
+    private function reglas(Request $request, mixed $personalId): array
     {
         $maximo = Vacacion::MAXIMO_DIAS_POR_ANIO;
+        $anio = (int) $request->input('anio');
 
         return [
             'anio' => ['required', 'integer', 'min:2000', 'max:'.((int) now()->year + 1)],
-            'dias_programados' => ['required', 'integer', 'min:0', 'max:'.$maximo],
-            'dias_pendientes' => [
+            'fecha_inicio' => ['required', 'date', "after_or_equal:{$anio}-01-01", "before_or_equal:{$anio}-12-31"],
+            'fecha_fin' => [
                 'required',
-                'integer',
-                'min:0',
-                'max:'.$maximo,
+                'date',
+                'after_or_equal:fecha_inicio',
                 function (string $atributo, mixed $valor, Closure $fallar) use ($request, $maximo) {
-                    if ((int) $request->input('dias_programados') + (int) $valor > $maximo) {
-                        $fallar("Los días programados y pendientes no pueden superar {$maximo} por año.");
+                    $inicio = strtotime((string) $request->input('fecha_inicio'));
+
+                    if ($inicio && strtotime((string) $valor) && $this->diasDelPeriodo($request->input('fecha_inicio'), $valor) > $maximo) {
+                        $fallar("El periodo no puede superar los {$maximo} días por año.");
+                    }
+                },
+                function (string $atributo, mixed $valor, Closure $fallar) use ($request, $personalId) {
+                    $inicio = $request->input('fecha_inicio');
+
+                    if ($personalId && strtotime((string) $inicio) && strtotime((string) $valor)
+                        && ! Personal::whereKey($personalId)->conContratoVigente($inicio, $valor, Contrato::TIPOS_CON_VACACIONES)->exists()) {
+                        $fallar('Las vacaciones deben estar dentro del periodo de un contrato nombrado o permanente de la persona.');
                     }
                 },
             ],

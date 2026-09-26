@@ -152,6 +152,31 @@ class Personal extends Model
         });
     }
 
+    /**
+     * @param  array<int, string>  $tipos
+     */
+    public function scopeConContratoVigente(Builder $consulta, string $desde, ?string $hasta = null, array $tipos = []): Builder
+    {
+        $hasta ??= $desde;
+
+        return $consulta->whereHas('contratos', function (Builder $contratos) use ($desde, $hasta, $tipos) {
+            $contratos->where('fecha_inicio', '<=', $desde)
+                ->where(function (Builder $termino) use ($hasta) {
+                    $termino->whereNull('fecha_termino')->orWhere('fecha_termino', '>=', $hasta);
+                })
+                ->when($tipos !== [], fn (Builder $consulta) => $consulta->whereIn('tipo', $tipos));
+        });
+    }
+
+    public function scopeSinVacacionesEn(Builder $consulta, string $desde, ?string $hasta = null): Builder
+    {
+        $hasta ??= $desde;
+
+        return $consulta->whereDoesntHave('vacaciones', function (Builder $vacaciones) use ($desde, $hasta) {
+            $vacaciones->where('fecha_inicio', '<=', $hasta)->where('fecha_fin', '>=', $desde);
+        });
+    }
+
     public function scopeConAccesoAlPanel(Builder $consulta): Builder
     {
         return $consulta->whereHas('funcion', function (Builder $funcion) {

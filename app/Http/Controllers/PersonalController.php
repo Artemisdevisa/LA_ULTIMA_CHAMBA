@@ -22,7 +22,7 @@ class PersonalController extends Controller
 
         $personal = Personal::with(['funcion', 'contratos', 'vacaciones'])
             ->when($busqueda !== '', fn ($consulta) => $consulta->buscar($busqueda))
-            ->ordenado()
+            ->latest('id')
             ->paginate(10)
             ->withQueryString();
 
@@ -121,7 +121,7 @@ class PersonalController extends Controller
             ],
             'email' => ['required', 'email', 'max:150', Rule::unique('personal', 'email')->ignore($personal?->id)],
             'direccion' => 'nullable|string|max:255',
-            'fecha_nacimiento' => 'required|date|before:today',
+            'fecha_nacimiento' => 'required|date|before_or_equal:'.now()->subYears(18)->toDateString(),
             'funcion_id' => 'required|exists:funciones,id',
             'imagen' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ];

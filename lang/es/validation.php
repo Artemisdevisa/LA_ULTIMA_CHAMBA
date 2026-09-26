@@ -158,19 +158,34 @@ return [
     'ulid' => 'El campo :attribute debe ser un ULID válido.',
     'uuid' => 'El campo :attribute debe ser un UUID válido.',
 
-    'custom' => [],
+    'custom' => [
+        'fecha_nacimiento' => [
+            'before_or_equal' => 'El personal debe ser mayor de 18 años.',
+        ],
+        'anio' => [
+            'unique' => 'Esta persona ya tiene vacaciones registradas en ese año. Edita las existentes en lugar de crear otras.',
+        ],
+        'imagen' => [
+            'uploaded' => 'No se pudo subir la foto: pesa más de 2 MB.',
+            'max' => 'La foto no debe pesar más de 2 MB.',
+        ],
+    ],
 
     'attributes' => [
         'name' => 'nombre',
         'email' => 'correo electrónico',
         'password' => 'contraseña',
-        'personal_id' => 'personal vinculado',
+        'personal_id' => 'personal',
+        'anio' => 'año',
         'nombres' => 'nombres',
         'apellido_paterno' => 'apellido paterno',
         'apellido_materno' => 'apellido materno',
         'dni' => 'DNI',
         'direccion' => 'dirección',
         'fecha_nacimiento' => 'fecha de nacimiento',
+        'fecha_inicio' => 'fecha de inicio',
+        'fecha_termino' => 'fecha de término',
+        'fecha_fin' => 'fecha de fin',
         'funcion_id' => 'función',
         'imagen' => 'imagen',
         'licencia' => 'número de licencia',

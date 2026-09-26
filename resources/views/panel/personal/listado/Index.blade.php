@@ -127,25 +127,24 @@
             <div class="col-12 col-md-3">
                 <label for="persona_dni" class="form-label">DNI</label>
                 <input type="text" class="form-control @error('dni') is-invalid @enderror"
-                       id="persona_dni" name="dni" maxlength="8" inputmode="numeric" value="{{ old('dni') }}" required>
-                @error('dni')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
+                       id="persona_dni" name="dni" maxlength="8" inputmode="numeric" pattern="\d{8}"
+                       data-validar-en-vivo value="{{ old('dni') }}" required>
+                <div class="invalid-feedback">@error('dni'){{ $message }}@else El DNI debe tener 8 dígitos.@enderror</div>
             </div>
 
             <div class="col-12 col-md-6">
                 <label for="persona_email" class="form-label">Correo electrónico</label>
                 <input type="email" class="form-control @error('email') is-invalid @enderror"
-                       id="persona_email" name="email" maxlength="150" value="{{ old('email') }}" required>
-                @error('email')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
+                       id="persona_email" name="email" maxlength="150" pattern="[^@\s]+@[^@\s]+\.[^@\s]+"
+                       data-validar-en-vivo value="{{ old('email') }}" required>
+                <div class="invalid-feedback">@error('email'){{ $message }}@else Escribe un correo válido, por ejemplo nombre@dominio.com.@enderror</div>
             </div>
 
             <div class="col-12 col-md-3">
                 <label for="persona_fecha_nacimiento" class="form-label">Fecha de nacimiento</label>
                 <input type="date" class="form-control @error('fecha_nacimiento') is-invalid @enderror"
-                       id="persona_fecha_nacimiento" name="fecha_nacimiento" value="{{ old('fecha_nacimiento') }}" required>
+                       id="persona_fecha_nacimiento" name="fecha_nacimiento" max="{{ now()->subYears(18)->toDateString() }}"
+                       value="{{ old('fecha_nacimiento') }}" required>
                 @error('fecha_nacimiento')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
@@ -175,10 +174,9 @@
                     <div class="col-12 col-md-4">
                         <label for="persona_licencia" class="form-label">Número de licencia</label>
                         <input type="text" class="form-control @error('licencia') is-invalid @enderror"
-                               id="persona_licencia" name="licencia" maxlength="20" value="{{ old('licencia') }}">
-                        @error('licencia')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
+                               id="persona_licencia" name="licencia" maxlength="9" pattern="[A-Z]\d{8}"
+                               data-validar-en-vivo value="{{ old('licencia') }}">
+                        <div class="invalid-feedback">@error('licencia'){{ $message }}@else Formato: una letra y 8 dígitos (ej. Q12345678).@enderror</div>
                     </div>
 
                     <div class="col-6 col-md-4">
@@ -232,9 +230,7 @@
                        class="form-control @error('imagen') is-invalid @enderror"
                        id="persona_imagen" name="imagen">
                 <div class="form-text">JPG, PNG o WEBP, máximo 2 MB. Al editar, si no eliges otra se conserva la actual.</div>
-                @error('imagen')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
+                <div class="invalid-feedback" id="error_imagen">@error('imagen'){{ $message }}@enderror</div>
             </div>
         </div>
 
@@ -381,5 +377,29 @@
         selectCategoria.addEventListener('change', mostrarDescripcionDeLaCategoria);
         mostrarLicenciaSiEsConductor();
         filtrarCategoriasPorClase();
+
+        const inputImagen = document.getElementById('persona_imagen');
+        inputImagen.addEventListener('change', () => {
+            const archivo = inputImagen.files[0];
+            const demasiadoPesada = Boolean(archivo) && archivo.size > 2 * 1024 * 1024;
+
+            if (demasiadoPesada) {
+                inputImagen.value = '';
+                document.getElementById('error_imagen').textContent = 'La foto pesa más de 2 MB. Elige una más liviana.';
+            }
+            inputImagen.classList.toggle('is-invalid', demasiadoPesada);
+        });
+
+        document.querySelectorAll('[data-validar-en-vivo]').forEach((campo) => {
+            campo.addEventListener('input', () => {
+                if (campo.id === 'persona_dni') {
+                    campo.value = campo.value.replace(/\D/g, '');
+                }
+                if (campo.id === 'persona_licencia') {
+                    campo.value = campo.value.toUpperCase();
+                }
+                campo.classList.toggle('is-invalid', campo.value !== '' && !campo.checkValidity());
+            });
+        });
     </script>
 @endpush

@@ -39,8 +39,14 @@ class ProgramacionController extends Controller
             ->withQueryString();
 
         $vehiculos = Vehiculo::where('estado', true)->with('modelo')->orderBy('placa')->get();
-        $conductores = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))->ordenado()->get();
-        $ayudantes = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Ayudante'))->ordenado()->get();
+        $hoy = now()->toDateString();
+        $asignadosEnPantalla = $programaciones->pluck('conductor_id')->merge($programaciones->pluck('ayudante_id'))->filter();
+        $conductores = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))
+            ->where(fn ($q) => $q->conContratoVigente($hoy)->sinVacacionesEn($hoy)->orWhereIn('id', $asignadosEnPantalla))
+            ->ordenado()->get();
+        $ayudantes = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Ayudante'))
+            ->where(fn ($q) => $q->conContratoVigente($hoy)->sinVacacionesEn($hoy)->orWhereIn('id', $asignadosEnPantalla))
+            ->ordenado()->get();
         $turnos = Turno::orderBy('hora_inicio')->get();
         $zonas = Distrito::orderBy('nombre')->get();
 
@@ -149,6 +155,21 @@ class ProgramacionController extends Controller
 
             if (! $turnoId || ! $fechaInicio) {
                 return;
+            }
+
+            $fechaTermino = $request->input('fecha_termino');
+            if ($fechaTermino && ! $validador->errors()->hasAny(['fecha_inicio', 'fecha_termino'])) {
+                foreach (['conductor_id' => 'conductor', 'ayudante_id' => 'ayudante'] as $campo => $rol) {
+                    $personalId = $request->input($campo);
+
+                    if ($personalId && ! Personal::whereKey($personalId)->conContratoVigente($fechaInicio, $fechaTermino)->exists()) {
+                        $validador->errors()->add($campo, "El {$rol} no tiene un contrato vigente durante todo el periodo de la programación.");
+                    }
+
+                    if ($personalId && ! Personal::whereKey($personalId)->sinVacacionesEn($fechaInicio, $fechaTermino)->exists()) {
+                        $validador->errors()->add($campo, "El {$rol} tiene vacaciones dentro del periodo de la programación.");
+                    }
+                }
             }
 
             // 1. Un mismo vehículo no puede estar en el mismo turno y fecha
