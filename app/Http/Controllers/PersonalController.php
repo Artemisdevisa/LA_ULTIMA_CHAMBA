@@ -73,7 +73,7 @@ class PersonalController extends Controller
      */
     public function destroy(Personal $personal): RedirectResponse
     {
-        $this->eliminarImagen($personal);
+        $personal->usuario?->update(['activo' => false]);
         $personal->delete();
 
         return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal eliminado correctamente.');

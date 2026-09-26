@@ -48,12 +48,12 @@ class Recorrido extends Model
 
     public function conductor(): BelongsTo
     {
-        return $this->belongsTo(Personal::class, 'conductor_id', 'id');
+        return $this->belongsTo(Personal::class, 'conductor_id', 'id')->withTrashed();
     }
 
     public function ayudante(): BelongsTo
     {
-        return $this->belongsTo(Personal::class, 'ayudante_id', 'id');
+        return $this->belongsTo(Personal::class, 'ayudante_id', 'id')->withTrashed();
     }
 
     public function coordenadas(): HasMany

@@ -40,6 +40,6 @@ class User extends Authenticatable
 
     public function personal(): BelongsTo
     {
-        return $this->belongsTo(Personal::class);
+        return $this->belongsTo(Personal::class)->withTrashed();
     }
 }

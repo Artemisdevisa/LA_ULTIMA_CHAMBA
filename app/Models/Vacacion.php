@@ -28,6 +28,6 @@ class Vacacion extends Model
 
     public function personal(): BelongsTo
     {
-        return $this->belongsTo(Personal::class);
+        return $this->belongsTo(Personal::class)->withTrashed();
     }
 }
