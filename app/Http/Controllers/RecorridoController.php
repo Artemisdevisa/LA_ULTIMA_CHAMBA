@@ -200,6 +200,12 @@ class RecorridoController extends Controller
                     'conductor_sustituto_id' => 'El personal seleccionado como retén debe tener la función de Conductor.',
                 ])->withInput();
             }
+
+            if (! $this->asistioHoy((int) $conductorSustitutoId, $hoy)) {
+                return back()->withErrors([
+                    'conductor_sustituto_id' => 'El conductor retén tampoco marcó asistencia hoy.',
+                ])->withInput();
+            }
         }
 
         // 3. Determinar ayudante asignado y validar asistencia si aplica
@@ -229,6 +235,12 @@ class RecorridoController extends Controller
             if (! $esAyudante) {
                 return back()->withErrors([
                     'ayudante_sustituto_id' => 'El personal seleccionado como retén debe tener la función de Ayudante.',
+                ])->withInput();
+            }
+
+            if (! $this->asistioHoy((int) $ayudanteSustitutoId, $hoy)) {
+                return back()->withErrors([
+                    'ayudante_sustituto_id' => 'El ayudante retén tampoco marcó asistencia hoy.',
                 ])->withInput();
             }
         }
