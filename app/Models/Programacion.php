@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Programacion extends Model
@@ -16,6 +17,8 @@ class Programacion extends Model
     public const CREATED_AT = 'creado_en';
 
     public const UPDATED_AT = 'actualizado_en';
+
+    public ?int $temporalAyudanteId = null;
 
     protected $fillable = [
         'zona_id',
@@ -34,11 +37,22 @@ class Programacion extends Model
     protected function casts(): array
     {
         return [
+            'dias_semana' => 'array',
             'fecha_inicio' => 'date:Y-m-d',
             'fecha_termino' => 'date:Y-m-d',
             'creado_en' => 'datetime',
             'actualizado_en' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saved(function (Programacion $programacion) {
+            if ($programacion->temporalAyudanteId !== null) {
+                $programacion->ayudantes()->syncWithoutDetaching([$programacion->temporalAyudanteId]);
+                $programacion->unsetRelation('ayudantes');
+            }
+        });
     }
 
     public function turno(): BelongsTo
@@ -56,9 +70,26 @@ class Programacion extends Model
         return $this->belongsTo(Personal::class, 'conductor_id', 'id')->withTrashed();
     }
 
-    public function ayudante(): BelongsTo
+    public function ayudantes(): BelongsToMany
     {
-        return $this->belongsTo(Personal::class, 'ayudante_id', 'id')->withTrashed();
+        return $this->belongsToMany(Personal::class, 'ayudante_programacion', 'programacion_id', 'personal_id');
+    }
+
+    public function getAyudanteAttribute(): ?Personal
+    {
+        return $this->relationLoaded('ayudantes')
+            ? $this->ayudantes->first()
+            : $this->ayudantes()->first();
+    }
+
+    public function getAyudanteIdAttribute(): ?int
+    {
+        return $this->getAyudanteAttribute()?->id;
+    }
+
+    public function setAyudanteIdAttribute($value): void
+    {
+        $this->temporalAyudanteId = $value ? (int) $value : null;
     }
 
     public function zona(): BelongsTo

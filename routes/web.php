@@ -81,6 +81,12 @@ Route::prefix('panel')->name('panel.')->group(function () {
             ->parameters(['distritos' => 'distrito']);
     });
 
+    Route::get('/programaciones/datos-zona/{zona}', [ProgramacionController::class, 'getDatosPorZona'])
+        ->middleware('auth')
+        ->name('programaciones.datos-zona');
+    Route::post('/programaciones/actualizacion-masiva', [ProgramacionController::class, 'actualizacionMasiva'])
+        ->middleware('auth')
+        ->name('programaciones.actualizacion-masiva');
     Route::resource('programaciones', ProgramacionController::class)
         ->middleware('auth')
         ->parameters(['programaciones' => 'programacion']);
