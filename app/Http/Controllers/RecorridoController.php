@@ -21,7 +21,7 @@ class RecorridoController extends Controller
         $hoy = $request->query('fecha', now()->toDateString());
 
         // Programaciones vigentes para HOY que aún no han iniciado su recorrido
-        $programacionesPendientes = Programacion::with(['vehiculo.modelo', 'conductor', 'ayudante', 'turno', 'zona'])
+        $programacionesPendientes = Programacion::with(['vehiculo.modelo', 'conductor', 'ayudantes', 'turno', 'zona'])
             ->whereDate('fecha_inicio', '<=', $hoy)
             ->whereDate('fecha_termino', '>=', $hoy)
             ->whereDoesntHave('recorridos', function ($consulta) use ($hoy) {
@@ -31,8 +31,9 @@ class RecorridoController extends Controller
             ->get();
 
         // Consulta cruzada con asistencias de hoy (para evitar N+1)
+        $ayudanteIds = $programacionesPendientes->flatMap(fn ($p) => $p->ayudantes->pluck('id'));
         $personalIds = $programacionesPendientes->pluck('conductor_id')
-            ->merge($programacionesPendientes->pluck('ayudante_id'))
+            ->merge($ayudanteIds)
             ->filter()
             ->unique();
 
@@ -103,7 +104,7 @@ class RecorridoController extends Controller
         $hoy = $request->query('fecha', now()->toDateString());
 
         $programacion = $programacionId
-            ? Programacion::with(['vehiculo', 'conductor', 'ayudante', 'turno', 'zona'])->find($programacionId)
+            ? Programacion::with(['vehiculo', 'conductor', 'ayudantes', 'turno', 'zona'])->find($programacionId)
             : null;
 
         $asistenciasHoy = Asistencia::whereDate('fecha', $hoy)
@@ -160,7 +161,7 @@ class RecorridoController extends Controller
             'fecha_ejecucion' => ['nullable', 'date'],
         ]);
 
-        $programacion = Programacion::with(['conductor', 'ayudante', 'vehiculo', 'turno'])->findOrFail($datos['programacion_id']);
+        $programacion = Programacion::with(['conductor', 'ayudantes', 'vehiculo', 'turno'])->findOrFail($datos['programacion_id']);
 
         // 1. Validar que no exista ya un recorrido hoy para esta programación
         $yaExiste = Recorrido::where('programacion_id', $programacion->id)
@@ -201,9 +202,9 @@ class RecorridoController extends Controller
                 ])->withInput();
             }
 
-            if (! $this->asistioHoy((int) $conductorSustitutoId, $hoy)) {
+            if (Asistencia::where('personal_id', $conductorSustitutoId)->whereDate('fecha', $hoy)->where('estado', 'falta')->exists()) {
                 return back()->withErrors([
-                    'conductor_sustituto_id' => 'El conductor retén tampoco marcó asistencia hoy.',
+                    'conductor_sustituto_id' => 'El conductor retén tiene falta registrada hoy.',
                 ])->withInput();
             }
         }
