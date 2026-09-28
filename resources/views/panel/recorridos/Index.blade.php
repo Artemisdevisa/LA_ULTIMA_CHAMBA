@@ -161,22 +161,22 @@
                                 @endif
                             </td>
                             <td>
-                                @if ($prog->ayudante)
+                                @forelse ($prog->ayudantes as $ayudanteProg)
                                     <div>
-                                        <span class="fw-semibold">{{ $prog->ayudante->nombre_completo }}</span>
+                                        <span class="fw-semibold">{{ $ayudanteProg->nombre_completo }}</span>
+                                        @if ($ayudanteProg->asistio_hoy)
+                                            <span class="badge badge-asistencia-ok mt-1">
+                                                <i class="bi bi-check-circle-fill me-1"></i> Asistió Hoy
+                                            </span>
+                                        @else
+                                            <span class="badge badge-asistencia-falta mt-1">
+                                                <i class="bi bi-x-circle-fill me-1"></i> No Asistió
+                                            </span>
+                                        @endif
                                     </div>
-                                    @if ($prog->ayudante_asistio)
-                                        <span class="badge badge-asistencia-ok mt-1">
-                                            <i class="bi bi-check-circle-fill me-1"></i> Asistió Hoy
-                                        </span>
-                                    @else
-                                        <span class="badge badge-asistencia-falta mt-1">
-                                            <i class="bi bi-x-circle-fill me-1"></i> No Asistió
-                                        </span>
-                                    @endif
-                                @else
+                                @empty
                                     <span class="texto-suave">No asignado</span>
-                                @endif
+                                @endforelse
                             </td>
                             <td>
                                 @if (! $prog->requiere_reten)
@@ -199,9 +199,7 @@
                                         data-prog-zona="{{ $prog->zona->nombre ?? 'Zona' }}"
                                         data-prog-conductor="{{ $prog->conductor?->nombre_completo ?? '—' }}"
                                         data-prog-conductor-asistio="{{ $prog->conductor_asistio ? '1' : '0' }}"
-                                        data-prog-ayudante="{{ $prog->ayudante?->nombre_completo ?? '—' }}"
-                                        data-prog-ayudante-asistio="{{ $prog->ayudante_asistio ? '1' : '0' }}"
-                                        data-prog-tiene-ayudante="{{ $prog->ayudante_id ? '1' : '0' }}">
+                                        data-prog-ayudantes="{{ $prog->ayudantes->map(fn ($a) => ['id' => $a->id, 'nombre' => $a->nombre_completo, 'asistio' => $a->asistio_hoy])->toJson() }}">
                                     <i class="bi bi-play-circle me-1"></i> Iniciar Recorrido
                                 </button>
                             </td>
@@ -279,20 +277,23 @@
                                 @endif
                             </td>
                             <td>
-                                @if ($rec->ayudante)
+                                @php
+                                    $ayudantesTitulares = $rec->programacion?->ayudantes->pluck('id') ?? collect();
+                                @endphp
+                                @forelse ($rec->ayudantes as $ayudanteRec)
                                     <div>
-                                        <span class="fw-semibold">{{ $rec->ayudante->nombre_completo }}</span>
+                                        <span class="fw-semibold">{{ $ayudanteRec->nombre_completo }}</span>
+                                        @if ($ayudantesTitulares->contains($ayudanteRec->id))
+                                            <span class="badge bg-light text-dark border">Titular</span>
+                                        @else
+                                            <span class="badge badge-reten">
+                                                <i class="bi bi-arrow-repeat me-1"></i> Retén
+                                            </span>
+                                        @endif
                                     </div>
-                                    @if ($rec->ayudante_id === $rec->programacion?->ayudante_id)
-                                        <span class="badge bg-light text-dark border">Titular</span>
-                                    @else
-                                        <span class="badge badge-reten">
-                                            <i class="bi bi-arrow-repeat me-1"></i> Retén
-                                        </span>
-                                    @endif
-                                @else
+                                @empty
                                     <span class="texto-suave">Sin ayudante</span>
-                                @endif
+                                @endforelse
                             </td>
                             <td>
                                 <div class="small fw-semibold">
@@ -322,7 +323,9 @@
                                         'vehiculo' => ($rec->programacion?->vehiculo?->placa ?? '—') . ' (' . ($rec->programacion?->vehiculo?->modelo?->nombre ?? '') . ')',
                                         'zona' => $rec->programacion?->zona?->nombre ?? '—',
                                         'conductor' => ($rec->conductor?->nombre_completo ?? '—') . ($rec->conductor_id !== $rec->programacion?->conductor_id ? ' (Retén Asignado)' : ' (Titular)'),
-                                        'ayudante' => ($rec->ayudante?->nombre_completo ?? 'Sin ayudante') . ($rec->ayudante_id && $rec->ayudante_id !== $rec->programacion?->ayudante_id ? ' (Retén Asignado)' : ''),
+                                        'ayudante' => $rec->ayudantes->isEmpty()
+                                            ? 'Sin ayudante'
+                                            : $rec->ayudantes->map(fn ($a) => $a->nombre_completo . ($ayudantesTitulares->contains($a->id) ? '' : ' (Retén)'))->implode(', '),
                                         'hora_inicio' => $rec->hora_inicio_real ? $rec->hora_inicio_real->format('d/m/Y H:i:s') : '—',
                                         'hora_fin' => $rec->hora_fin_real ? $rec->hora_fin_real->format('d/m/Y H:i:s') : 'En ejecución',
                                         'estado' => ucfirst($rec->estado),
@@ -450,55 +453,49 @@
             </div>
         </div>
 
-        {{-- SECCIÓN AYUDANTE --}}
-        <div id="seccion_ayudante" class="card mb-3 border-0 bg-light-subtle p-3 rounded-3" style="border-left: 4px solid var(--color-warning) !important;">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <h6 class="fw-bold mb-0 text-dark">
-                    <i class="bi bi-people me-1"></i> Ayudante Titular
-                </h6>
-                <span id="nombre_ayudante_titular" class="fw-bold text-dark">—</span>
-            </div>
+        {{-- SECCIÓN AYUDANTES: una tarjeta por cada ayudante de la programación --}}
+        <div id="contenedor_ayudantes"></div>
 
-            {{-- Alerta Ayudante Presente --}}
-            <div id="alerta_ayudante_ok" class="alerta-reten-caja alert alert-success d-flex align-items-center gap-2 mb-2 d-none">
-                <i class="bi bi-check-circle-fill fs-5 text-success"></i>
-                <div>
-                    <strong>Asistencia Confirmada:</strong> El ayudante titular asistió hoy y está listo para la ruta.
+        {{-- Plantilla de una tarjeta de ayudante (JS la clona por cada uno) --}}
+        <template id="plantilla_ayudante">
+            <div class="card mb-3 border-0 bg-light-subtle p-3 rounded-3 tarjeta-ayudante" style="border-left: 4px solid var(--color-warning) !important;">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                    <h6 class="fw-bold mb-0 text-dark">
+                        <i class="bi bi-people me-1"></i> Ayudante
+                    </h6>
+                    <span class="fw-bold text-dark nombre-ayudante">—</span>
+                </div>
+
+                <div class="alerta-reten-caja alert alert-success d-flex align-items-center gap-2 mb-2 alerta-ayudante-ok d-none">
+                    <i class="bi bi-check-circle-fill fs-5 text-success"></i>
+                    <div><strong>Asistencia Confirmada:</strong> este ayudante asistió hoy y está listo para la ruta.</div>
+                </div>
+
+                <div class="alerta-reten-caja alert alert-danger d-flex align-items-center gap-2 mb-2 alerta-ayudante-falta d-none">
+                    <i class="bi bi-exclamation-octagon-fill fs-5 text-danger"></i>
+                    <div>
+                        <strong>¡Atención Operativa!</strong> Este ayudante <u>no marcó asistencia hoy</u>.
+                        Para iniciar el recorrido, es <strong>obligatorio</strong> asignarle un retén disponible.
+                    </div>
+                </div>
+
+                <div class="grupo-ayudante-reten mt-2 d-none">
+                    <label class="form-label fw-semibold">
+                        Asignar Ayudante de Retén (Sustituto) <span class="text-danger">*</span>
+                    </label>
+                    <select class="form-select select-ayudante-reten">
+                        <option value="">-- Seleccione un Ayudante de Retén --</option>
+                        @foreach ($retenesAyudantes as $retAyu)
+                            <option value="{{ $retAyu->id }}">
+                                {{ $retAyu->nombre_completo }} {{ $retAyu->asistio_hoy ? '— (Presente hoy)' : '— (Disponible)' }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <div class="invalid-feedback d-block error-ayudante-reten d-none"></div>
+                    <div class="form-text small texto-suave">Solo se muestran los trabajadores registrados con función de Ayudante.</div>
                 </div>
             </div>
-
-            {{-- Alerta Ayudante Ausente --}}
-            <div id="alerta_ayudante_falta" class="alerta-reten-caja alert alert-danger d-flex align-items-center gap-2 mb-2 d-none">
-                <i class="bi bi-exclamation-octagon-fill fs-5 text-danger"></i>
-                <div>
-                    <strong>¡Atención Operativa!</strong> El ayudante titular <u>no marcó asistencia hoy</u>.
-                    Para iniciar el recorrido, es <strong>obligatorio</strong> asignar a un ayudante de retén disponible.
-                </div>
-            </div>
-
-            {{-- Selector de Retén Ayudante --}}
-            <div id="grupo_ayudante_reten" class="mt-2">
-                <label for="select_ayudante_reten" class="form-label fw-semibold">
-                    Asignar Ayudante de Retén (Sustituto) <span class="text-danger">*</span>
-                </label>
-                <select name="ayudante_sustituto_id" id="select_ayudante_reten"
-                        class="form-select @error('ayudante_sustituto_id') is-invalid @enderror">
-                    <option value="">-- Seleccione un Ayudante de Retén --</option>
-                    @foreach ($retenesAyudantes as $retAyu)
-                        <option value="{{ $retAyu->id }}" {{ (string) old('ayudante_sustituto_id') === (string) $retAyu->id ? 'selected' : '' }}>
-                            {{ $retAyu->nombre_completo }} {{ $retAyu->asistio_hoy ? '— (Presente hoy)' : '— (Disponible)' }}
-                        </option>
-                    @endforeach
-                </select>
-                @error('ayudante_sustituto_id')
-                    <div class="invalid-feedback d-block">{{ $message }}</div>
-                @enderror
-                @error('ayudante_id')
-                    <div class="invalid-feedback d-block">{{ $message }}</div>
-                @enderror
-                <div class="form-text small texto-suave">Solo se muestran los trabajadores registrados con función de Ayudante.</div>
-            </div>
-        </div>
+        </template>
 
     </x-modal-crear-editar>
 
@@ -559,9 +556,7 @@
                 const zona = btn.dataset.progZona;
                 const conductor = btn.dataset.progConductor;
                 const conductorAsistio = btn.dataset.progConductorAsistio === '1';
-                const ayudante = btn.dataset.progAyudante;
-                const ayudanteAsistio = btn.dataset.progAyudanteAsistio === '1';
-                const tieneAyudante = btn.dataset.progTieneAyudante === '1';
+                const ayudantes = JSON.parse(btn.dataset.progAyudantes || '[]');
 
                 // Rellenar cabecera del modal
                 const inputProgId = document.getElementById('input_programacion_id');
@@ -600,38 +595,37 @@
                     if (grupoCondReten) grupoCondReten.classList.remove('d-none');
                 }
 
-                // Ayudante
-                const seccionAyu = document.getElementById('seccion_ayudante');
-                if (tieneAyudante) {
-                    if (seccionAyu) seccionAyu.classList.remove('d-none');
+                // Ayudantes: una tarjeta por cada uno, clonada desde la plantilla
+                const contenedorAyudantes = document.getElementById('contenedor_ayudantes');
+                const plantillaAyudante = document.getElementById('plantilla_ayudante');
+                contenedorAyudantes.innerHTML = '';
 
-                    const nomAyu = document.getElementById('nombre_ayudante_titular');
-                    if (nomAyu) nomAyu.textContent = ayudante;
+                ayudantes.forEach(function (ayudante) {
+                    const tarjeta = plantillaAyudante.content.cloneNode(true);
 
-                    const alertaAyuOk = document.getElementById('alerta_ayudante_ok');
-                    const alertaAyuFalta = document.getElementById('alerta_ayudante_falta');
-                    const grupoAyuReten = document.getElementById('grupo_ayudante_reten');
-                    const selAyuReten = document.getElementById('select_ayudante_reten');
+                    tarjeta.querySelector('.nombre-ayudante').textContent = ayudante.nombre;
 
-                    if (ayudanteAsistio) {
-                        if (alertaAyuOk) alertaAyuOk.classList.remove('d-none');
-                        if (alertaAyuFalta) alertaAyuFalta.classList.add('d-none');
-                        if (selAyuReten) {
-                            selAyuReten.required = false;
-                            selAyuReten.value = '';
-                        }
-                        if (grupoAyuReten) grupoAyuReten.classList.add('d-none');
+                    const alertaOk = tarjeta.querySelector('.alerta-ayudante-ok');
+                    const alertaFalta = tarjeta.querySelector('.alerta-ayudante-falta');
+                    const grupoReten = tarjeta.querySelector('.grupo-ayudante-reten');
+                    const selectReten = tarjeta.querySelector('.select-ayudante-reten');
+
+                    // El select clonado necesita su propio "name" para viajar en el formulario,
+                    // distinto por cada ayudante titular que se esté reemplazando.
+                    selectReten.name = `ayudantes_retenes[${ayudante.id}]`;
+
+                    if (ayudante.asistio) {
+                        alertaOk.classList.remove('d-none');
+                        grupoReten.classList.add('d-none');
+                        selectReten.required = false;
                     } else {
-                        if (alertaAyuOk) alertaAyuOk.classList.add('d-none');
-                        if (alertaAyuFalta) alertaAyuFalta.classList.remove('d-none');
-                        if (selAyuReten) selAyuReten.required = true;
-                        if (grupoAyuReten) grupoAyuReten.classList.remove('d-none');
+                        alertaFalta.classList.remove('d-none');
+                        grupoReten.classList.remove('d-none');
+                        selectReten.required = true;
                     }
-                } else {
-                    if (seccionAyu) seccionAyu.classList.add('d-none');
-                    const selAyuReten = document.getElementById('select_ayudante_reten');
-                    if (selAyuReten) selAyuReten.required = false;
-                }
+
+                    contenedorAyudantes.appendChild(tarjeta);
+                });
             });
         });
     });

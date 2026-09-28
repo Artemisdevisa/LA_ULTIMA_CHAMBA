@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Recorrido extends Model
@@ -17,6 +18,11 @@ class Recorrido extends Model
 
     public const UPDATED_AT = 'actualizado_en';
 
+    /**
+     * @var array<int, int>
+     */
+    public ?array $temporalAyudanteIds = null;
+
     protected $fillable = [
         'programacion_id',
         'fecha_ejecucion',
@@ -24,7 +30,7 @@ class Recorrido extends Model
         'hora_inicio_real',
         'hora_fin_real',
         'conductor_id',
-        'ayudante_id',
+        'ayudantes_finales',
     ];
 
     /**
@@ -41,6 +47,16 @@ class Recorrido extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(function (Recorrido $recorrido) {
+            if ($recorrido->temporalAyudanteIds !== null) {
+                $recorrido->ayudantes()->sync($recorrido->temporalAyudanteIds);
+                $recorrido->unsetRelation('ayudantes');
+            }
+        });
+    }
+
     public function programacion(): BelongsTo
     {
         return $this->belongsTo(Programacion::class, 'programacion_id');
@@ -51,9 +67,29 @@ class Recorrido extends Model
         return $this->belongsTo(Personal::class, 'conductor_id', 'id')->withTrashed();
     }
 
-    public function ayudante(): BelongsTo
+    public function ayudantes(): BelongsToMany
     {
-        return $this->belongsTo(Personal::class, 'ayudante_id', 'id')->withTrashed();
+        return $this->belongsToMany(Personal::class, 'ayudante_recorrido', 'recorrido_id', 'personal_id')->withTrashed();
+    }
+
+    /**
+     * @param  array<int, int>|int|null  $value
+     */
+    public function setAyudantesFinalesAttribute(array|int|null $value): void
+    {
+        $this->temporalAyudanteIds = $value === null ? [] : (array) $value;
+    }
+
+    public function getAyudanteAttribute(): ?Personal
+    {
+        return $this->relationLoaded('ayudantes')
+            ? $this->ayudantes->first()
+            : $this->ayudantes()->first();
+    }
+
+    public function getAyudanteIdAttribute(): ?int
+    {
+        return $this->getAyudanteAttribute()?->id;
     }
 
     public function coordenadas(): HasMany

@@ -45,7 +45,11 @@ class RecorridoController extends Controller
         foreach ($programacionesPendientes as $prog) {
             $prog->conductor_asistio = $prog->conductor_id && isset($asistenciasHoy[$prog->conductor_id]);
             $prog->ayudante_asistio = ! $prog->ayudante_id || isset($asistenciasHoy[$prog->ayudante_id]);
-            $prog->requiere_reten = (! $prog->conductor_asistio) || ($prog->ayudante_id && ! $prog->ayudante_asistio);
+            foreach ($prog->ayudantes as $ayudante) {
+                $ayudante->asistio_hoy = isset($asistenciasHoy[$ayudante->id]);
+            }
+            $todosLosAyudantesAsistieron = $prog->ayudantes->every(fn ($a) => $a->asistio_hoy);
+            $prog->requiere_reten = (! $prog->conductor_asistio) || ! $todosLosAyudantesAsistieron;
         }
 
         // Recorridos de hoy (en curso o completados)
@@ -54,7 +58,7 @@ class RecorridoController extends Controller
             'programacion.turno',
             'programacion.zona',
             'conductor',
-            'ayudante',
+            'ayudantes',
         ])
             ->whereDate('fecha_ejecucion', $hoy)
             ->orderByDesc('id')
@@ -114,6 +118,14 @@ class RecorridoController extends Controller
         $conductorAsistio = $programacion && $programacion->conductor_id && isset($asistenciasHoy[$programacion->conductor_id]);
         $ayudanteAsistio = $programacion && (! $programacion->ayudante_id || isset($asistenciasHoy[$programacion->ayudante_id]));
 
+        $ayudantesDeLaProgramacion = $programacion
+            ? $programacion->ayudantes->map(fn ($a) => [
+                'id' => $a->id,
+                'nombre_completo' => $a->nombre_completo,
+                'asistio' => isset($asistenciasHoy[$a->id]),
+            ])
+            : collect();
+
         $conductoresReten = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))
             ->ordenado()
             ->get()
@@ -137,6 +149,7 @@ class RecorridoController extends Controller
                 'programacion' => $programacion,
                 'conductor_asistio' => $conductorAsistio,
                 'ayudante_asistio' => $ayudanteAsistio,
+                'ayudantes' => $ayudantesDeLaProgramacion,
                 'retenes_conductores' => $conductoresReten,
                 'retenes_ayudantes' => $ayudantesReten,
             ]);
@@ -155,9 +168,9 @@ class RecorridoController extends Controller
         $datos = $request->validate([
             'programacion_id' => ['required', 'exists:programaciones,id'],
             'conductor_sustituto_id' => ['nullable', 'exists:personal,id'],
-            'ayudante_sustituto_id' => ['nullable', 'exists:personal,id'],
             'conductor_id' => ['nullable', 'exists:personal,id'],
-            'ayudante_id' => ['nullable', 'exists:personal,id'],
+            'ayudantes_retenes' => ['nullable', 'array'],
+            'ayudantes_retenes.*' => ['nullable', 'exists:personal,id'],
             'fecha_ejecucion' => ['nullable', 'date'],
         ]);
 
@@ -202,65 +215,75 @@ class RecorridoController extends Controller
                 ])->withInput();
             }
 
-            if (Asistencia::where('personal_id', $conductorSustitutoId)->whereDate('fecha', $hoy)->where('estado', 'falta')->exists()) {
+            if (! $this->asistioHoy((int) $conductorSustitutoId, $hoy)) {
                 return back()->withErrors([
-                    'conductor_sustituto_id' => 'El conductor retén tiene falta registrada hoy.',
+                    'conductor_sustituto_id' => 'El conductor retén tampoco marcó asistencia hoy.',
                 ])->withInput();
             }
         }
 
-        // 3. Determinar ayudante asignado y validar asistencia si aplica
-        $ayudanteSustitutoId = $datos['ayudante_sustituto_id'] ?? null;
-        if (! $ayudanteSustitutoId && isset($datos['ayudante_id']) && (int) $datos['ayudante_id'] !== (int) $programacion->ayudante_id) {
-            $ayudanteSustitutoId = $datos['ayudante_id'];
-        }
+        // 3. Determinar, para cada ayudante titular, si asiste él o su retén. Un mismo retén no
+        //    puede cubrir a dos ayudantes distintos.
+        $retenesAyudantes = (array) ($datos['ayudantes_retenes'] ?? []);
+        $ayudantesFinales = [];
+        $sustitutosUsados = [];
 
-        if ($programacion->ayudante_id) {
-            $ayudanteAsistio = $this->asistioHoy($programacion->ayudante_id, $hoy);
+        foreach ($programacion->ayudantes as $titular) {
+            if ($this->asistioHoy($titular->id, $hoy)) {
+                $ayudantesFinales[] = $titular->id;
 
-            if (! $ayudanteAsistio && ! $ayudanteSustitutoId) {
+                continue;
+            }
+
+            $sustitutoId = $retenesAyudantes[$titular->id] ?? null;
+
+            if (! $sustitutoId) {
                 return back()->withErrors([
-                    'ayudante_sustituto_id' => 'El ayudante titular no marcó asistencia hoy. Debe asignar un retén obligatorio.',
-                    'ayudante_id' => 'El ayudante titular no marcó asistencia hoy. Debe asignar un retén obligatorio.',
+                    "ayudantes_retenes.{$titular->id}" => "El ayudante {$titular->nombre_completo} no marcó asistencia hoy. Debe asignarle un retén.",
                 ])->withInput();
             }
-        }
 
-        $ayudanteFinalId = $ayudanteSustitutoId ?: $programacion->ayudante_id;
+            if (in_array((int) $sustitutoId, $sustitutosUsados, true)) {
+                return back()->withErrors([
+                    "ayudantes_retenes.{$titular->id}" => 'Ese retén ya fue asignado a otro ayudante.',
+                ])->withInput();
+            }
 
-        if ($ayudanteSustitutoId) {
-            $esAyudante = Personal::where('id', $ayudanteSustitutoId)
+            $esAyudante = Personal::whereKey($sustitutoId)
                 ->whereHas('funcion', fn ($q) => $q->where('nombre', 'Ayudante'))
                 ->exists();
 
             if (! $esAyudante) {
                 return back()->withErrors([
-                    'ayudante_sustituto_id' => 'El personal seleccionado como retén debe tener la función de Ayudante.',
+                    "ayudantes_retenes.{$titular->id}" => 'El personal seleccionado como retén debe tener la función de Ayudante.',
                 ])->withInput();
             }
 
-            if (! $this->asistioHoy((int) $ayudanteSustitutoId, $hoy)) {
+            if (! $this->asistioHoy((int) $sustitutoId, $hoy)) {
                 return back()->withErrors([
-                    'ayudante_sustituto_id' => 'El ayudante retén tampoco marcó asistencia hoy.',
+                    "ayudantes_retenes.{$titular->id}" => 'Ese retén tampoco marcó asistencia hoy.',
                 ])->withInput();
             }
+
+            $ayudantesFinales[] = (int) $sustitutoId;
+            $sustitutosUsados[] = (int) $sustitutoId;
         }
 
-        // 4. Conductor y ayudante no pueden ser la misma persona
-        if ($conductorFinalId && $ayudanteFinalId && (int) $conductorFinalId === (int) $ayudanteFinalId) {
+        // 4. El conductor no puede repetirse como ayudante
+        if ($conductorFinalId && in_array((int) $conductorFinalId, $ayudantesFinales, true)) {
             return back()->withErrors([
-                'ayudante_sustituto_id' => 'El conductor y el ayudante no pueden ser la misma persona.',
+                'ayudantes_retenes' => 'El conductor no puede ser también uno de los ayudantes.',
             ])->withInput();
         }
 
-        // 5. Crear el recorrido en curso
+        // 5. Crear el recorrido en curso, con su lista final de ayudantes
         $recorrido = Recorrido::create([
             'programacion_id' => $programacion->id,
             'fecha_ejecucion' => $hoy,
             'estado' => 'en_curso',
             'hora_inicio_real' => now(),
             'conductor_id' => $conductorFinalId,
-            'ayudante_id' => $ayudanteFinalId,
+            'ayudantes_finales' => $ayudantesFinales,
         ]);
 
         if ($request->wantsJson()) {
@@ -279,7 +302,7 @@ class RecorridoController extends Controller
      */
     public function show(Recorrido $recorrido): JsonResponse|View
     {
-        $recorrido->load(['programacion.vehiculo', 'programacion.turno', 'programacion.zona', 'conductor', 'ayudante', 'coordenadas']);
+        $recorrido->load(['programacion.vehiculo', 'programacion.turno', 'programacion.zona', 'conductor', 'ayudantes', 'coordenadas']);
 
         if (request()->wantsJson() || request()->ajax()) {
             return response()->json($recorrido);

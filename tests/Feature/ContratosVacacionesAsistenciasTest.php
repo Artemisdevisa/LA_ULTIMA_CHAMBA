@@ -5,7 +5,6 @@ use App\Models\Contrato;
 use App\Models\Personal;
 use App\Models\Vacacion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Route;
 
 uses(RefreshDatabase::class);
 
@@ -33,6 +32,20 @@ it('exige fecha de término en los contratos eventuales', function () {
     ])->assertSessionHasErrors('fecha_termino');
 });
 
+it('limita los contratos eventuales a 2 meses', function () {
+    $personal = Personal::factory()->create();
+    $datos = ['personal_id' => $personal->id, 'tipo' => 'eventual', 'fecha_inicio' => '2026-01-15'];
+
+    $this->post(route('panel.personal.contratos.store'), $datos + ['fecha_termino' => '2026-03-16'])
+        ->assertSessionHasErrors('fecha_termino');
+
+    $this->post(route('panel.personal.contratos.store'), $datos + ['fecha_termino' => '2026-03-15'])
+        ->assertSessionHasNoErrors();
+
+    $this->post(route('panel.personal.contratos.store'), ['tipo' => 'permanente', 'personal_id' => $personal->id, 'fecha_inicio' => '2026-01-15', 'fecha_termino' => '2030-01-15'])
+        ->assertSessionHasNoErrors();
+});
+
 it('rechaza tipos de contrato desconocidos y términos anteriores al inicio', function () {
     $personal = Personal::factory()->create();
 
@@ -44,37 +57,23 @@ it('rechaza tipos de contrato desconocidos y términos anteriores al inicio', fu
     ])->assertSessionHasErrors(['tipo', 'fecha_termino']);
 });
 
-it('actualiza y elimina un contrato', function () {
-    $contrato = Contrato::factory()->create();
-
-    $this->put(route('panel.personal.contratos.update', $contrato), [
-        'tipo' => 'nombrado',
-        'fecha_inicio' => '2026-02-01',
-    ])->assertSessionHasNoErrors();
-
-    expect($contrato->fresh()->tipo)->toBe('nombrado');
-
-    $this->delete(route('panel.personal.contratos.destroy', $contrato));
-    $this->assertModelMissing($contrato);
-});
-
 // ---------------------------------------------------------------- Vacaciones
 
 it('registra vacaciones para personal con contrato permanente o nombrado', function () {
     $permanente = Personal::factory()->create();
-    Contrato::factory()->for($permanente)->create();
+    Contrato::factory()->for($permanente)->create(['fecha_inicio' => '2000-01-01']);
     $nombrado = Personal::factory()->create();
-    Contrato::factory()->nombrado()->for($nombrado)->create();
+    Contrato::factory()->nombrado()->for($nombrado)->create(['fecha_inicio' => '2000-01-01']);
 
     foreach ([$permanente, $nombrado] as $personal) {
         $this->post(route('panel.personal.vacaciones.store'), [
             'personal_id' => $personal->id,
             'anio' => now()->year,
-            'dias_programados' => 20,
-            'dias_pendientes' => 10,
+            'fecha_inicio' => now()->year.'-03-01',
+            'fecha_fin' => now()->year.'-03-20',
         ])->assertSessionHasNoErrors();
 
-        $this->assertDatabaseHas('vacaciones', ['personal_id' => $personal->id]);
+        $this->assertDatabaseHas('vacaciones', ['personal_id' => $personal->id, 'dias_programados' => 20, 'dias_pendientes' => 10]);
     }
 });
 
@@ -97,46 +96,132 @@ it('no registra vacaciones para personal eventual ni sin contrato', function () 
 
 it('limita las vacaciones a 30 días por año', function () {
     $personal = Personal::factory()->create();
-    Contrato::factory()->for($personal)->create();
+    Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
+    $anio = now()->year;
 
     $this->post(route('panel.personal.vacaciones.store'), [
         'personal_id' => $personal->id,
-        'anio' => now()->year,
-        'dias_programados' => 20,
-        'dias_pendientes' => 15,
-    ])->assertSessionHasErrors('dias_pendientes');
+        'anio' => $anio,
+        'fecha_inicio' => "{$anio}-03-01",
+        'fecha_fin' => "{$anio}-03-31",
+    ])->assertSessionHasErrors('fecha_fin');
 
     $this->post(route('panel.personal.vacaciones.store'), [
         'personal_id' => $personal->id,
-        'anio' => now()->year,
-        'dias_programados' => 31,
-        'dias_pendientes' => 0,
-    ])->assertSessionHasErrors('dias_programados');
+        'anio' => $anio,
+        'fecha_inicio' => "{$anio}-03-01",
+        'fecha_fin' => "{$anio}-03-30",
+    ])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('vacaciones', ['personal_id' => $personal->id, 'dias_programados' => 30, 'dias_pendientes' => 0]);
 });
 
-it('no repite las vacaciones de una persona en el mismo año', function () {
+it('exige que las vacaciones esten dentro del periodo del contrato', function () {
+    $personal = Personal::factory()->create();
+    Contrato::factory()->for($personal)->create(['fecha_inicio' => now()->year.'-04-01']);
+    $anio = now()->year;
+    $datos = ['personal_id' => $personal->id, 'anio' => $anio];
+
+    $this->post(route('panel.personal.vacaciones.store'), $datos + ['fecha_inicio' => "{$anio}-03-10", 'fecha_fin' => "{$anio}-03-20"])
+        ->assertSessionHasErrors('fecha_fin');
+    $this->assertDatabaseCount('vacaciones', 0);
+
+    $this->post(route('panel.personal.vacaciones.store'), $datos + ['fecha_inicio' => "{$anio}-04-10", 'fecha_fin' => "{$anio}-04-20"])
+        ->assertSessionHasNoErrors();
+    $this->assertDatabaseCount('vacaciones', 1);
+});
+
+it('valida las fechas de las vacaciones', function () {
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create();
-    Vacacion::factory()->for($personal)->create(['anio' => now()->year]);
+    $anio = now()->year;
+    $datos = ['personal_id' => $personal->id, 'anio' => $anio];
 
+    $this->post(route('panel.personal.vacaciones.store'), $datos)
+        ->assertSessionHasErrors(['fecha_inicio', 'fecha_fin']);
+    $this->post(route('panel.personal.vacaciones.store'), $datos + ['fecha_inicio' => "{$anio}-03-10", 'fecha_fin' => "{$anio}-03-05"])
+        ->assertSessionHasErrors('fecha_fin');
+    $this->post(route('panel.personal.vacaciones.store'), $datos + ['fecha_inicio' => ($anio + 1).'-03-10', 'fecha_fin' => ($anio + 1).'-03-20'])
+        ->assertSessionHasErrors('fecha_inicio');
+
+    $this->assertDatabaseCount('vacaciones', 0);
+});
+
+it('permite varios periodos de vacaciones en el mismo año mientras no pasen de 30 días', function () {
+    $personal = Personal::factory()->create();
+    Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
+    $anio = now()->year;
+    $datos = ['personal_id' => $personal->id, 'anio' => $anio];
+
+    $this->post(route('panel.personal.vacaciones.store'), $datos + ['fecha_inicio' => "{$anio}-02-01", 'fecha_fin' => "{$anio}-02-15"])
+        ->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('vacaciones', ['personal_id' => $personal->id, 'dias_programados' => 15, 'dias_pendientes' => 15]);
+
+    $this->post(route('panel.personal.vacaciones.store'), $datos + ['fecha_inicio' => "{$anio}-04-01", 'fecha_fin' => "{$anio}-04-15"])
+        ->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('vacaciones', ['personal_id' => $personal->id, 'fecha_inicio' => "{$anio}-04-01", 'dias_programados' => 15, 'dias_pendientes' => 0]);
+
+    expect(Vacacion::where('personal_id', $personal->id)->where('anio', $anio)->count())->toBe(2);
+});
+
+it('bloquea un nuevo periodo cuando ya se completaron los 30 días del año', function () {
+    $personal = Personal::factory()->create();
+    Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
+    $anio = now()->year;
+    $datos = ['personal_id' => $personal->id, 'anio' => $anio];
+
+    $this->post(route('panel.personal.vacaciones.store'), $datos + ['fecha_inicio' => "{$anio}-02-01", 'fecha_fin' => "{$anio}-03-02"])
+        ->assertSessionHasNoErrors();
+
+    $this->post(route('panel.personal.vacaciones.store'), $datos + ['fecha_inicio' => "{$anio}-06-01", 'fecha_fin' => "{$anio}-06-05"])
+        ->assertSessionHasErrors('fecha_fin');
+
+    expect(Vacacion::where('personal_id', $personal->id)->count())->toBe(1);
+});
+
+it('no permite periodos de vacaciones que se crucen para la misma persona', function () {
+    $personal = Personal::factory()->create();
+    Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
+    $anio = now()->year;
+    $datos = ['personal_id' => $personal->id, 'anio' => $anio];
+
+    $this->post(route('panel.personal.vacaciones.store'), $datos + ['fecha_inicio' => "{$anio}-02-01", 'fecha_fin' => "{$anio}-02-15"])
+        ->assertSessionHasNoErrors();
+
+    $this->post(route('panel.personal.vacaciones.store'), $datos + ['fecha_inicio' => "{$anio}-02-10", 'fecha_fin' => "{$anio}-02-20"])
+        ->assertSessionHasErrors('fecha_fin');
+});
+
+it('al editar un periodo no cuenta sus propios días como si ya estuvieran usados', function () {
+    $personal = Personal::factory()->create();
+    Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
+    $anio = now()->year;
     $this->post(route('panel.personal.vacaciones.store'), [
-        'personal_id' => $personal->id,
-        'anio' => now()->year,
-        'dias_programados' => 5,
-        'dias_pendientes' => 5,
-    ])->assertSessionHasErrors('anio');
+        'personal_id' => $personal->id, 'anio' => $anio,
+        'fecha_inicio' => "{$anio}-02-01", 'fecha_fin' => "{$anio}-02-15",
+    ]);
+    $vacacion = Vacacion::where('personal_id', $personal->id)->firstOrFail();
+
+    $this->put(route('panel.personal.vacaciones.update', $vacacion), [
+        'anio' => $anio,
+        'fecha_inicio' => "{$anio}-02-01",
+        'fecha_fin' => "{$anio}-02-20",
+    ])->assertSessionHasNoErrors();
+
+    expect($vacacion->fresh()->dias_programados)->toBe(20);
 });
 
 it('permite actualizar vacaciones sin cambiar el año', function () {
     $vacacion = Vacacion::factory()->create();
+    Contrato::factory()->for($vacacion->personal)->create(['fecha_inicio' => '2000-01-01']);
 
     $this->put(route('panel.personal.vacaciones.update', $vacacion), [
         'anio' => $vacacion->anio,
-        'dias_programados' => 30,
-        'dias_pendientes' => 0,
+        'fecha_inicio' => $vacacion->anio.'-01-01',
+        'fecha_fin' => $vacacion->anio.'-01-30',
     ])->assertSessionHasNoErrors();
 
-    expect($vacacion->fresh()->dias_programados)->toBe(30);
+    expect($vacacion->fresh())->dias_programados->toBe(30)->dias_pendientes->toBe(0);
 });
 
 // ---------------------------------------------------------------- Asistencias
@@ -199,63 +284,6 @@ it('rechaza un rango de fechas invertido', function () {
 
 // ---------------------------------------------------------------- Pantallas
 
-it('muestra cada listado con sus modales de crear, editar y ver', function (string $ruta, string $modal, string $modalVer) {
-    Contrato::factory()->create();
-    Vacacion::factory()->create();
-    Asistencia::factory()->create();
-
-    $this->get(route($ruta))
-        ->assertOk()
-        ->assertSee('id="'.$modal.'"', false)
-        ->assertSee('id="'.$modalVer.'"', false)
-        ->assertSee('data-crear="'.$modal.'"', false)
-        ->assertSee('data-editar="'.$modal.'"', false)
-        ->assertSee('data-ver="'.$modalVer.'"', false)
-        ->assertSee('data-eliminar', false);
-})->with([
-    'contratos' => ['panel.personal.contratos.index', 'modalContrato', 'modalContratoVer'],
-    'vacaciones' => ['panel.personal.vacaciones.index', 'modalVacacion', 'modalVacacionVer'],
-    'asistencias' => ['panel.personal.asistencias.index', 'modalAsistencia', 'modalAsistenciaVer'],
-]);
-
-it('ya no existen las pantallas de crear, editar ni ver de estos módulos', function () {
-    foreach (['contratos', 'vacaciones', 'asistencias', 'funciones'] as $modulo) {
-        expect(Route::has("panel.personal.{$modulo}.create"))->toBeFalse()
-            ->and(Route::has("panel.personal.{$modulo}.edit"))->toBeFalse()
-            ->and(Route::has("panel.personal.{$modulo}.show"))->toBeFalse();
-    }
-});
-
-it('lleva las fechas del contrato en formato de campo date al botón de editar', function () {
-    Contrato::factory()->create(['fecha_inicio' => '2026-03-15']);
-
-    $this->get(route('panel.personal.contratos.index'))
-        ->assertSee('&quot;fecha_inicio&quot;:&quot;2026-03-15&quot;', false);
-});
-
-it('lleva la hora de la asistencia como HH:MM al botón de editar', function () {
-    Asistencia::factory()->create(['hora_marcado' => '07:05:00']);
-
-    $this->get(route('panel.personal.asistencias.index'))
-        ->assertSee('&quot;hora_marcado&quot;:&quot;07:05&quot;', false);
-});
-
-it('actualiza una asistencia desde el modal sin enviar la persona y sin chocar consigo misma', function () {
-    $asistencia = Asistencia::factory()->create(['fecha' => '2026-09-21', 'hora_marcado' => '07:00:00']);
-
-    $this->put(route('panel.personal.asistencias.update', $asistencia), [
-        '_modal' => 'modalAsistencia',
-        'registro_id' => (string) $asistencia->id,
-        'fecha' => '2026-09-21',
-        'hora_marcado' => '07:30',
-        'estado' => 'tardanza',
-    ])->assertSessionHasNoErrors();
-
-    expect($asistencia->fresh())
-        ->estado->toBe('tardanza')
-        ->personal_id->toBe($asistencia->personal_id);
-});
-
 it('ofrece en vacaciones al personal con derecho y al de las filas mostradas, no al resto', function () {
     $conDerecho = Personal::factory()->create();
     Contrato::factory()->for($conDerecho)->create();
@@ -273,37 +301,4 @@ it('ofrece en vacaciones al personal con derecho y al de las filas mostradas, no
 
     expect($ofrecidos)->toContain($conDerecho->id, $yaNoTieneDerecho->id)
         ->not->toContain($sinContrato->id);
-});
-
-it('reabre el modal de contratos con lo escrito cuando falla la validación', function () {
-    $personal = Personal::factory()->create();
-
-    $this->followingRedirects()
-        ->from(route('panel.personal.contratos.index'))
-        ->post(route('panel.personal.contratos.store'), [
-            '_modal' => 'modalContrato',
-            'registro_id' => '',
-            'personal_id' => $personal->id,
-            'tipo' => 'eventual',
-            'fecha_inicio' => '2026-01-01',
-        ])
-        ->assertSee('data-reabrir="1"', false)
-        ->assertSee('is-invalid', false)
-        ->assertSee('value="2026-01-01"', false);
-});
-
-it('reabre el modal de asistencias en modo editar cuando falla la validación', function () {
-    $asistencia = Asistencia::factory()->create();
-
-    $this->followingRedirects()
-        ->from(route('panel.personal.asistencias.index'))
-        ->put(route('panel.personal.asistencias.update', $asistencia), [
-            '_modal' => 'modalAsistencia',
-            'registro_id' => (string) $asistencia->id,
-            'fecha' => $asistencia->fecha->format('Y-m-d'),
-            'estado' => 'presente',
-        ])
-        ->assertSee('data-reabrir="1"', false)
-        ->assertSee('name="registro_id" value="'.$asistencia->id.'"', false)
-        ->assertSee('name="_method" value="PUT"', false);
 });

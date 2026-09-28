@@ -103,9 +103,9 @@ class Personal extends Model
         return $this->hasMany(Recorrido::class, 'conductor_id');
     }
 
-    public function recorridosComoAyudante(): HasMany
+    public function recorridosComoAyudante(): BelongsToMany
     {
-        return $this->hasMany(Recorrido::class, 'ayudante_id');
+        return $this->belongsToMany(Recorrido::class, 'ayudante_recorrido', 'personal_id', 'recorrido_id');
     }
 
     public function usuario(): HasOne

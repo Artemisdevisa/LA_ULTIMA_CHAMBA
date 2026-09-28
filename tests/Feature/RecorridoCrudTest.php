@@ -148,6 +148,11 @@ it('permite iniciar recorrido asignando un conductor de reten si el titular falt
         'funcion_id' => $base['funcionConductor']->id,
         'nombres' => 'Roberto Reten Conductor',
     ]);
+    Asistencia::factory()->create([
+        'personal_id' => $retenConductor->id,
+        'fecha' => now()->toDateString(),
+        'estado' => 'presente',
+    ]);
 
     $this->actingAs($user)
         ->post(route('panel.recorridos.store'), [
@@ -163,6 +168,40 @@ it('permite iniciar recorrido asignando un conductor de reten si el titular falt
         'ayudante_id' => $base['ayudante']->id,
         'estado' => 'en_curso',
     ]);
+});
+
+it('bloquea el inicio si el conductor reten tampoco marco asistencia', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    Asistencia::factory()->create(['personal_id' => $base['ayudante']->id, 'fecha' => now()->toDateString(), 'estado' => 'presente']);
+    $reten = Personal::factory()->create(['funcion_id' => $base['funcionConductor']->id]);
+
+    $this->actingAs($user)
+        ->post(route('panel.recorridos.store'), [
+            'programacion_id' => $base['programacion']->id,
+            'conductor_sustituto_id' => $reten->id,
+        ])
+        ->assertSessionHasErrors('conductor_sustituto_id');
+
+    $this->assertDatabaseCount('recorridos', 0);
+});
+
+it('bloquea el inicio si el ayudante reten tampoco marco asistencia', function () {
+    $user = User::factory()->create();
+    $base = setupOperacionBase();
+
+    Asistencia::factory()->create(['personal_id' => $base['conductor']->id, 'fecha' => now()->toDateString(), 'estado' => 'presente']);
+    $reten = Personal::factory()->create(['funcion_id' => $base['funcionAyudante']->id]);
+
+    $this->actingAs($user)
+        ->post(route('panel.recorridos.store'), [
+            'programacion_id' => $base['programacion']->id,
+            'ayudante_sustituto_id' => $reten->id,
+        ])
+        ->assertSessionHasErrors('ayudante_sustituto_id');
+
+    $this->assertDatabaseCount('recorridos', 0);
 });
 
 it('bloquea el inicio si el ayudante titular falto y no se asigna reten', function () {

@@ -149,13 +149,14 @@
                 bootstrap.Modal.getOrCreateInstance(modalElemento).show();
             }
 
-            document.querySelectorAll('[data-crear], [data-editar]').forEach((boton) => {
-                boton.addEventListener('click', () => {
-                    const modalElemento = document.getElementById(boton.dataset.crear ?? boton.dataset.editar);
-                    const registro = boton.dataset.registro ? JSON.parse(boton.dataset.registro) : null;
+            document.addEventListener('click', (evento) => {
+                const boton = evento.target.closest('[data-crear], [data-editar]');
+                if (!boton) return;
 
-                    abrirModal(modalElemento, registro);
-                });
+                const modalElemento = document.getElementById(boton.dataset.crear ?? boton.dataset.editar);
+                const registro = boton.dataset.registro ? JSON.parse(boton.dataset.registro) : null;
+
+                abrirModal(modalElemento, registro);
             });
 
             // Si la validación falló, se reabre con lo que el usuario escribió (sin limpiar).

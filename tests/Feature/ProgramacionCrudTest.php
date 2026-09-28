@@ -37,6 +37,7 @@ function crearEntidadesBase(): array
         'fecha_termino' => null,
     ]);
 
+
     $vehiculo = Vehiculo::factory()->create(['estado' => true]);
     $turno = Turno::create(['nombre' => 'Mañana', 'hora_inicio' => '07:00:00', 'hora_fin' => '15:00:00']);
     $zona = Distrito::factory()->create();
@@ -135,7 +136,57 @@ it('registra una nueva programacion con array de ayudantes y checkboxes de dias'
         ->and($programacion->dias_semana)->toBe(['Lunes', 'Miércoles', 'Viernes']);
 });
 
+it('no programa a personal sin contrato vigente durante todo el periodo', function () {
+    $user = User::factory()->create();
+    $base = crearEntidadesBase();
+    Contrato::query()->where('personal_id', $base['conductor']->id)->update(['fecha_termino' => '2026-10-15']);
+    Contrato::query()->where('personal_id', $base['ayudante']->id)->delete();
+
+    $this->actingAs($user)
+        ->post(route('panel.programaciones.store'), [
+            'zona_id' => $base['zona']->id,
+            'vehiculo_id' => $base['vehiculo']->id,
+            'conductor_id' => $base['conductor']->id,
+            'ayudantes' => [$base['ayudante']->id],
+            'turno_id' => $base['turno']->id,
+            'dias_semana' => ['Lunes'],
+            'fecha_inicio' => '2026-10-01',
+            'fecha_termino' => '2026-10-31',
+        ])
+        ->assertSessionHasErrors(['conductor_id', 'ayudantes']);
+
+    $this->assertDatabaseCount('programaciones', 0);
+});
+
+it('no programa a personal que esta de vacaciones dentro del periodo', function () {
+    $user = User::factory()->create();
+    $base = crearEntidadesBase();
+    Vacacion::factory()->create([
+        'personal_id' => $base['conductor']->id,
+        'anio' => 2026,
+        'fecha_inicio' => '2026-10-10',
+        'fecha_fin' => '2026-10-20',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('panel.programaciones.store'), [
+            'zona_id' => $base['zona']->id,
+            'vehiculo_id' => $base['vehiculo']->id,
+            'conductor_id' => $base['conductor']->id,
+            'ayudantes' => [$base['ayudante']->id],
+            'turno_id' => $base['turno']->id,
+            'dias_semana' => ['Lunes'],
+            'fecha_inicio' => '2026-10-01',
+            'fecha_termino' => '2026-10-31',
+        ])
+        ->assertSessionHasErrors(['conductor_id'])
+        ->assertSessionDoesntHaveErrors(['ayudantes']);
+
+    $this->assertDatabaseCount('programaciones', 0);
+});
+
 it('valida campos obligatorios y exige al menos un ayudante', function () {
+
     $user = User::factory()->create();
     $base = crearEntidadesBase();
 

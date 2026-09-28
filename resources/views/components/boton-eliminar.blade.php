@@ -21,23 +21,24 @@
 
 @pushOnce('scripts', 'confirmar-eliminacion')
     <script>
-        document.querySelectorAll('[data-eliminar]').forEach((boton) => {
-            boton.addEventListener('click', (evento) => {
-                evento.preventDefault();
+        document.addEventListener('click', (evento) => {
+            const boton = evento.target.closest('[data-eliminar]');
+            if (!boton) return;
 
-                Swal.fire({
-                    title: '¿Eliminar?',
-                    text: `Se eliminará "${boton.dataset.nombre}". Esta acción no se puede deshacer.`,
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonText: 'Sí, eliminar',
-                    cancelButtonText: 'Cancelar',
-                    confirmButtonColor: '#DC2626',
-                }).then((resultado) => {
-                    if (resultado.isConfirmed) {
-                        boton.closest('form').submit();
-                    }
-                });
+            evento.preventDefault();
+
+            Swal.fire({
+                title: '¿Eliminar?',
+                text: `Se eliminará "${boton.dataset.nombre}". Esta acción no se puede deshacer.`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, eliminar',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#DC2626',
+            }).then((resultado) => {
+                if (resultado.isConfirmed) {
+                    boton.closest('form').submit();
+                }
             });
         });
     </script>

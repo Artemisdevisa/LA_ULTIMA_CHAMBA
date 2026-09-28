@@ -16,9 +16,19 @@ class VacacionController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
-        $vacaciones = Vacacion::with('personal')->orderByDesc('anio')->paginate(10);
+        $busqueda = trim((string) $request->query('q'));
+
+        $vacaciones = Vacacion::with('personal')
+            ->when($busqueda !== '', fn ($consulta) => $consulta->whereHas('personal', fn ($p) => $p->buscar($busqueda)))
+            ->orderByDesc('anio')
+            ->paginate(10)
+            ->withQueryString();
+
+        if ($request->ajax()) {
+            return view('panel.personal.vacaciones._tabla', ['vacaciones' => $vacaciones]);
+        }
 
         // Al crear solo se ofrece personal con derecho a vacaciones; al editar, la persona de cada fila
         // debe seguir apareciendo aunque su contrato haya cambiado.
@@ -36,6 +46,7 @@ class VacacionController extends Controller
             'vacaciones' => $vacaciones,
             'personal' => $personal,
             'usoAnual' => $usoAnual,
+            'busqueda' => $busqueda,
         ]);
     }
 

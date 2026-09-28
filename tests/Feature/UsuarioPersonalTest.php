@@ -21,12 +21,13 @@ it('vincula la cuenta con su ficha de personal en los dos sentidos', function ()
         ->and($persona->usuario->is($usuario))->toBeTrue();
 });
 
-it('al eliminar al personal, su cuenta no se borra: solo pierde el vínculo', function () {
+it('al eliminar al personal, su cuenta no se borra: queda desactivada', function () {
     $persona = Personal::factory()->create();
     $usuario = User::factory()->create(['personal_id' => $persona->id]);
 
-    $persona->delete();
+    $this->delete(route('panel.personal.listado.destroy', $persona));
 
     expect(User::find($usuario->id))->not->toBeNull()
-        ->and($usuario->fresh()->personal_id)->toBeNull();
+        ->and($usuario->fresh()->activo)->toBeFalse()
+        ->and($usuario->fresh()->personal->is($persona))->toBeTrue();
 });

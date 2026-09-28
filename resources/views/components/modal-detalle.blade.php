@@ -101,17 +101,18 @@
                 });
             }
 
-            document.querySelectorAll('[data-ver]').forEach((boton) => {
-                boton.addEventListener('click', () => {
-                    const modalElemento = document.getElementById(boton.dataset.ver);
-                    const registro = JSON.parse(boton.dataset.registro);
+            document.addEventListener('click', (evento) => {
+                const boton = evento.target.closest('[data-ver]');
+                if (!boton) return;
 
-                    llenarCampos(modalElemento, registro);
-                    llenarImagenes(modalElemento, registro);
-                    llenarListas(modalElemento, registro);
+                const modalElemento = document.getElementById(boton.dataset.ver);
+                const registro = JSON.parse(boton.dataset.registro);
 
-                    bootstrap.Modal.getOrCreateInstance(modalElemento).show();
-                });
+                llenarCampos(modalElemento, registro);
+                llenarImagenes(modalElemento, registro);
+                llenarListas(modalElemento, registro);
+
+                bootstrap.Modal.getOrCreateInstance(modalElemento).show();
             });
         </script>
     @endpush

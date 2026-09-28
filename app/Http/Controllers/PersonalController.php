@@ -26,6 +26,10 @@ class PersonalController extends Controller
             ->paginate(10)
             ->withQueryString();
 
+        if ($request->ajax()) {
+            return view('panel.personal.listado._tabla', ['personal' => $personal]);
+        }
+
         return view('panel.personal.listado.Index', [
             'personal' => $personal,
             'busqueda' => $busqueda,

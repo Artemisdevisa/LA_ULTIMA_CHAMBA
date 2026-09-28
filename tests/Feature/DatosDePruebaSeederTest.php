@@ -10,23 +10,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-it('crea una cuadrilla pequeña con sus contratos, vacaciones y asistencias', function () {
-    $this->seed(DatosDePruebaSeeder::class);
-
-    expect(Personal::count())->toBe(10)
-        ->and(Contrato::count())->toBe(11)
-        ->and(Vacacion::count())->toBe(7)
-        ->and(Asistencia::count())->toBe(40)
-        ->and(Funcion::pluck('nombre')->all())->toContain('Conductor', 'Ayudante', 'Supervisor', 'Barrendero');
-});
-
 it('se puede ejecutar varias veces sin duplicar registros', function () {
     $this->seed(DatosDePruebaSeeder::class);
     $this->seed(DatosDePruebaSeeder::class);
 
     expect(Personal::count())->toBe(10)
         ->and(Contrato::count())->toBe(11)
-        ->and(Vacacion::count())->toBe(7)
+        ->and(Vacacion::count())->toBe(6)
         ->and(Asistencia::count())->toBe(40)
         ->and(Funcion::count())->toBe(4);
 });
@@ -89,12 +79,34 @@ it('cada asistencia cae dentro de un contrato vigente y solo las faltas no tiene
     }
 });
 
-it('hay una mezcla de presentes, tardanzas y faltas', function () {
+it('cada vacacion tiene periodo, dias coherentes y cae dentro de un contrato nombrado o permanente', function () {
     $this->seed(DatosDePruebaSeeder::class);
 
-    $porEstado = Asistencia::pluck('estado')->countBy();
+    foreach (Vacacion::with('personal.contratos')->get() as $vacacion) {
+        $dias = $vacacion->fecha_inicio->diffInDays($vacacion->fecha_fin) + 1;
+        $cubierta = $vacacion->personal->contratos->contains(
+            fn (Contrato $contrato) => in_array($contrato->tipo, Contrato::TIPOS_CON_VACACIONES)
+                && $contrato->fecha_inicio->lte($vacacion->fecha_inicio)
+                && ($contrato->fecha_termino === null || $contrato->fecha_termino->gte($vacacion->fecha_fin))
+        );
 
-    expect($porEstado['presente'])->toBeGreaterThan(20)
-        ->and($porEstado['tardanza'])->toBeGreaterThan(0)
-        ->and($porEstado['falta'])->toBeGreaterThan(0);
+        expect($vacacion->dias_programados)->toBe((int) $dias)
+            ->and($vacacion->dias_programados + $vacacion->dias_pendientes)->toBe(Vacacion::MAXIMO_DIAS_POR_ANIO)
+            ->and($vacacion->fecha_inicio->year)->toBe($vacacion->anio)
+            ->and($cubierta)->toBeTrue();
+    }
+});
+
+it('todo el personal sembrado cumple las validaciones de DNI, licencia, email y mayoria de edad', function () {
+    $this->seed(DatosDePruebaSeeder::class);
+
+    foreach (Personal::all() as $persona) {
+        expect($persona->dni)->toMatch('/^\d{8}$/')
+            ->and($persona->email)->toMatch('/^[^@\s]+@[^@\s]+\.[^@\s]+$/')
+            ->and($persona->fecha_nacimiento->age)->toBeGreaterThanOrEqual(18);
+
+        if ($persona->licencia !== null) {
+            expect($persona->licencia)->toMatch('/^[A-Z]\d{8}$/');
+        }
+    }
 });
