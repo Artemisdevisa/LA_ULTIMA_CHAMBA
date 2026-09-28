@@ -7,30 +7,6 @@
 @push('estilos')
     @include('panel.personal._estilos')
     <style>
-        .badge-asistencia-ok {
-            background-color: #DCFCE7;
-            color: #15803D;
-            border: 1px solid #86EFAC;
-            font-weight: 600;
-        }
-        .badge-asistencia-falta {
-            background-color: #FEE2E2;
-            color: #B91C1C;
-            border: 1px solid #FCA5A5;
-            font-weight: 600;
-        }
-        .badge-reten {
-            background-color: #FEF3C7;
-            color: #B45309;
-            border: 1px solid #FCD34D;
-            font-weight: 600;
-        }
-        .card-metrica-recorrido {
-            border-left: 4px solid var(--color-primary);
-        }
-        .card-metrica-pendiente {
-            border-left: 4px solid var(--color-warning);
-        }
         .alerta-reten-caja {
             border-radius: 0.5rem;
             padding: 0.75rem 1rem;
@@ -58,7 +34,7 @@
             <div class="col-12 col-lg d-flex gap-2 justify-content-lg-end">
                 <button type="button" class="btn btn-verde" id="btnNuevoRecorrido"
                         data-crear="modalNuevoRecorridoManual">
-                    <i class="bi bi-plus-lg me-1"></i> + Nuevo Recorrido
+                    <i class="bi bi-plus-lg me-1"></i> Nuevo Recorrido
                 </button>
             </div>
         </div>
@@ -67,42 +43,24 @@
     {{-- ============ RESUMEN OPERATIVO DE HOY ============ --}}
     <div class="row g-3 mb-4">
         <div class="col-12 col-md-4">
-            <div class="tarjeta shadow-sm p-3 card-metrica-pendiente">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-uppercase fw-semibold texto-suave small">Rutas Pendientes Hoy</span>
-                        <h3 class="fw-bold mb-0 mt-1 text-warning">{{ $programacionesPendientes->count() }}</h3>
-                    </div>
-                    <span class="rounded-circle d-inline-flex align-items-center justify-content-center bg-warning-subtle text-warning" style="width: 44px; height: 44px;">
-                        <i class="bi bi-clock-history fs-4"></i>
-                    </span>
-                </div>
+            <div class="tarjeta shadow-sm h-100 p-3">
+                <i class="bi bi-clock-history fs-4 icono-metrica"></i>
+                <div class="display-6 fw-bold mt-2">{{ $programacionesPendientes->count() }}</div>
+                <div class="small texto-suave">Rutas pendientes hoy</div>
             </div>
         </div>
         <div class="col-12 col-md-4">
-            <div class="tarjeta shadow-sm p-3 card-metrica-recorrido">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-uppercase fw-semibold texto-suave small">Recorridos de Hoy</span>
-                        <h3 class="fw-bold mb-0 mt-1 text-success">{{ $recorridosHoy->total() ?? $recorridosHoy->count() }}</h3>
-                    </div>
-                    <span class="rounded-circle d-inline-flex align-items-center justify-content-center bg-success-subtle text-success" style="width: 44px; height: 44px;">
-                        <i class="bi bi-truck fs-4"></i>
-                    </span>
-                </div>
+            <div class="tarjeta shadow-sm h-100 p-3">
+                <i class="bi bi-truck fs-4 icono-metrica"></i>
+                <div class="display-6 fw-bold mt-2">{{ $recorridosHoy->total() ?? $recorridosHoy->count() }}</div>
+                <div class="small texto-suave">Recorridos de hoy</div>
             </div>
         </div>
         <div class="col-12 col-md-4">
-            <div class="tarjeta shadow-sm p-3" style="border-left: 4px solid var(--color-dark);">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-uppercase fw-semibold texto-suave small">Fecha Operativa</span>
-                        <h5 class="fw-bold mb-0 mt-1 text-dark">{{ \Carbon\Carbon::parse($fechaHoy)->format('d/m/Y') }}</h5>
-                    </div>
-                    <span class="rounded-circle d-inline-flex align-items-center justify-content-center bg-light text-dark" style="width: 44px; height: 44px;">
-                        <i class="bi bi-calendar-check fs-4"></i>
-                    </span>
-                </div>
+            <div class="tarjeta shadow-sm h-100 p-3">
+                <i class="bi bi-calendar-check fs-4 icono-metrica"></i>
+                <div class="h3 fw-bold mt-2 mb-0">{{ \Carbon\Carbon::parse($fechaHoy)->format('d/m/Y') }}</div>
+                <div class="small texto-suave">Fecha operativa</div>
             </div>
         </div>
     </div>
@@ -111,10 +69,7 @@
     <div class="tarjeta shadow-sm p-3 p-md-4 mb-4">
         <div class="d-flex align-items-center justify-content-between border-bottom pb-3 mb-3">
             <div>
-                <h5 class="fw-bold mb-1 d-flex align-items-center gap-2">
-                    <i class="bi bi-hourglass-split text-warning"></i>
-                    Rutas Pendientes de Hoy
-                </h5>
+                <h5 class="fw-bold mb-1">Rutas Pendientes de Hoy</h5>
                 <p class="texto-suave small mb-0">Programaciones vigentes para la fecha actual que aún no han iniciado su recorrido.</p>
             </div>
             <span class="etiqueta etiqueta-ambar fs-6 px-3 py-2">
@@ -139,17 +94,10 @@
                     @forelse ($programacionesPendientes as $prog)
                         <tr>
                             <td>
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="rounded-circle d-inline-flex align-items-center justify-content-center bg-light text-primary" style="width: 32px; height: 32px;">
-                                        <i class="bi bi-clock"></i>
-                                    </span>
-                                    <div>
-                                        <span class="fw-bold text-dark">{{ $prog->turno->nombre ?? '—' }}</span>
-                                        @if ($prog->turno)
-                                            <div class="small texto-suave">{{ substr($prog->turno->hora_inicio, 0, 5) }} - {{ substr($prog->turno->hora_fin, 0, 5) }}</div>
-                                        @endif
-                                    </div>
-                                </div>
+                                <span class="fw-bold text-dark">{{ $prog->turno->nombre ?? '—' }}</span>
+                                @if ($prog->turno)
+                                    <div class="small texto-suave">{{ substr($prog->turno->hora_inicio, 0, 5) }} - {{ substr($prog->turno->hora_fin, 0, 5) }}</div>
+                                @endif
                             </td>
                             <td>
                                 @if ($prog->vehiculo)
@@ -160,9 +108,7 @@
                                 @endif
                             </td>
                             <td>
-                                <span class="badge bg-light text-dark border">
-                                    <i class="bi bi-geo-alt me-1 text-primary"></i>{{ $prog->zona->nombre ?? '—' }}
-                                </span>
+                                <span class="etiqueta etiqueta-azul">{{ $prog->zona->nombre ?? '—' }}</span>
                             </td>
                             <td>
                                 @if ($prog->conductor)
@@ -171,11 +117,11 @@
                                     </div>
                                     @if ($prog->conductor_asistio)
                                         <span class="etiqueta etiqueta-verde mt-1">
-                                            <i class="bi bi-check-circle-fill me-1"></i> Asistió Hoy
+                                            Asistió Hoy
                                         </span>
                                     @else
                                         <span class="etiqueta etiqueta-roja mt-1">
-                                            <i class="bi bi-x-circle-fill me-1"></i> No Asistió
+                                            No Asistió
                                         </span>
                                     @endif
                                 @else
@@ -189,11 +135,11 @@
                                         <div>
                                             @if ($ayudanteProg->asistio_hoy)
                                                 <span class="etiqueta etiqueta-verde">
-                                                    <i class="bi bi-check-circle-fill me-1"></i> Asistió Hoy
+                                                    Asistió Hoy
                                                 </span>
                                             @else
                                                 <span class="etiqueta etiqueta-roja">
-                                                    <i class="bi bi-x-circle-fill me-1"></i> No Asistió
+                                                    No Asistió
                                                 </span>
                                             @endif
                                         </div>
@@ -205,11 +151,11 @@
                             <td>
                                 @if (! $prog->requiere_reten)
                                     <span class="etiqueta etiqueta-verde px-2 py-1">
-                                        <i class="bi bi-shield-check me-1"></i> Personal Completo
+                                        Personal Completo
                                     </span>
                                 @else
                                     <span class="etiqueta etiqueta-roja px-2 py-1">
-                                        <i class="bi bi-exclamation-triangle-fill me-1"></i> Requiere Retén
+                                        Requiere Retén
                                     </span>
                                 @endif
                             </td>
@@ -245,10 +191,7 @@
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="d-flex align-items-center justify-content-between border-bottom pb-3 mb-3">
             <div>
-                <h5 class="fw-bold mb-1 d-flex align-items-center gap-2">
-                    <i class="bi bi-truck text-success"></i>
-                    Recorridos en Curso (Hoy)
-                </h5>
+                <h5 class="fw-bold mb-1">Recorridos en Curso (Hoy)</h5>
                 <p class="texto-suave small mb-0">Rutas iniciadas durante el día actual en monitoreo operativo.</p>
             </div>
             <span class="etiqueta etiqueta-verde fs-6 px-3 py-2">
@@ -284,9 +227,7 @@
                                 <span class="fw-bold text-dark">{{ $rec->programacion?->vehiculo?->placa ?? '—' }}</span>
                             </td>
                             <td>
-                                <span class="badge bg-light text-dark border">
-                                    {{ $rec->programacion?->zona?->nombre ?? '—' }}
-                                </span>
+                                <span class="etiqueta etiqueta-azul">{{ $rec->programacion?->zona?->nombre ?? '—' }}</span>
                             </td>
                             <td>
                                 <div>
@@ -296,7 +237,7 @@
                                     <span class="etiqueta etiqueta-gris">Titular</span>
                                 @else
                                     <span class="etiqueta etiqueta-ambar">
-                                        <i class="bi bi-arrow-repeat me-1"></i> Retén
+                                        Retén
                                     </span>
                                 @endif
                             </td>
@@ -311,7 +252,7 @@
                                             <span class="etiqueta etiqueta-gris">Titular</span>
                                         @else
                                             <span class="etiqueta etiqueta-ambar">
-                                                <i class="bi bi-arrow-repeat me-1"></i> Retén
+                                                Retén
                                             </span>
                                         @endif
                                     </div>
@@ -321,18 +262,17 @@
                             </td>
                             <td>
                                 <div class="small fw-semibold">
-                                    <i class="bi bi-clock me-1 text-primary"></i>
                                     {{ $rec->hora_inicio_real ? $rec->hora_inicio_real->format('H:i') : '—' }}
                                 </div>
                             </td>
                             <td>
                                 @if ($rec->estado === 'en_curso')
                                     <span class="etiqueta etiqueta-azul">
-                                        <i class="bi bi-arrow-clockwise me-1"></i> En Curso
+                                        En Curso
                                     </span>
                                 @elseif ($rec->estado === 'completado')
                                     <span class="etiqueta etiqueta-verde">
-                                        <i class="bi bi-check2-all me-1"></i> Completado
+                                        Completado
                                     </span>
                                 @else
                                     <span class="etiqueta etiqueta-gris">{{ ucfirst($rec->estado) }}</span>
@@ -730,7 +670,12 @@
         // ============ MODAL 1: INICIAR RUTA DESDE FILA ============
         const botonesIniciar = document.querySelectorAll('.btn-iniciar-ruta');
         botonesIniciar.forEach(function (btn) {
-            btn.addEventListener('click', function () {
+            btn.addEventListener('click', function (evento) {
+                // Este botón llena el modal a mano (no con el mecanismo genérico de
+                // data-crear); si el clic sigue subiendo, modal-crear-editar también lo
+                // atrapa y "limpia" el formulario, borrando el programacion_id de aquí abajo.
+                evento.stopPropagation();
+
                 const progId = btn.dataset.progId;
                 const turno = btn.dataset.progTurno;
                 const vehiculo = btn.dataset.progVehiculo;
@@ -807,6 +752,8 @@
                         contenedorAyudantes.appendChild(tarjeta);
                     });
                 }
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('modalIniciarRecorrido')).show();
             });
         });
 
