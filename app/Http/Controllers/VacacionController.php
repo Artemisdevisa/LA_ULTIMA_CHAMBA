@@ -26,7 +26,17 @@ class VacacionController extends Controller
             $consulta->conDerechoAVacaciones()->orWhereIn('id', $vacaciones->pluck('personal_id'));
         })->ordenado()->get();
 
-        return view('panel.personal.vacaciones.Index', ['vacaciones' => $vacaciones, 'personal' => $personal]);
+        $usoAnual = Vacacion::selectRaw('personal_id, anio, SUM(dias_programados) as total')
+            ->groupBy('personal_id', 'anio')
+            ->get()
+            ->groupBy('personal_id')
+            ->map(fn ($filas) => $filas->pluck('total', 'anio'));
+
+        return view('panel.personal.vacaciones.Index', [
+            'vacaciones' => $vacaciones,
+            'personal' => $personal,
+            'usoAnual' => $usoAnual,
+        ]);
     }
 
     /**
@@ -40,9 +50,10 @@ class VacacionController extends Controller
                 Rule::exists('contratos', 'personal_id')->whereIn('tipo', Contrato::TIPOS_CON_VACACIONES),
             ],
         ];
-        $reglas['anio'][] = Rule::unique('vacaciones', 'anio')->where('personal_id', $request->input('personal_id'));
 
-        Vacacion::create($this->conDias($request->validate($reglas)));
+        $datos = $request->validate($reglas);
+
+        Vacacion::create($this->conDias($datos, $datos['personal_id'], null));
 
         return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Vacaciones registradas correctamente.');
     }
@@ -52,12 +63,11 @@ class VacacionController extends Controller
      */
     public function update(Request $request, Vacacion $vacacion): RedirectResponse
     {
-        $reglas = $this->reglas($request, $vacacion->personal_id);
-        $reglas['anio'][] = Rule::unique('vacaciones', 'anio')
-            ->where('personal_id', $vacacion->personal_id)
-            ->ignore($vacacion->id);
+        $reglas = $this->reglas($request, $vacacion->personal_id, $vacacion);
 
-        $vacacion->update($this->conDias($request->validate($reglas)));
+        $datos = $request->validate($reglas);
+
+        $vacacion->update($this->conDias($datos, $vacacion->personal_id, $vacacion->id));
 
         return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Vacaciones actualizadas correctamente.');
     }
@@ -76,13 +86,14 @@ class VacacionController extends Controller
      * @param  array<string, mixed>  $datos
      * @return array<string, mixed>
      */
-    private function conDias(array $datos): array
+    private function conDias(array $datos, mixed $personalId, ?int $ignorarId): array
     {
         $dias = $this->diasDelPeriodo($datos['fecha_inicio'], $datos['fecha_fin']);
+        $usadosAntes = $this->diasYaUsados($personalId, $datos['anio'], $ignorarId);
 
         return $datos + [
             'dias_programados' => $dias,
-            'dias_pendientes' => Vacacion::MAXIMO_DIAS_POR_ANIO - $dias,
+            'dias_pendientes' => Vacacion::MAXIMO_DIAS_POR_ANIO - $usadosAntes - $dias,
         ];
     }
 
@@ -92,9 +103,20 @@ class VacacionController extends Controller
     }
 
     /**
+     * Suma los días ya registrados para esa persona en ese año, sin contar el periodo que se está editando.
+     */
+    private function diasYaUsados(mixed $personalId, mixed $anio, ?int $ignorarId = null): int
+    {
+        return (int) Vacacion::where('personal_id', $personalId)
+            ->where('anio', $anio)
+            ->when($ignorarId, fn ($consulta, $id) => $consulta->where('id', '!=', $id))
+            ->sum('dias_programados');
+    }
+
+    /**
      * @return array<string, array<int, mixed>>
      */
-    private function reglas(Request $request, mixed $personalId): array
+    private function reglas(Request $request, mixed $personalId, ?Vacacion $vacacion = null): array
     {
         $maximo = Vacacion::MAXIMO_DIAS_POR_ANIO;
         $anio = (int) $request->input('anio');
@@ -106,19 +128,33 @@ class VacacionController extends Controller
                 'required',
                 'date',
                 'after_or_equal:fecha_inicio',
-                function (string $atributo, mixed $valor, Closure $fallar) use ($request, $maximo) {
-                    $inicio = strtotime((string) $request->input('fecha_inicio'));
-
-                    if ($inicio && strtotime((string) $valor) && $this->diasDelPeriodo($request->input('fecha_inicio'), $valor) > $maximo) {
-                        $fallar("El periodo no puede superar los {$maximo} días por año.");
-                    }
-                },
-                function (string $atributo, mixed $valor, Closure $fallar) use ($request, $personalId) {
+                function (string $atributo, mixed $valor, Closure $fallar) use ($request, $personalId, $anio, $maximo, $vacacion) {
                     $inicio = $request->input('fecha_inicio');
 
-                    if ($personalId && strtotime((string) $inicio) && strtotime((string) $valor)
-                        && ! Personal::whereKey($personalId)->conContratoVigente($inicio, $valor, Contrato::TIPOS_CON_VACACIONES)->exists()) {
+                    if (! strtotime((string) $inicio) || ! strtotime((string) $valor)) {
+                        return;
+                    }
+
+                    $dias = $this->diasDelPeriodo($inicio, $valor);
+                    $usados = $this->diasYaUsados($personalId, $anio, $vacacion?->id);
+
+                    if ($usados + $dias > $maximo) {
+                        $disponibles = max($maximo - $usados, 0);
+                        $fallar("Ya se registraron {$usados} de {$maximo} días de {$anio} para esta persona (quedan {$disponibles}). Ese saldo recién se renueva el próximo año.");
+                    }
+
+                    if (! Personal::whereKey($personalId)->conContratoVigente($inicio, $valor, Contrato::TIPOS_CON_VACACIONES)->exists()) {
                         $fallar('Las vacaciones deben estar dentro del periodo de un contrato nombrado o permanente de la persona.');
+                    }
+
+                    $seCruza = Vacacion::where('personal_id', $personalId)
+                        ->when($vacacion, fn ($consulta) => $consulta->where('id', '!=', $vacacion->id))
+                        ->where('fecha_inicio', '<=', $valor)
+                        ->where('fecha_fin', '>=', $inicio)
+                        ->exists();
+
+                    if ($seCruza) {
+                        $fallar('Este periodo se cruza con otras vacaciones ya registradas de la misma persona.');
                     }
                 },
             ],

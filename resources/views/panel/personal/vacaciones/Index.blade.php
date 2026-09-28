@@ -172,10 +172,25 @@
 @push('scripts')
     <script>
         const MAXIMO_DIAS = {{ \App\Models\Vacacion::MAXIMO_DIAS_POR_ANIO }};
+        const USO_ANUAL = @json($usoAnual);
         const inputInicio = document.getElementById('vacacion_fecha_inicio');
         const inputFin = document.getElementById('vacacion_fecha_fin');
+        const selectPersonal = document.getElementById('vacacion_personal_id');
+        const inputAnio = document.getElementById('vacacion_anio');
         const resumenDias = document.getElementById('resumen_dias');
         const textoInicial = resumenDias.textContent;
+
+        /** Solo aplica al crear: al editar no sabemos cuántos de esos días ya usados son del propio registro. */
+        function diasYaUsados() {
+            const formulario = inputInicio.form;
+            const editando = formulario.elements['registro_id'].value !== '';
+
+            if (editando || !selectPersonal.value || !inputAnio.value) {
+                return null;
+            }
+
+            return (USO_ANUAL[selectPersonal.value] ?? {})[inputAnio.value] ?? 0;
+        }
 
         function calcularResumenDeDias() {
             if (!inputInicio.value || !inputFin.value) {
@@ -184,18 +199,23 @@
             }
 
             const dias = Math.round((new Date(inputFin.value) - new Date(inputInicio.value)) / 86400000) + 1;
+            const usados = diasYaUsados();
 
             if (dias < 1) {
                 resumenDias.textContent = 'El fin no puede ser anterior al inicio.';
-            } else if (dias > MAXIMO_DIAS) {
-                resumenDias.textContent = `El periodo tiene ${dias} días y el máximo es ${MAXIMO_DIAS} por año.`;
+            } else if (usados !== null && usados + dias > MAXIMO_DIAS) {
+                resumenDias.textContent = `Esta persona ya tiene ${usados} de ${MAXIMO_DIAS} días usados ese año; este periodo de ${dias} días se pasaría del máximo.`;
+            } else if (usados === null) {
+                resumenDias.textContent = `Días de este periodo: ${dias}.`;
             } else {
-                resumenDias.textContent = `Días programados: ${dias} · Días pendientes: ${MAXIMO_DIAS - dias}`;
+                resumenDias.textContent = `Días de este periodo: ${dias} · Quedarían ${MAXIMO_DIAS - usados - dias} pendientes ese año.`;
             }
         }
 
         inputInicio.addEventListener('change', calcularResumenDeDias);
         inputFin.addEventListener('change', calcularResumenDeDias);
+        selectPersonal.addEventListener('change', calcularResumenDeDias);
+        inputAnio.addEventListener('change', calcularResumenDeDias);
         calcularResumenDeDias();
     </script>
 @endpush
