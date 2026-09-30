@@ -10,9 +10,6 @@ use Illuminate\View\View;
 
 class FuncionController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
     public function index(): View
     {
         $funciones = Funcion::withCount('personal')->orderBy('nombre')->get();
@@ -20,9 +17,6 @@ class FuncionController extends Controller
         return view('panel.personal.funciones.Index', ['funciones' => $funciones]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(Request $request): RedirectResponse
     {
         $datos = $request->validate([
@@ -35,9 +29,6 @@ class FuncionController extends Controller
         return redirect()->route('panel.personal.funciones.index')->with('exito', 'Función registrada correctamente.');
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(Request $request, Funcion $funcion): RedirectResponse
     {
         if ($funcion->es_predefinida && $request->input('nombre') !== $funcion->nombre) {
@@ -54,9 +45,6 @@ class FuncionController extends Controller
         return redirect()->route('panel.personal.funciones.index')->with('exito', 'Función actualizada correctamente.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
     public function destroy(Funcion $funcion): RedirectResponse
     {
         if ($funcion->es_predefinida) {

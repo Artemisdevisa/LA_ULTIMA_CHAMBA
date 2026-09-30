@@ -13,9 +13,6 @@ use Illuminate\View\View;
 
 class PersonalController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
     public function index(Request $request): View
     {
         $busqueda = trim((string) $request->query('q'));
@@ -26,10 +23,6 @@ class PersonalController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        if ($request->ajax()) {
-            return view('panel.personal.listado._tabla', ['personal' => $personal]);
-        }
-
         return view('panel.personal.listado.Index', [
             'personal' => $personal,
             'busqueda' => $busqueda,
@@ -37,9 +30,6 @@ class PersonalController extends Controller
         ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(Request $request): RedirectResponse
     {
         $datos = $request->validate($this->reglas($request));
@@ -53,9 +43,6 @@ class PersonalController extends Controller
         return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal registrado correctamente.');
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(Request $request, Personal $personal): RedirectResponse
     {
         $datos = $request->validate($this->reglas($request, $personal));
@@ -72,22 +59,27 @@ class PersonalController extends Controller
         return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal actualizado correctamente.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
     public function destroy(Personal $personal): RedirectResponse
     {
         $personal->usuario?->update(['activo' => false]);
+        $this->eliminarImagen($personal);
         $personal->delete();
 
         return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal eliminado correctamente.');
     }
 
-    /**
-     * Número, clase y categoría de la licencia son obligatorios cuando la función elegida es Conductor.
-     *
-     * @return array<string, mixed>
-     */
+    private function eliminarImagen(Personal $personal): void
+    {
+        if ($personal->imagen) {
+            Storage::disk('public')->delete($personal->imagen);
+        }
+    }
+
+    private function esConductor(mixed $funcionId): bool
+    {
+        return Funcion::whereKey($funcionId)->where('nombre', 'Conductor')->exists();
+    }
+
     private function reglas(Request $request, ?Personal $personal = null): array
     {
         $esConductor = $this->esConductor($request->input('funcion_id'));
@@ -113,7 +105,6 @@ class PersonalController extends Controller
                 Rule::requiredIf($esConductor),
                 'nullable',
                 Rule::in(array_keys(Personal::CATEGORIAS_DE_LICENCIA)),
-                // La categoría debe existir en la clase elegida (por ejemplo, la IIc solo existe en la clase B).
                 function (string $atributo, mixed $categoria, Closure $fallar) use ($request) {
                     $clase = $request->input('licencia_clase');
                     $clasesDeLaCategoria = Personal::CATEGORIAS_DE_LICENCIA[$categoria] ?? [];
@@ -129,17 +120,5 @@ class PersonalController extends Controller
             'funcion_id' => 'required|exists:funciones,id',
             'imagen' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ];
-    }
-
-    private function esConductor(mixed $funcionId): bool
-    {
-        return Funcion::whereKey($funcionId)->where('nombre', 'Conductor')->exists();
-    }
-
-    private function eliminarImagen(Personal $personal): void
-    {
-        if ($personal->imagen) {
-            Storage::disk('public')->delete($personal->imagen);
-        }
     }
 }

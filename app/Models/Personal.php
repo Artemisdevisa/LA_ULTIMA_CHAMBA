@@ -7,7 +7,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -78,50 +77,19 @@ class Personal extends Model
         return $this->hasMany(Contrato::class);
     }
 
-    public function vacaciones(): HasMany
-    {
-        return $this->hasMany(Vacacion::class);
-    }
-
     public function asistencias(): HasMany
     {
         return $this->hasMany(Asistencia::class);
     }
 
-    public function programacionesComoConductor(): HasMany
+    public function vacaciones(): HasMany
     {
-        return $this->hasMany(Programacion::class, 'conductor_id');
-    }
-
-    public function programacionesComoAyudante(): BelongsToMany
-    {
-        return $this->belongsToMany(Programacion::class, 'ayudante_programacion', 'personal_id', 'programacion_id');
-    }
-
-    public function recorridosComoConductor(): HasMany
-    {
-        return $this->hasMany(Recorrido::class, 'conductor_id');
-    }
-
-    public function recorridosComoAyudante(): BelongsToMany
-    {
-        return $this->belongsToMany(Recorrido::class, 'ayudante_recorrido', 'personal_id', 'recorrido_id');
+        return $this->hasMany(Vacacion::class);
     }
 
     public function usuario(): HasOne
     {
         return $this->hasOne(User::class);
-    }
-
-    public function getNombreCompletoAttribute(): string
-    {
-        $apellidos = trim($this->apellido_paterno.' '.$this->apellido_materno);
-
-        if ($apellidos === '') {
-            return $this->nombres;
-        }
-
-        return $apellidos.', '.$this->nombres;
     }
 
     public function scopeOrdenado(Builder $consulta): Builder
@@ -135,7 +103,6 @@ class Personal extends Model
             if ($palabra === '') {
                 continue;
             }
-
             $consulta->where(function (Builder $filtro) use ($palabra) {
                 $filtro->where('nombres', 'like', "%{$palabra}%")
                     ->orWhere('apellido_paterno', 'like', "%{$palabra}%")
@@ -154,9 +121,6 @@ class Personal extends Model
         });
     }
 
-    /**
-     * @param  array<int, string>  $tipos
-     */
     public function scopeConContratoVigente(Builder $consulta, string $desde, ?string $hasta = null, array $tipos = []): Builder
     {
         $hasta ??= $desde;
@@ -184,6 +148,17 @@ class Personal extends Model
         return $consulta->whereHas('funcion', function (Builder $funcion) {
             $funcion->whereIn('nombre', self::FUNCIONES_CON_ACCESO_AL_PANEL);
         });
+    }
+
+    public function getNombreCompletoAttribute(): string
+    {
+        $apellidos = trim($this->apellido_paterno.' '.$this->apellido_materno);
+
+        if ($apellidos === '') {
+            return $this->nombres;
+        }
+
+        return $apellidos.', '.$this->nombres;
     }
 
     public function urlImagen(): ?string

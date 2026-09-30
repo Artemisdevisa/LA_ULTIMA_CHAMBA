@@ -18,17 +18,21 @@ class PersonalFactory extends Factory
      */
     public function definition(): array
     {
+
         return [
             'nombres' => fake()->firstName(),
             'apellido_paterno' => fake()->lastName(),
             'apellido_materno' => fake()->lastName(),
             'dni' => fake()->unique()->numerify('########'),
             'licencia' => null,
+            'licencia_clase' => null,
+            'licencia_categoria' => null,
             'email' => fake()->unique()->safeEmail(),
             'direccion' => fake()->address(),
             'fecha_nacimiento' => fake()->dateTimeBetween('-60 years', '-20 years')->format('Y-m-d'),
             'imagen' => null,
             'funcion_id' => Funcion::factory(),
         ];
+
     }
 }

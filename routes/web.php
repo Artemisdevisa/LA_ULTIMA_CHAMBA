@@ -36,7 +36,6 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::view('/marcas', 'panel.vehiculos.Marcas')->name('marcas');
         Route::view('/modelos', 'panel.vehiculos.Modelos')->name('modelos');
 
-        //
         Route::get('/colores', [ColorVehiculoController::class, 'index'])->name('colores');
         Route::view('/tipos', 'panel.vehiculos.Tipos')->name('tipos');
     });

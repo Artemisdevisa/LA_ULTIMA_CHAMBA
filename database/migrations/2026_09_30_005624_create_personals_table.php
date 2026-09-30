@@ -13,15 +13,20 @@ return new class extends Migration
     {
         Schema::create('personal', function (Blueprint $table) {
             $table->id();
-            $table->string('nombre', 150);
+            $table->string('nombres', 150);
+            $table->string('apellido_paterno', 100);
+            $table->string('apellido_materno', 100);
             $table->string('dni', 8)->unique();
             $table->string('licencia', 20)->nullable()->unique();
+            $table->string('licencia_clase', 1)->nullable();
+            $table->string('licencia_categoria', 5)->nullable();
             $table->string('email', 150)->unique();
             $table->string('direccion', 255)->nullable();
             $table->date('fecha_nacimiento');
             $table->string('imagen', 255)->nullable();
             $table->foreignId('funcion_id')->constrained('funciones');
             $table->timestamps();
+            $table->softDeletes();
         });
     }
 
