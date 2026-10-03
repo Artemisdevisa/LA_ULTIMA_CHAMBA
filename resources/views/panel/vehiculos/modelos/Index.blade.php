@@ -20,12 +20,6 @@
             color: #15803D;
         }
 
-        .imagen-modelo {
-            width: 56px;
-            height: 40px;
-            object-fit: cover;
-        }
-
         /* ---------- Tabla ---------- */
         .tabla-modelos {
             --bs-table-hover-bg: var(--color-light-bg);
@@ -122,7 +116,6 @@
             <table class="table table-hover tabla-modelos align-middle">
                 <thead>
                     <tr>
-                        <th scope="col">Imagen</th>
                         <th scope="col">Nombre</th>
                         <th scope="col">Marca</th>
                         <th scope="col">Descripción</th>
@@ -133,15 +126,6 @@
                 <tbody>
                     @forelse ($modelos as $modelo)
                         <tr>
-                            <td>
-                                @if ($modelo->imagen)
-                                    <img src="{{ asset('storage/'.$modelo->imagen) }}" alt="{{ $modelo->nombre }}"
-                                         class="imagen-modelo rounded border">
-                                @else
-                                    <span class="texto-suave"><i class="bi bi-image fs-4"></i></span>
-                                @endif
-                            </td>
-
                             <td class="fw-bold">{{ $modelo->nombre }}</td>
 
                             <td>
@@ -177,7 +161,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center texto-suave py-4">
+                            <td colspan="5" class="text-center texto-suave py-4">
                                 @if (request('buscar'))
                                     Ningún modelo coincide con la búsqueda.
                                 @else
@@ -213,7 +197,6 @@
             document.getElementById('metodoModelo').value = modelo ? 'PUT' : 'POST';
             document.getElementById('modeloId').value = modelo ? modelo.id : '';
             document.getElementById('tituloModalModelo').textContent = modelo ? 'Editar modelo' : 'Nuevo modelo';
-            document.getElementById('ayudaImagen').classList.toggle('d-none', !modelo);
 
             if (modelo) {
                 for (const [campo, valor] of Object.entries(modelo)) {
@@ -276,7 +259,6 @@
             formulario.action = idEnEdicion ? `${rutaListado}/${idEnEdicion}` : rutaListado;
             document.getElementById('metodoModelo').value = idEnEdicion ? 'PUT' : 'POST';
             document.getElementById('tituloModalModelo').textContent = idEnEdicion ? 'Editar modelo' : 'Nuevo modelo';
-            document.getElementById('ayudaImagen').classList.toggle('d-none', !idEnEdicion);
             modalModelo.show();
         @endif
     </script>

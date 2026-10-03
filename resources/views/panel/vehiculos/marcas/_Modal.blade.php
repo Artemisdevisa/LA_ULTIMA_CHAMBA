@@ -4,7 +4,7 @@
 --}}
 <div class="modal fade" id="modalMarca" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
-        <form method="POST" id="formularioMarca" class="modal-content">
+        <form method="POST" id="formularioMarca" class="modal-content" enctype="multipart/form-data">
             @csrf
             <input type="hidden" name="_method" id="metodoMarca" value="POST">
             <input type="hidden" name="marca_id" id="marcaId" value="{{ old('marca_id') }}">
@@ -33,6 +33,16 @@
                             <option value="0" @selected(old('estado') === '0')>Inactivo</option>
                         </select>
                         @error('estado')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
+
+                    <div class="col-12">
+                        <label for="imagen" class="form-label">Imagen <span class="texto-suave fw-normal">(opcional)</span></label>
+                        <input type="file" accept="image/png, image/jpeg, image/webp"
+                               class="form-control @error('imagen') is-invalid @enderror" id="imagen" name="imagen">
+                        <div class="form-text d-none" id="ayudaImagen">Déjalo vacío para conservar la imagen actual.</div>
+                        @error('imagen')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
                     </div>

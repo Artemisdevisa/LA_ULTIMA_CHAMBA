@@ -6,7 +6,6 @@ use App\Models\Marca;
 use App\Models\Modelo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class ModeloController extends Controller
@@ -33,17 +32,11 @@ class ModeloController extends Controller
     }
 
     /**
-     * Registra un modelo nuevo con su imagen opcional.
+     * Registra un modelo nuevo.
      */
     public function store(Request $request): RedirectResponse
     {
-        $datos = $this->datosValidados($request);
-
-        if ($request->hasFile('imagen')) {
-            $datos['imagen'] = $request->file('imagen')->store('modelos', 'public');
-        }
-
-        Modelo::create($datos);
+        Modelo::create($this->datosValidados($request));
 
         return redirect()
             ->route('panel.vehiculos.modelos')
@@ -51,20 +44,11 @@ class ModeloController extends Controller
     }
 
     /**
-     * Actualiza el modelo; si llega una imagen nueva reemplaza la anterior.
+     * Actualiza el modelo indicado.
      */
     public function update(Request $request, Modelo $modelo): RedirectResponse
     {
-        $datos = $this->datosValidados($request, $modelo);
-
-        if ($request->hasFile('imagen')) {
-            $this->eliminarImagen($modelo);
-            $datos['imagen'] = $request->file('imagen')->store('modelos', 'public');
-        } else {
-            unset($datos['imagen']);
-        }
-
-        $modelo->update($datos);
+        $modelo->update($this->datosValidados($request, $modelo));
 
         return redirect()
             ->route('panel.vehiculos.modelos')
@@ -72,7 +56,7 @@ class ModeloController extends Controller
     }
 
     /**
-     * Elimina el modelo y su imagen, solo si ningún vehículo lo usa.
+     * Elimina el modelo, solo si ningún vehículo lo usa.
      */
     public function destroy(Modelo $modelo): RedirectResponse
     {
@@ -82,19 +66,11 @@ class ModeloController extends Controller
                 ->with('error', 'No se puede eliminar: hay vehículos con este modelo.');
         }
 
-        $this->eliminarImagen($modelo);
         $modelo->delete();
 
         return redirect()
             ->route('panel.vehiculos.modelos')
             ->with('exito', 'Modelo eliminado correctamente.');
-    }
-
-    private function eliminarImagen(Modelo $modelo): void
-    {
-        if ($modelo->imagen) {
-            Storage::disk('public')->delete($modelo->imagen);
-        }
     }
 
     /**
@@ -110,7 +86,6 @@ class ModeloController extends Controller
             'nombre' => ['required', 'string', 'max:255', $nombreUnico],
             'descripcion' => ['nullable', 'string', 'max:255'],
             'marca_id' => ['required', 'exists:marcas,id'],
-            'imagen' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
     }
 }

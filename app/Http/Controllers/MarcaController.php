@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Marca;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class MarcaController extends Controller
@@ -28,11 +29,17 @@ class MarcaController extends Controller
     }
 
     /**
-     * Registra una marca nueva.
+     * Registra una marca nueva con su imagen opcional.
      */
     public function store(Request $request): RedirectResponse
     {
-        Marca::create($this->datosValidados($request));
+        $datos = $this->datosValidados($request);
+
+        if ($request->hasFile('imagen')) {
+            $datos['imagen'] = $request->file('imagen')->store('marcas', 'public');
+        }
+
+        Marca::create($datos);
 
         return redirect()
             ->route('panel.vehiculos.marcas')
@@ -40,11 +47,20 @@ class MarcaController extends Controller
     }
 
     /**
-     * Actualiza la marca indicada.
+     * Actualiza la marca; si llega una imagen nueva reemplaza la anterior.
      */
     public function update(Request $request, Marca $marca): RedirectResponse
     {
-        $marca->update($this->datosValidados($request, $marca));
+        $datos = $this->datosValidados($request, $marca);
+
+        if ($request->hasFile('imagen')) {
+            $this->eliminarImagen($marca);
+            $datos['imagen'] = $request->file('imagen')->store('marcas', 'public');
+        } else {
+            unset($datos['imagen']);
+        }
+
+        $marca->update($datos);
 
         return redirect()
             ->route('panel.vehiculos.marcas')
@@ -52,7 +68,7 @@ class MarcaController extends Controller
     }
 
     /**
-     * Elimina la marca indicada, solo si no tiene modelos.
+     * Elimina la marca y su imagen, solo si no tiene modelos.
      */
     public function destroy(Marca $marca): RedirectResponse
     {
@@ -62,11 +78,19 @@ class MarcaController extends Controller
                 ->with('error', 'No se puede eliminar: la marca tiene modelos registrados.');
         }
 
+        $this->eliminarImagen($marca);
         $marca->delete();
 
         return redirect()
             ->route('panel.vehiculos.marcas')
             ->with('exito', 'Marca eliminada correctamente.');
+    }
+
+    private function eliminarImagen(Marca $marca): void
+    {
+        if ($marca->imagen) {
+            Storage::disk('public')->delete($marca->imagen);
+        }
     }
 
     /**
@@ -82,6 +106,7 @@ class MarcaController extends Controller
             'nombre' => ['required', 'string', 'max:255', $nombreUnico],
             'descripcion' => ['required', 'string', 'max:255'],
             'estado' => ['required', 'boolean'],
+            'imagen' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
     }
 }

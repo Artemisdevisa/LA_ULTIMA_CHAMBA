@@ -20,6 +20,12 @@
             color: #15803D;
         }
 
+        .imagen-marca {
+            width: 56px;
+            height: 40px;
+            object-fit: contain;
+        }
+
         .etiqueta-gris {
             background-color: #F1F5F9;
             color: var(--color-muted);
@@ -121,6 +127,7 @@
             <table class="table table-hover tabla-marcas align-middle">
                 <thead>
                     <tr>
+                        <th scope="col">Imagen</th>
                         <th scope="col">Nombre</th>
                         <th scope="col">Descripción</th>
                         <th scope="col" class="text-center">Modelos</th>
@@ -132,6 +139,15 @@
                 <tbody>
                     @forelse ($marcas as $marca)
                         <tr>
+                            <td>
+                                @if ($marca->imagen)
+                                    <img src="{{ asset('storage/'.$marca->imagen) }}" alt="{{ $marca->nombre }}"
+                                         class="imagen-marca rounded border">
+                                @else
+                                    <span class="texto-suave"><i class="bi bi-image fs-4"></i></span>
+                                @endif
+                            </td>
+
                             <td class="fw-bold">{{ $marca->nombre }}</td>
 
                             <td>{{ $marca->descripcion }}</td>
@@ -171,7 +187,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center texto-suave py-4">
+                            <td colspan="7" class="text-center texto-suave py-4">
                                 @if (request('buscar'))
                                     Ninguna marca coincide con la búsqueda.
                                 @else
@@ -207,6 +223,7 @@
             document.getElementById('metodoMarca').value = marca ? 'PUT' : 'POST';
             document.getElementById('marcaId').value = marca ? marca.id : '';
             document.getElementById('tituloModalMarca').textContent = marca ? 'Editar marca' : 'Nueva marca';
+            document.getElementById('ayudaImagen').classList.toggle('d-none', !marca);
 
             if (marca) {
                 for (const [campo, valor] of Object.entries(marca)) {
@@ -269,6 +286,7 @@
             formulario.action = idEnEdicion ? `${rutaListado}/${idEnEdicion}` : rutaListado;
             document.getElementById('metodoMarca').value = idEnEdicion ? 'PUT' : 'POST';
             document.getElementById('tituloModalMarca').textContent = idEnEdicion ? 'Editar marca' : 'Nueva marca';
+            document.getElementById('ayudaImagen').classList.toggle('d-none', !idEnEdicion);
             modalMarca.show();
         @endif
     </script>
