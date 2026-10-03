@@ -141,7 +141,8 @@
                     <tr>
                         <th scope="col">Imagen</th>
                         <th scope="col">Placa</th>
-                        <th scope="col">Marca y modelo</th>
+                        <th scope="col">Marca</th>
+                        <th scope="col">Modelo</th>
                         <th scope="col">Tipo</th>
                         <th scope="col">Color</th>
                         <th scope="col">Año</th>
@@ -164,7 +165,9 @@
 
                             <td class="fw-bold">{{ $vehiculo->placa }}</td>
 
-                            <td>{{ $vehiculo->modelo->marca->nombre }} {{ $vehiculo->modelo->nombre }}</td>
+                            <td>{{ $vehiculo->modelo->marca->nombre }}</td>
+
+                            <td>{{ $vehiculo->modelo->nombre }}</td>
 
                             <td>{{ $vehiculo->tipo->nombre }}</td>
 
