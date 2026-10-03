@@ -37,6 +37,12 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::view('/modelos', 'panel.vehiculos.Modelos')->name('modelos');
 
         Route::get('/colores', [ColorVehiculoController::class, 'index'])->name('colores');
+        Route::post('/colores', [ColorVehiculoController::class, 'store'])->name('colores.store');
+        Route::put('/colores/{color}', [VehiculoController::class, 'update'])->name('colore.update');
+        Route::delete('/colores/{color}', [VehiculoController::class, 'destroy'])->name('colores.destroy');
+
+
+        //
         Route::view('/tipos', 'panel.vehiculos.Tipos')->name('tipos');
     });
 

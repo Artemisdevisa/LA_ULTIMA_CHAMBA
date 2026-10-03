@@ -116,7 +116,7 @@
                     <i class="bi bi-arrow-left me-1"></i> Volver
                 </a>
 
-                <button type="button" class="btn btn-verde" id="btnNuevoVehiculo">
+                <button type="button" class="btn btn-verde" id="btnNuevoColor">
                     <i class="bi bi-plus-lg me-1"></i> Nuevo Color
                 </button>
             </div>
@@ -147,8 +147,10 @@
                             
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
-                                    <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-vehiculo"
-                                            title="Editar" >
+                                    <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-color"
+                                            title="Editar" data-color="{{ json_encode($color->only([
+                                                'id', 'nombre', 'color_rgb', 'descripcion'
+                                            ])) }}">
                                         <i class="bi bi-pencil"></i>
                                     </button>
 
@@ -184,8 +186,80 @@
         
     </div>
 
+
+    @include('panel.vehiculos.colores._Modal')
+
 @endsection
 
 @push('scripts')
+    <script>
+        const modalColor = new bootstrap.Modal('#modalColor');
+        const formulario = document.getElementById('formularioColor');
+        const rutaListado = @json(route('panel.vehiculos.colores'));
 
+        /** Prepara el modal: sin datos registra, con datos edita. */
+        function abrirModalColor(color = null) {
+            formulario.reset();
+            formulario.action = color ? `${rutaListado}/${color.id}` : `${rutaListado}`;
+            document.getElementById('metodoColor').value = color ? 'PUT' : 'POST';
+            document.getElementById('colorId').value = color ? color.id : '';
+            document.getElementById('tituloModalColor').textContent = color ? 'Editar color' : 'Nuevo color';
+
+            if (color) {
+                for (const [campo, valor] of Object.entries(color)) {
+                    const control = formulario.elements[campo];
+                    if (control) {
+                        control.value = typeof valor === 'boolean' ? Number(valor) : valor;
+                    }
+                }
+            }
+
+            modalColor.show();
+        }
+
+        document.getElementById('btnNuevoColor')
+            .addEventListener('click', () => abrirModalColor());
+
+        document.querySelectorAll('.btn-editar-color').forEach((boton) => {
+            boton.addEventListener('click', () => abrirModalColor(JSON.parse(boton.dataset.color)));
+        });
+
+        document.querySelectorAll('.btn-eliminar-color').forEach((boton) => {
+            boton.addEventListener('click', (evento) => {
+                evento.preventDefault();
+
+                Swal.fire({
+                    title: '¿Eliminar color?',
+                    text: `Se eliminará la unidad ${boton.dataset.placa}. Esta acción no se puede deshacer.`,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: 'Sí, eliminar',
+                    cancelButtonText: 'Cancelar',
+                    confirmButtonColor: '#DC2626',
+                }).then((resultado) => {
+                    if (resultado.isConfirmed) {
+                        boton.closest('form').submit();
+                    }
+                });
+            });
+        });
+
+        @if (session('exito'))
+            Swal.fire({
+                icon: 'success',
+                title: @json(session('exito')),
+                timer: 2200,
+                showConfirmButton: false,
+            });
+        @endif
+
+        {{-- Si la validación falló, se vuelve a abrir el modal conservando lo escrito. --}}
+        @if ($errors->any())
+            const idEnEdicion = document.getElementById('colorId').value;
+            formulario.action = idEnEdicion ? `${rutaListado}/${idEnEdicion}` : `${rutaListado}`;
+            document.getElementById('metodoColor').value = idEnEdicion ? 'PUT' : 'POST';
+            document.getElementById('tituloModalColor').textContent = idEnEdicion ? 'Editar vehículo' : 'Nuevo vehículo';
+            modalVehiculo.show();
+        @endif
+    </script>
 @endpush

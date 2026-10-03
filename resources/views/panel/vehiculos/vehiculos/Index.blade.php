@@ -246,6 +246,7 @@
             .addEventListener('click', () => abrirModalVehiculo());
 
         document.querySelectorAll('.btn-editar-vehiculo').forEach((boton) => {
+            // data-vehiculo -> dataset.vehiculo
             boton.addEventListener('click', () => abrirModalVehiculo(JSON.parse(boton.dataset.vehiculo)));
         });
 

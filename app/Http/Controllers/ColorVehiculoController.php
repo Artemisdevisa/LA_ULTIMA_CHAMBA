@@ -2,11 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ColorVehiculo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use App\Models\Vehiculo;
-use App\Models\ColorVehiculo;
 
 class ColorVehiculoController extends Controller
 {
@@ -38,6 +37,31 @@ class ColorVehiculoController extends Controller
         // Datos para la tabla y para los <select> del modal
         return view('panel.vehiculos.colores.Index', [
             'colores' => $colores,
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        ColorVehiculo::create($this->datosValidados($request));
+
+        return redirect()
+            ->route('panel.vehiculos.colores')
+            ->with('exito', 'Color registrado correctamente.');
+    }
+
+    /**
+     * Reglas compartidas por el registro y la edición.
+     *
+     * @return array<string, mixed>
+     */
+    private function datosValidados(Request $request, ?ColorVehiculo $color = null): array
+    {
+        $nombreUnico = 'unique:color_vehicle,nombre'.($color ? ','.$color->id : '');
+
+        return $request->validate([
+            'nombre' => ['required', 'string', 'max:255', $nombreUnico],
+            'color_rgb' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'descripcion' => ['required', 'string', 'max:255'],
         ]);
     }
 }
