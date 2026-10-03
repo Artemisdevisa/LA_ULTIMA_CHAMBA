@@ -83,7 +83,7 @@
 
     {{-- ============ BARRA DE ACCIONES ============ --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
-        <form method="GET" action="{{ route('panel.vehiculos.listado') }}" class="row g-2 align-items-center">
+        <form method="GET" action="{{ route('panel.vehiculos.colores') }}" class="row g-2 align-items-center">
 
             <div class="col-12 col-lg-4">
                 <div class="input-group">
@@ -91,12 +91,12 @@
                         <i class="bi bi-search texto-suave"></i>
                     </span>
                     <input type="text" class="form-control border-start-0 ps-0" name="buscar"
-                           value="{{ request('buscar') }}" placeholder="Buscar por placa o modelo">
+                           value="{{ request('buscar') }}" placeholder="Buscar por nombre" onchange="this.form.submit()">
                 </div>
             </div>
             @if (request('buscar'))
                 <div class="col-auto">
-                    <a href="{{ route('panel.vehiculos.listado') }}" class="btn btn-outline-neutro">
+                    <a href="{{ route('panel.vehiculos.colores') }}" class="btn btn-outline-neutro">
                         Limpiar
                     </a>
                 </div>
@@ -124,7 +124,7 @@
         </form>
     </div>
 
-    {{-- ============ TABLA DE VEHÍCULOS ============ --}}
+    {{-- ============ TABLA DE COLORES ============ --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
             <table class="table table-hover tabla-vehiculos align-middle">
@@ -172,11 +172,11 @@
                                         <i class="bi bi-pencil"></i>
                                     </button>
 
-                                    <form method="POST" action="">
+                                    <form method="POST" action="{{ route('panel.vehiculos.colores.destroy', $color) }}">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="btn btn-sm btn-outline-rojo btn-eliminar-vehiculo"
-                                                title="Eliminar" data-placa="">
+                                        <button type="submit" class="btn btn-sm btn-outline-rojo btn-eliminar-color"
+                                                title="Eliminar" data-color="{{ $color->nombre }}">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>
@@ -186,7 +186,7 @@
                     @empty
                         <tr>
                             <td colspan="7" class="text-center texto-suave py-4">
-                                @if (request('buscar') || request('tipo'))
+                                @if (request('buscar'))
                                     Ningún color coincide con la búsqueda.
                                 @else
                                     Aún no hay colores registrados.
@@ -201,7 +201,7 @@
 
     {{-- ============ PAGINACIÓN ============ --}}
     <div class="mt-4">
-        
+        {{ $colores->links() }}
     </div>
 
 
@@ -230,6 +230,8 @@
                         control.value = typeof valor === 'boolean' ? Number(valor) : valor;
                     }
                 }
+
+                document.getElementById('selectorColor').value = color.color_rgb;
             }
 
             modalColor.show();
@@ -248,7 +250,7 @@
 
                 Swal.fire({
                     title: '¿Eliminar color?',
-                    text: `Se eliminará la unidad ${boton.dataset.placa}. Esta acción no se puede deshacer.`,
+                    text: `Se eliminará el color ${boton.dataset.color}. Esta acción no se puede deshacer.`,
                     icon: 'warning',
                     showCancelButton: true,
                     confirmButtonText: 'Sí, eliminar',
@@ -271,13 +273,20 @@
             });
         @endif
 
+        @if (session('error'))
+            Swal.fire({
+                icon: 'error',
+                title: @json(session('error')),
+            });
+        @endif
+
         {{-- Si la validación falló, se vuelve a abrir el modal conservando lo escrito. --}}
         @if ($errors->any())
             const idEnEdicion = document.getElementById('colorId').value;
             formulario.action = idEnEdicion ? `${rutaListado}/${idEnEdicion}` : `${rutaListado}`;
             document.getElementById('metodoColor').value = idEnEdicion ? 'PUT' : 'POST';
-            document.getElementById('tituloModalColor').textContent = idEnEdicion ? 'Editar vehículo' : 'Nuevo vehículo';
-            modalVehiculo.show();
+            document.getElementById('tituloModalColor').textContent = idEnEdicion ? 'Editar color' : 'Nuevo color';
+            modalColor.show();
         @endif
     </script>
 @endpush

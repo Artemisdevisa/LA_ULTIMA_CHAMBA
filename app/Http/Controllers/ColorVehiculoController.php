@@ -9,37 +9,35 @@ use Illuminate\View\View;
 
 class ColorVehiculoController extends Controller
 {
+    /**
+     * Listado paginado con búsqueda por nombre.
+     */
     public function index(Request $request): View
     {
-        // Filtros de la URL, ej: ?buscar=ABC&tipo=2&filas=10
+        // Filtros de la URL, ej: ?buscar=rojo&filas=10
         $buscar = trim((string) $request->input('buscar'));
-        $tipo = $request->integer('tipo');
         $filas = $request->integer('filas');
-        $filas = $filas > 0 ? min($filas, 10) : 10;
+        $filas = $filas > 0 ? min($filas, 100) : 10;
 
-        // select * from vehicle
+        // select * from color_vehicle
         $consulta = ColorVehiculo::query();
 
-        // ... where (placa like '%ABC%' or el nombre del modelo like '%ABC%')
+        // ... where nombre like '%rojo%'
         if ($buscar !== '') {
-            $consulta->where(fn ($filtro) => $filtro
-                ->where('placa', 'like', "%{$buscar}%"));
-        }
-
-        // ... and tipo_vehiculo_id = 2
-        if ($tipo) {
-            $consulta->where('tipo_vehiculo_id', $tipo);
+            $consulta->where('nombre', 'like', "%{$buscar}%");
         }
 
         // ... order by created_at desc limit 10  (aquí se ejecuta)
         $colores = $consulta->latest()->paginate($filas)->withQueryString();
 
-        // Datos para la tabla y para los <select> del modal
         return view('panel.vehiculos.colores.Index', [
             'colores' => $colores,
         ]);
     }
 
+    /**
+     * Registra un color nuevo.
+     */
     public function store(Request $request): RedirectResponse
     {
         ColorVehiculo::create($this->datosValidados($request));
@@ -49,7 +47,10 @@ class ColorVehiculoController extends Controller
             ->with('exito', 'Color registrado correctamente.');
     }
 
-    public function update(Request $request, Color $color): RedirectResponse
+    /**
+     * Actualiza el color indicado.
+     */
+    public function update(Request $request, ColorVehiculo $color): RedirectResponse
     {
         $color->update($this->datosValidados($request, $color));
 
@@ -59,10 +60,16 @@ class ColorVehiculoController extends Controller
     }
 
     /**
-     * Elimina el vehículo indicado.
+     * Elimina el color indicado, solo si ningún vehículo lo usa.
      */
-    public function destroy(Color $color): RedirectResponse
+    public function destroy(ColorVehiculo $color): RedirectResponse
     {
+        if ($color->vehiculos()->exists()) {
+            return redirect()
+                ->route('panel.vehiculos.colores')
+                ->with('error', 'No se puede eliminar: hay vehículos con este color.');
+        }
+
         $color->delete();
 
         return redirect()
