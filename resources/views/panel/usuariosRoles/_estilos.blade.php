@@ -18,6 +18,11 @@
         color: #15803D;
     }
 
+    .etiqueta-ambar {
+        background-color: #FEF3C7;
+        color: #B45309;
+    }
+
     .etiqueta-gris {
         background-color: #F1F5F9;
         color: var(--color-muted);

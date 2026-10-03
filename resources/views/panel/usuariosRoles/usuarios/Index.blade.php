@@ -79,14 +79,13 @@
                                     <td class="texto-suave">{{ $usuario->email }}</td>
 
                                     <td>
-                                        <span class="etiqueta {{ $usuario->activo ? 'etiqueta-verde' : 'etiqueta-gris' }}">
-                                            {{ $usuario->activo ? 'Activa' : 'Inactiva' }}
-                                        </span>
+                                        <x-badge-estado :ruta="route('panel.usuarios-roles.usuarios.estado', $usuario)"
+                                                         :activo="$usuario->activo" texto-activo="Activa" texto-inactivo="Inactiva" />
                                     </td>
 
                                     <td>
                                         @forelse ($usuario->roles as $rol)
-                                            <span class="etiqueta etiqueta-azul">{{ $rol->nombre }}</span>
+                                            <span class="etiqueta etiqueta-ambar">{{ $rol->nombre }}</span>
                                         @empty
                                             <span class="etiqueta etiqueta-gris">Sin rol</span>
                                         @endforelse
@@ -106,15 +105,6 @@
                                                     data-bs-toggle="modal" data-bs-target="#modalRoles{{ $usuario->id }}">
                                                 <i class="bi bi-shield-lock"></i>
                                             </button>
-
-                                            <form method="POST" action="{{ route('panel.usuarios-roles.usuarios.estado', $usuario) }}">
-                                                @csrf
-                                                @method('PATCH')
-                                                <button type="submit" class="btn btn-sm btn-outline-neutro"
-                                                        title="{{ $usuario->activo ? 'Desactivar cuenta' : 'Activar cuenta' }}">
-                                                    <i class="bi {{ $usuario->activo ? 'bi-toggle2-on' : 'bi-toggle2-off' }}"></i>
-                                                </button>
-                                            </form>
                                         </div>
                                     </td>
                                 </tr>
@@ -139,7 +129,7 @@
                                 <th scope="col">Nombre</th>
                                 <th scope="col">Correo</th>
                                 <th scope="col">Registrado</th>
-                                <th scope="col" class="text-end">Acciones</th>
+                                <th scope="col">Estado</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -149,16 +139,8 @@
                                     <td class="texto-suave">{{ $usuario->email }}</td>
                                     <td>{{ $usuario->created_at->format('d/m/Y') }}</td>
                                     <td>
-                                        <div class="d-flex gap-2 justify-content-end">
-                                            <form method="POST" action="{{ route('panel.usuarios-roles.usuarios.estado', $usuario) }}">
-                                                @csrf
-                                                @method('PATCH')
-                                                <button type="submit" class="btn btn-sm btn-outline-neutro"
-                                                        title="{{ $usuario->activo ? 'Desactivar cuenta' : 'Activar cuenta' }}">
-                                                    <i class="bi {{ $usuario->activo ? 'bi-toggle2-on' : 'bi-toggle2-off' }}"></i>
-                                                </button>
-                                            </form>
-                                        </div>
+                                        <x-badge-estado :ruta="route('panel.usuarios-roles.usuarios.estado', $usuario)"
+                                                         :activo="$usuario->activo" texto-activo="Activa" texto-inactivo="Inactiva" />
                                     </td>
                                 </tr>
                             @empty

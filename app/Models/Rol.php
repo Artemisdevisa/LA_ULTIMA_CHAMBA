@@ -15,7 +15,14 @@ class Rol extends Model
      */
     protected $table = 'roles';
 
-    protected $fillable = ['nombre', 'descripcion'];
+    protected $fillable = ['nombre', 'descripcion', 'activo'];
+
+    protected function casts(): array
+    {
+        return [
+            'activo' => 'boolean',
+        ];
+    }
 
     public function usuarios(): BelongsToMany
     {

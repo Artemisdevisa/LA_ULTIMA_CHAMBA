@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Funcion;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -58,5 +59,16 @@ class FuncionController extends Controller
         $funcion->delete();
 
         return redirect()->route('panel.personal.funciones.index')->with('exito', 'Función eliminada correctamente.');
+    }
+
+    public function cambiarEstado(Request $request, Funcion $funcion): RedirectResponse|JsonResponse
+    {
+        $funcion->update(['activo' => ! $funcion->activo]);
+
+        if ($request->wantsJson()) {
+            return response()->json(['activo' => $funcion->activo]);
+        }
+
+        return back()->with('exito', $funcion->activo ? 'Función activada correctamente.' : 'Función desactivada correctamente.');
     }
 }

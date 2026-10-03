@@ -34,6 +34,7 @@
                         <th scope="col">Nombre</th>
                         <th scope="col">Descripción</th>
                         <th scope="col">Usuarios</th>
+                        <th scope="col">Estado</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
@@ -45,6 +46,10 @@
                             <td>{{ $rol->descripcion ?? '—' }}</td>
 
                             <td>{{ $rol->usuarios_count }}</td>
+
+                            <td>
+                                <x-badge-estado :ruta="route('panel.usuarios-roles.roles.estado', $rol)" :activo="$rol->activo" />
+                            </td>
 
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
@@ -64,7 +69,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="text-center texto-suave py-4">
+                            <td colspan="5" class="text-center texto-suave py-4">
                                 Aún no hay roles registrados.
                             </td>
                         </tr>

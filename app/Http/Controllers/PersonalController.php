@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Funcion;
 use App\Models\Personal;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -66,6 +67,17 @@ class PersonalController extends Controller
         $personal->delete();
 
         return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal eliminado correctamente.');
+    }
+
+    public function cambiarEstado(Request $request, Personal $personal): RedirectResponse|JsonResponse
+    {
+        $personal->update(['activo' => ! $personal->activo]);
+
+        if ($request->wantsJson()) {
+            return response()->json(['activo' => $personal->activo]);
+        }
+
+        return back()->with('exito', $personal->activo ? 'Personal activado correctamente.' : 'Personal desactivado correctamente.');
     }
 
     private function eliminarImagen(Personal $personal): void

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Rol;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -62,5 +63,16 @@ class RolController extends Controller
         $rol->delete();
 
         return redirect()->route('panel.usuarios-roles.roles.index')->with('exito', 'Rol eliminado correctamente.');
+    }
+
+    public function cambiarEstado(Request $request, Rol $rol): RedirectResponse|JsonResponse
+    {
+        $rol->update(['activo' => ! $rol->activo]);
+
+        if ($request->wantsJson()) {
+            return response()->json(['activo' => $rol->activo]);
+        }
+
+        return back()->with('exito', $rol->activo ? 'Rol activado correctamente.' : 'Rol desactivado correctamente.');
     }
 }
