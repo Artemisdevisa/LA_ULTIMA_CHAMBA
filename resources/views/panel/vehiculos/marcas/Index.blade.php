@@ -142,9 +142,15 @@
                             <td>{{ $marca->descripcion }}</td>
 
                             <td class="text-center">
-                                <span class="estado {{ $marca->estado ? 'estado-activo' : 'estado-inactivo' }}">
-                                    {{ $marca->estado ? 'Activo' : 'Inactivo' }}
-                                </span>
+                                {{-- Clic en la etiqueta: invierte el estado. --}}
+                                <form method="POST" action="{{ route('panel.vehiculos.marcas.estado', $marca) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit" title="Clic para cambiar el estado"
+                                            class="estado {{ $marca->estado ? 'estado-activo' : 'estado-inactivo' }}">
+                                        {{ $marca->estado ? 'Activo' : 'Inactivo' }}
+                                    </button>
+                                </form>
                             </td>
 
                             <td class="text-center text-nowrap">
@@ -156,7 +162,7 @@
                                 <div class="d-flex gap-2 justify-content-end">
                                     <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-marca"
                                             title="Editar" data-marca="{{ json_encode($marca->only([
-                                                'id', 'nombre', 'descripcion', 'estado'
+                                                'id', 'nombre', 'descripcion'
                                             ])) }}"
                                             data-imagen="{{ $marca->imagen ? asset('storage/'.$marca->imagen) : '' }}">
                                         <i class="bi bi-pencil"></i>

@@ -60,6 +60,16 @@ class TipoVehiculoController extends Controller
     }
 
     /**
+     * Invierte el estado del tipo: Activo pasa a Inactivo y viceversa.
+     */
+    public function cambiarEstado(TipoVehiculo $tipo): RedirectResponse
+    {
+        $tipo->update(['estado' => ! $tipo->estado]);
+
+        return back()->with('exito', 'Estado actualizado correctamente.');
+    }
+
+    /**
      * Elimina el tipo indicado, solo si ningún vehículo lo usa.
      */
     public function destroy(TipoVehiculo $tipo): RedirectResponse
@@ -89,7 +99,6 @@ class TipoVehiculoController extends Controller
         return $request->validate([
             'nombre' => ['required', 'string', 'max:255', $nombreUnico],
             'descripcion' => ['required', 'string', 'max:255'],
-            'estado' => ['required', 'boolean'],
         ]);
     }
 }

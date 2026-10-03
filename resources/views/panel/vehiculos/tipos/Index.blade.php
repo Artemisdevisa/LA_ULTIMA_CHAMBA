@@ -127,9 +127,15 @@
                             <td>{{ $tipo->descripcion }}</td>
 
                             <td class="text-center">
-                                <span class="estado {{ $tipo->estado ? 'estado-activo' : 'estado-inactivo' }}">
-                                    {{ $tipo->estado ? 'Activo' : 'Inactivo' }}
-                                </span>
+                                {{-- Clic en la etiqueta: invierte el estado. --}}
+                                <form method="POST" action="{{ route('panel.vehiculos.tipos.estado', $tipo) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit" title="Clic para cambiar el estado"
+                                            class="estado {{ $tipo->estado ? 'estado-activo' : 'estado-inactivo' }}">
+                                        {{ $tipo->estado ? 'Activo' : 'Inactivo' }}
+                                    </button>
+                                </form>
                             </td>
 
                             <td class="text-center text-nowrap">
@@ -146,7 +152,7 @@
                                 <div class="d-flex gap-2 justify-content-end">
                                     <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-tipo"
                                             title="Editar" data-tipo="{{ json_encode($tipo->only([
-                                                'id', 'nombre', 'descripcion', 'estado'
+                                                'id', 'nombre', 'descripcion'
                                             ])) }}">
                                         <i class="bi bi-pencil"></i>
                                     </button>

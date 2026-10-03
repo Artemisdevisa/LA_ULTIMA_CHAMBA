@@ -37,6 +37,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::post('/listado', [VehiculoController::class, 'store'])->name('listado.store');
         Route::put('/listado/{vehiculo}', [VehiculoController::class, 'update'])->name('listado.update');
         Route::delete('/listado/{vehiculo}', [VehiculoController::class, 'destroy'])->name('listado.destroy');
+        Route::patch('/listado/{vehiculo}/estado', [VehiculoController::class, 'cambiarEstado'])->name('listado.estado');
 
         Route::post('/listado/{vehiculo}/imagenes', [ImagenVehiculoController::class, 'store'])->name('listado.imagenes.store');
         Route::patch('/imagenes/{imagen}/principal', [ImagenVehiculoController::class, 'principal'])->name('imagenes.principal');
@@ -44,6 +45,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::post('/marcas', [MarcaController::class, 'store'])->name('marcas.store');
         Route::put('/marcas/{marca}', [MarcaController::class, 'update'])->name('marcas.update');
         Route::delete('/marcas/{marca}', [MarcaController::class, 'destroy'])->name('marcas.destroy');
+        Route::patch('/marcas/{marca}/estado', [MarcaController::class, 'cambiarEstado'])->name('marcas.estado');
 
         Route::get('/modelos', [ModeloController::class, 'index'])->name('modelos');
         Route::post('/modelos', [ModeloController::class, 'store'])->name('modelos.store');
@@ -60,6 +62,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::post('/tipos', [TipoVehiculoController::class, 'store'])->name('tipos.store');
         Route::put('/tipos/{tipo}', [TipoVehiculoController::class, 'update'])->name('tipos.update');
         Route::delete('/tipos/{tipo}', [TipoVehiculoController::class, 'destroy'])->name('tipos.destroy');
+        Route::patch('/tipos/{tipo}/estado', [TipoVehiculoController::class, 'cambiarEstado'])->name('tipos.estado');
     });
 
     Route::prefix('personal')->name('personal.')->group(function () {

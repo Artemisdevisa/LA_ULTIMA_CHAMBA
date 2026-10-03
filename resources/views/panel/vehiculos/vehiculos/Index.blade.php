@@ -173,9 +173,15 @@
                             <td class="texto-suave">{{ $vehiculo->anio }}</td>
 
                             <td>
-                                <span class="estado {{ $vehiculo->estado ? 'estado-activo' : 'estado-inactivo' }}">
-                                    {{ $vehiculo->estado ? 'Activo' : 'Inactivo' }}
-                                </span>
+                                {{-- Clic en la etiqueta: invierte el estado. --}}
+                                <form method="POST" action="{{ route('panel.vehiculos.listado.estado', $vehiculo) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit" title="Clic para cambiar el estado"
+                                            class="estado {{ $vehiculo->estado ? 'estado-activo' : 'estado-inactivo' }}">
+                                        {{ $vehiculo->estado ? 'Activo' : 'Inactivo' }}
+                                    </button>
+                                </form>
                             </td>
 
                             <td>
@@ -188,7 +194,7 @@
                                     <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-vehiculo"
                                             title="Editar" data-vehiculo="{{ json_encode($vehiculo->only([
                                                 'id', 'placa', 'anio', 'capacidad_ocupantes', 'capacidad_carga',
-                                                'descripcion', 'estado', 'modelo_id', 'color_id', 'tipo_vehiculo_id',
+                                                'descripcion', 'modelo_id', 'color_id', 'tipo_vehiculo_id',
                                             ])) }}">
                                         <i class="bi bi-pencil"></i>
                                     </button>

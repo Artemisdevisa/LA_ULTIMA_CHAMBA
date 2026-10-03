@@ -76,6 +76,16 @@ class MarcaController extends Controller
     }
 
     /**
+     * Invierte el estado de la marca: Activo pasa a Inactivo y viceversa.
+     */
+    public function cambiarEstado(Marca $marca): RedirectResponse
+    {
+        $marca->update(['estado' => ! $marca->estado]);
+
+        return back()->with('exito', 'Estado actualizado correctamente.');
+    }
+
+    /**
      * Elimina la marca y su imagen, solo si no tiene modelos.
      */
     public function destroy(Marca $marca): RedirectResponse
@@ -113,7 +123,6 @@ class MarcaController extends Controller
         return $request->validate([
             'nombre' => ['required', 'string', 'max:255', $nombreUnico],
             'descripcion' => ['required', 'string', 'max:255'],
-            'estado' => ['required', 'boolean'],
             'imagen' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
     }

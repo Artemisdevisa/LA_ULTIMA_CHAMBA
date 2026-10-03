@@ -260,6 +260,15 @@
             white-space: nowrap;
         }
 
+        /* Cuando la etiqueta es un botón (por ejemplo, para cambiar el estado). */
+        button.estado {
+            cursor: pointer;
+        }
+
+        button.estado:hover {
+            filter: brightness(.95);
+        }
+
         .estado::before {
             content: '';
             width: .45rem;

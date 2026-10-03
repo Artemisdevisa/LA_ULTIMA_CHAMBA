@@ -17,7 +17,7 @@
             <div class="modal-body">
                 <div class="row g-3">
 
-                    <div class="col-12 col-md-4">
+                    <div class="col-6">
                         <label for="placa" class="form-label">Placa</label>
                         <input type="text" class="form-control @error('placa') is-invalid @enderror"
                                id="placa" name="placa" maxlength="7" value="{{ old('placa') }}" required>
@@ -26,23 +26,12 @@
                         @enderror
                     </div>
 
-                    <div class="col-6 col-md-4">
+                    <div class="col-6">
                         <label for="anio" class="form-label">Año</label>
                         <input type="number" class="form-control @error('anio') is-invalid @enderror"
                                id="anio" name="anio" min="1950" max="{{ date('Y') + 1 }}"
                                value="{{ old('anio', date('Y')) }}" required>
                         @error('anio')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <div class="col-6 col-md-4">
-                        <label for="estado" class="form-label">Estado</label>
-                        <select class="form-select @error('estado') is-invalid @enderror" id="estado" name="estado" required>
-                            <option value="1" @selected(old('estado', '1') == '1')>Activo</option>
-                            <option value="0" @selected(old('estado') === '0')>Inactivo</option>
-                        </select>
-                        @error('estado')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
                     </div>
@@ -92,7 +81,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-6 col-md-4">
+                    <div class="col-6">
                         <label for="capacidad_ocupantes" class="form-label">Ocupantes</label>
                         <input type="number" class="form-control @error('capacidad_ocupantes') is-invalid @enderror"
                                id="capacidad_ocupantes" name="capacidad_ocupantes" min="1"
@@ -102,7 +91,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-6 col-md-4">
+                    <div class="col-6">
                         <label for="capacidad_carga" class="form-label">Carga (kg)</label>
                         <input type="number" class="form-control @error('capacidad_carga') is-invalid @enderror"
                                id="capacidad_carga" name="capacidad_carga" min="0"

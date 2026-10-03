@@ -76,6 +76,16 @@ class VehiculoController extends Controller
     }
 
     /**
+     * Invierte el estado del vehículo: Activo pasa a Inactivo y viceversa.
+     */
+    public function cambiarEstado(Vehiculo $vehiculo): RedirectResponse
+    {
+        $vehiculo->update(['estado' => ! $vehiculo->estado]);
+
+        return back()->with('exito', 'Estado actualizado correctamente.');
+    }
+
+    /**
      * Elimina el vehículo indicado junto con los archivos de sus imágenes.
      */
     public function destroy(Vehiculo $vehiculo): RedirectResponse
@@ -103,7 +113,6 @@ class VehiculoController extends Controller
             'capacidad_ocupantes' => ['required', 'integer', 'min:1'],
             'capacidad_carga' => ['required', 'integer', 'min:0'],
             'descripcion' => ['required', 'string', 'max:255'],
-            'estado' => ['required', 'boolean'],
             'modelo_id' => ['required', 'exists:modelos,id'],
             'color_id' => ['required', 'exists:color_vehicle,id'],
             'tipo_vehiculo_id' => ['required', 'exists:tipo_vehiculo,id'],

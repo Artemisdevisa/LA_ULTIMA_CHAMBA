@@ -17,22 +17,11 @@
             <div class="modal-body">
                 <div class="row g-3">
 
-                    <div class="col-12 col-md-8">
+                    <div class="col-12">
                         <label for="nombre" class="form-label">Nombre</label>
                         <input type="text" class="form-control @error('nombre') is-invalid @enderror"
                                id="nombre" name="nombre" maxlength="255" value="{{ old('nombre') }}" required>
                         @error('nombre')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <div class="col-12 col-md-4">
-                        <label for="estado" class="form-label">Estado</label>
-                        <select class="form-select @error('estado') is-invalid @enderror" id="estado" name="estado" required>
-                            <option value="1" @selected(old('estado', '1') == '1')>Activo</option>
-                            <option value="0" @selected(old('estado') === '0')>Inactivo</option>
-                        </select>
-                        @error('estado')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
                     </div>
