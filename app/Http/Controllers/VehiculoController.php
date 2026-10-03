@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\ColorVehiculo;
-use App\Models\Marca;
 use App\Models\Modelo;
+use App\Models\Marca;
 use App\Models\TipoVehiculo;
 use App\Models\Vehiculo;
 use Illuminate\Http\RedirectResponse;
@@ -46,8 +46,7 @@ class VehiculoController extends Controller
         // Datos para la tabla y para los <select> del modal
         return view('panel.vehiculos.vehiculos.Index', [
             'vehiculos' => $vehiculos,
-            'marcas' => Marca::orderBy('nombre')->get(),
-            'modelos' => Modelo::orderBy('nombre')->get(),
+            'modelos' => Modelo::with('marca')->orderBy('nombre')->get(),
             'colores' => ColorVehiculo::orderBy('nombre')->get(),
             'tipos' => TipoVehiculo::orderBy('nombre')->get(),
         ]);
