@@ -26,7 +26,7 @@ class VehiculoController extends Controller
         $filas = $filas > 0 ? min($filas, 10) : 10;
 
         // select * from vehicle
-        $consulta = Vehiculo::with(['modelo.marca', 'color', 'tipo', 'imagenPrincipal']);
+        $consulta = Vehiculo::with(['modelo.marca', 'color', 'tipo', 'imagenes']);
 
         // ... where (placa like '%ABC%' or el nombre del modelo like '%ABC%')
         if ($buscar !== '') {

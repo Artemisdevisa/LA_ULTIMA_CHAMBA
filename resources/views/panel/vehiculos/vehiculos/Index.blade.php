@@ -26,6 +26,16 @@
             object-fit: cover;
         }
 
+        .imagen-galeria {
+            width: 100%;
+            height: 140px;
+            object-fit: cover;
+        }
+
+        .imagen-principal {
+            outline: 3px solid #15803D;
+        }
+
         .etiqueta-gris {
             background-color: #F1F5F9;
             color: var(--color-muted);
@@ -162,8 +172,9 @@
                     @forelse ($vehiculos as $vehiculo)
                         <tr>
                             <td>
-                                @if ($vehiculo->imagenPrincipal)
-                                    <img src="{{ asset('storage/'.$vehiculo->imagenPrincipal->imagen) }}"
+                                @php($principal = $vehiculo->imagenes->firstWhere('es_perfil', true))
+                                @if ($principal)
+                                    <img src="{{ asset('storage/'.$principal->imagen) }}"
                                          alt="{{ $vehiculo->placa }}" class="imagen-vehiculo rounded border">
                                 @else
                                     <span class="texto-suave"><i class="bi bi-image fs-4"></i></span>
@@ -188,10 +199,10 @@
 
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
-                                    <a href="{{ route('panel.vehiculos.listado.imagenes', $vehiculo) }}"
-                                       class="btn btn-sm btn-outline-oscuro" title="Imágenes">
+                                    <button type="button" class="btn btn-sm btn-outline-oscuro" title="Imágenes"
+                                            data-bs-toggle="modal" data-bs-target="#modalImagenes{{ $vehiculo->id }}">
                                         <i class="bi bi-images"></i>
-                                    </a>
+                                    </button>
 
                                     <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-vehiculo"
                                             title="Editar" data-vehiculo="{{ json_encode($vehiculo->only([
@@ -234,6 +245,10 @@
     </div>
 
     @include('panel.vehiculos.vehiculos._Modal')
+
+    @foreach ($vehiculos as $vehiculo)
+        @include('panel.vehiculos.vehiculos._ModalImagenes')
+    @endforeach
 
 @endsection
 
@@ -290,6 +305,31 @@
                 });
             });
         });
+
+        document.querySelectorAll('.btn-eliminar-imagen').forEach((boton) => {
+            boton.addEventListener('click', (evento) => {
+                evento.preventDefault();
+
+                Swal.fire({
+                    title: '¿Eliminar imagen?',
+                    text: 'Esta acción no se puede deshacer.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: 'Sí, eliminar',
+                    cancelButtonText: 'Cancelar',
+                    confirmButtonColor: '#DC2626',
+                }).then((resultado) => {
+                    if (resultado.isConfirmed) {
+                        boton.closest('form').submit();
+                    }
+                });
+            });
+        });
+
+        {{-- Tras subir, cambiar o borrar una imagen se vuelve a abrir el modal de ese vehículo. --}}
+        @if (session('abrir_imagenes') || old('galeria'))
+            bootstrap.Modal.getOrCreateInstance('#modalImagenes{{ (int) (session('abrir_imagenes') ?? old('galeria')) }}').show();
+        @endif
 
         @if (session('exito'))
             Swal.fire({

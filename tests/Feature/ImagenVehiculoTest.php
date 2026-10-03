@@ -64,13 +64,23 @@ it('rechaza archivos que no son imagen', function () {
     ])->assertSessionHasErrors('imagenes.0');
 });
 
-it('muestra la galeria del vehiculo', function () {
+it('muestra el modal de imagenes en el listado', function () {
     $vehiculo = Vehiculo::create($this->datos);
     $vehiculo->agregarImagenes([imagenFalsa()]);
 
-    $this->get(route('panel.vehiculos.listado.imagenes', $vehiculo))
+    $this->get(route('panel.vehiculos.listado'))
         ->assertOk()
+        ->assertSee('modalImagenes'.$vehiculo->id)
         ->assertSee('Principal');
+});
+
+it('si la subida falla vuelve al listado con el error en su propio grupo', function () {
+    $vehiculo = Vehiculo::create($this->datos);
+
+    $this->from(route('panel.vehiculos.listado'))
+        ->post(route('panel.vehiculos.listado.imagenes.store', $vehiculo), ['galeria' => $vehiculo->id])
+        ->assertRedirect(route('panel.vehiculos.listado'))
+        ->assertSessionHasErrors('imagenes', null, 'imagenes');
 });
 
 it('agrega imagenes desde la galeria sin cambiar la principal', function () {
@@ -78,9 +88,12 @@ it('agrega imagenes desde la galeria sin cambiar la principal', function () {
     $vehiculo->agregarImagenes([imagenFalsa()]);
     $principal = $vehiculo->imagenPrincipal;
 
-    $this->post(route('panel.vehiculos.listado.imagenes.store', $vehiculo), [
-        'imagenes' => [imagenFalsa('otra.jpg')],
-    ])->assertRedirect(route('panel.vehiculos.listado.imagenes', $vehiculo));
+    $this->from(route('panel.vehiculos.listado'))
+        ->post(route('panel.vehiculos.listado.imagenes.store', $vehiculo), [
+            'imagenes' => [imagenFalsa('otra.jpg')],
+        ])
+        ->assertRedirect(route('panel.vehiculos.listado'))
+        ->assertSessionHas('abrir_imagenes', $vehiculo->id);
 
     expect($vehiculo->imagenes()->count())->toBe(2)
         ->and($vehiculo->fresh()->imagenPrincipal->id)->toBe($principal->id);
@@ -91,8 +104,9 @@ it('cambia la imagen principal', function () {
     $vehiculo->agregarImagenes([imagenFalsa('a.jpg'), imagenFalsa('b.jpg')]);
     $segunda = $vehiculo->imagenes()->where('es_perfil', false)->first();
 
-    $this->patch(route('panel.vehiculos.imagenes.principal', $segunda))
-        ->assertRedirect(route('panel.vehiculos.listado.imagenes', $vehiculo));
+    $this->from(route('panel.vehiculos.listado'))
+        ->patch(route('panel.vehiculos.imagenes.principal', $segunda))
+        ->assertRedirect(route('panel.vehiculos.listado'));
 
     expect($vehiculo->imagenes()->where('es_perfil', true)->pluck('id')->all())->toBe([$segunda->id]);
 });
@@ -102,8 +116,9 @@ it('al eliminar la principal otra imagen pasa a ser principal', function () {
     $vehiculo->agregarImagenes([imagenFalsa('a.jpg'), imagenFalsa('b.jpg')]);
     $principal = $vehiculo->imagenPrincipal;
 
-    $this->delete(route('panel.vehiculos.imagenes.destroy', $principal))
-        ->assertRedirect(route('panel.vehiculos.listado.imagenes', $vehiculo));
+    $this->from(route('panel.vehiculos.listado'))
+        ->delete(route('panel.vehiculos.imagenes.destroy', $principal))
+        ->assertRedirect(route('panel.vehiculos.listado'));
 
     $this->assertModelMissing($principal);
     Storage::disk('public')->assertMissing($principal->imagen);

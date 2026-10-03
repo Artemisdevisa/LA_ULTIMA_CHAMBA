@@ -7,35 +7,24 @@ use App\Models\Vehiculo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\View\View;
 
 class ImagenVehiculoController extends Controller
 {
     /**
-     * Galería de imágenes del vehículo.
-     */
-    public function index(Vehiculo $vehiculo): View
-    {
-        return view('panel.vehiculos.vehiculos.Imagenes', [
-            'vehiculo' => $vehiculo->load('modelo.marca'),
-            'imagenes' => $vehiculo->imagenes()->orderByDesc('es_perfil')->oldest()->get(),
-        ]);
-    }
-
-    /**
      * Agrega una o varias imágenes al vehículo.
+     * Los errores van en su propio grupo para no abrir el modal de edición.
      */
     public function store(Request $request, Vehiculo $vehiculo): RedirectResponse
     {
-        $request->validate([
+        $request->validateWithBag('imagenes', [
             'imagenes' => ['required', 'array', 'max:10'],
             'imagenes.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
 
         $vehiculo->agregarImagenes($request->file('imagenes'));
 
-        return redirect()
-            ->route('panel.vehiculos.listado.imagenes', $vehiculo)
+        return back()
+            ->with('abrir_imagenes', $vehiculo->id)
             ->with('exito', 'Imágenes agregadas correctamente.');
     }
 
@@ -47,8 +36,8 @@ class ImagenVehiculoController extends Controller
         $imagen->vehiculo->imagenes()->update(['es_perfil' => false]);
         $imagen->update(['es_perfil' => true]);
 
-        return redirect()
-            ->route('panel.vehiculos.listado.imagenes', $imagen->vehiculo_id)
+        return back()
+            ->with('abrir_imagenes', $imagen->vehiculo_id)
             ->with('exito', 'Imagen principal actualizada.');
     }
 
@@ -64,8 +53,8 @@ class ImagenVehiculoController extends Controller
             $imagen->vehiculo->imagenes()->oldest()->first()?->update(['es_perfil' => true]);
         }
 
-        return redirect()
-            ->route('panel.vehiculos.listado.imagenes', $imagen->vehiculo_id)
+        return back()
+            ->with('abrir_imagenes', $imagen->vehiculo_id)
             ->with('exito', 'Imagen eliminada correctamente.');
     }
 }
