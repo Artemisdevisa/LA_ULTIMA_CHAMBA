@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ColorVehiculo;
+use App\Models\Marca;
 use App\Models\Modelo;
 use App\Models\TipoVehiculo;
 use App\Models\Vehiculo;
@@ -45,7 +46,8 @@ class VehiculoController extends Controller
         // Datos para la tabla y para los <select> del modal
         return view('panel.vehiculos.vehiculos.Index', [
             'vehiculos' => $vehiculos,
-            'modelos' => Modelo::with('marca')->orderBy('nombre')->get(),
+            'marcas' => Marca::orderBy('nombre')->get(),
+            'modelos' => Modelo::orderBy('nombre')->get(),
             'colores' => ColorVehiculo::orderBy('nombre')->get(),
             'tipos' => TipoVehiculo::orderBy('nombre')->get(),
         ]);
@@ -107,11 +109,19 @@ class VehiculoController extends Controller
     {
         $placaUnica = 'unique:vehicle,placa'.($vehiculo ? ','.$vehiculo->id : '');
 
+        // La placa se guarda en mayúsculas: abc-123 => ABC-123
+        $request->merge(['placa' => strtoupper(trim((string) $request->input('placa')))]);
+
+        // Formatos válidos: ABC123, A1B 123 y A1B 12C
+        $placaFormato = 'regex:/^([A-Z]{3}[0-9]{3}|[A-Z][0-9][A-Z] [0-9]{3}|[A-Z][0-9][A-Z] [0-9]{2}[A-Z])$/';
+
         return $request->validate([
-            'placa' => ['required', 'string', 'max:7', $placaUnica],
+            'placa' => ['required', 'string', 'max:7', $placaFormato, $placaUnica],
             'anio' => ['required', 'integer', 'min:1950', 'max:'.(date('Y') + 1)],
             'capacidad_ocupantes' => ['required', 'integer', 'min:1'],
             'capacidad_carga' => ['required', 'integer', 'min:0'],
+            'capacidad_combustible' => ['required', 'integer', 'min:0'],
+            'capacidad_compactacion' => ['required', 'integer', 'min:0'],
             'descripcion' => ['required', 'string', 'max:255'],
             'modelo_id' => ['required', 'exists:modelos,id'],
             'color_id' => ['required', 'exists:color_vehicle,id'],

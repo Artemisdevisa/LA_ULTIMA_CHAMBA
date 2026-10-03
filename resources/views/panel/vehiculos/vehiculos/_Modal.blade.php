@@ -20,7 +20,8 @@
                     <div class="col-6">
                         <label for="placa" class="form-label">Placa</label>
                         <input type="text" class="form-control @error('placa') is-invalid @enderror"
-                               id="placa" name="placa" maxlength="7" value="{{ old('placa') }}" required>
+                               id="placa" name="placa" maxlength="7" value="{{ old('placa') }}"
+                               placeholder="ABC123, A1B 123 o A1B 12C" style="text-transform: uppercase" required>
                         @error('placa')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
@@ -36,13 +37,23 @@
                         @enderror
                     </div>
 
-                    <div class="col-12 col-md-4">
-                        <label for="modelo_id" class="form-label">Marca y modelo</label>
+                    <div class="col-6">
+                        <label for="marca_id" class="form-label">Marca</label>
+                        <select class="form-select" id="marca_id" required>
+                            <option value="">Seleccione...</option>
+                            @foreach ($marcas as $marca)
+                                <option value="{{ $marca->id }}">{{ $marca->nombre }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="col-6">
+                        <label for="modelo_id" class="form-label">Modelo</label>
                         <select class="form-select @error('modelo_id') is-invalid @enderror" id="modelo_id" name="modelo_id" required>
                             <option value="">Seleccione...</option>
                             @foreach ($modelos as $modelo)
-                                <option value="{{ $modelo->id }}" @selected(old('modelo_id') == $modelo->id)>
-                                    {{ $modelo->marca->nombre }} {{ $modelo->nombre }}
+                                <option value="{{ $modelo->id }}" data-marca="{{ $modelo->marca_id }}" @selected(old('modelo_id') == $modelo->id)>
+                                    {{ $modelo->nombre }}
                                 </option>
                             @endforeach
                         </select>
@@ -51,7 +62,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-6 col-md-4">
+                    <div class="col-6">
                         <label for="tipo_vehiculo_id" class="form-label">Tipo</label>
                         <select class="form-select @error('tipo_vehiculo_id') is-invalid @enderror" id="tipo_vehiculo_id" name="tipo_vehiculo_id" required>
                             <option value="">Seleccione...</option>
@@ -66,7 +77,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-6 col-md-4">
+                    <div class="col-6">
                         <label for="color_id" class="form-label">Color</label>
                         <select class="form-select @error('color_id') is-invalid @enderror" id="color_id" name="color_id" required>
                             <option value="">Seleccione...</option>
@@ -82,7 +93,7 @@
                     </div>
 
                     <div class="col-6">
-                        <label for="capacidad_ocupantes" class="form-label">Ocupantes</label>
+                        <label for="capacidad_ocupantes" class="form-label">Capacidad de Personas</label>
                         <input type="number" class="form-control @error('capacidad_ocupantes') is-invalid @enderror"
                                id="capacidad_ocupantes" name="capacidad_ocupantes" min="1"
                                value="{{ old('capacidad_ocupantes', 2) }}" required>
@@ -92,11 +103,31 @@
                     </div>
 
                     <div class="col-6">
-                        <label for="capacidad_carga" class="form-label">Carga (kg)</label>
+                        <label for="capacidad_carga" class="form-label">Capacidad de Carga (Tn)</label>
                         <input type="number" class="form-control @error('capacidad_carga') is-invalid @enderror"
                                id="capacidad_carga" name="capacidad_carga" min="0"
                                value="{{ old('capacidad_carga', 0) }}" required>
                         @error('capacidad_carga')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
+
+                    <div class="col-6">
+                        <label for="capacidad_combustible" class="form-label">Capacidad de Combustible (L)</label>
+                        <input type="number" class="form-control @error('capacidad_combustible') is-invalid @enderror"
+                               id="capacidad_combustible" name="capacidad_combustible" min="0"
+                               value="{{ old('capacidad_combustible', 0) }}" required>
+                        @error('capacidad_combustible')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
+
+                    <div class="col-6">
+                        <label for="capacidad_compactacion" class="form-label">Capacidad de Compactación (Tn)</label>
+                        <input type="number" class="form-control @error('capacidad_compactacion') is-invalid @enderror"
+                               id="capacidad_compactacion" name="capacidad_compactacion" min="0"
+                               value="{{ old('capacidad_compactacion', 0) }}" required>
+                        @error('capacidad_compactacion')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
                     </div>

@@ -26,10 +26,12 @@ class VehiculoFactory extends Factory
         $this->asegurarCatalogos();
 
         return [
-            'placa' => strtoupper(fake()->unique()->bothify('???-###')),
+            'placa' => strtoupper(fake()->unique()->bothify('???###')),
             'anio' => fake()->numberBetween(2015, (int) date('Y')),
             'capacidad_ocupantes' => fake()->numberBetween(2, 4),
             'capacidad_carga' => fake()->numberBetween(3000, 15000),
+            'capacidad_combustible' => fake()->numberBetween(50, 300),
+            'capacidad_compactacion' => fake()->numberBetween(5, 20),
             'descripcion' => fake()->sentence(),
             'estado' => fake()->boolean(80),
             'modelo_id' => Modelo::inRandomOrder()->value('id'),

@@ -193,7 +193,7 @@
 
                                     <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-vehiculo"
                                             title="Editar" data-vehiculo="{{ json_encode($vehiculo->only([
-                                                'id', 'placa', 'anio', 'capacidad_ocupantes', 'capacidad_carga',
+                                                'id', 'placa', 'anio', 'capacidad_ocupantes', 'capacidad_carga', 'capacidad_combustible', 'capacidad_compactacion',
                                                 'descripcion', 'modelo_id', 'color_id', 'tipo_vehiculo_id',
                                             ])) }}">
                                         <i class="bi bi-pencil"></i>
@@ -244,6 +244,30 @@
         const modalVehiculo = new bootstrap.Modal('#modalVehiculo');
         const formulario = document.getElementById('formularioVehiculo');
         const rutaListado = @json(route('panel.vehiculos.listado'));
+        const selectMarca = document.getElementById('marca_id');
+        const selectModelo = document.getElementById('modelo_id');
+
+        /** Muestra solo los modelos de la marca elegida. */
+        function filtrarModelos() {
+            for (const opcion of selectModelo.options) {
+                if (opcion.value) {
+                    opcion.hidden = opcion.dataset.marca !== selectMarca.value;
+                    opcion.disabled = opcion.hidden;
+                }
+            }
+
+            if (selectModelo.selectedOptions[0]?.hidden) {
+                selectModelo.value = '';
+            }
+        }
+
+        /** Elige la marca según el modelo seleccionado (al editar o al volver con errores). */
+        function marcaSegunModelo() {
+            selectMarca.value = selectModelo.selectedOptions[0]?.dataset.marca ?? '';
+            filtrarModelos();
+        }
+
+        selectMarca.addEventListener('change', filtrarModelos);
 
         /** Prepara el modal: sin datos registra, con datos edita. */
         function abrirModalVehiculo(vehiculo = null) {
@@ -262,6 +286,7 @@
                 }
             }
 
+            marcaSegunModelo();
             modalVehiculo.show();
         }
 
@@ -320,6 +345,7 @@
             formulario.action = idEnEdicion ? `${rutaListado}/${idEnEdicion}` : rutaListado;
             document.getElementById('metodoVehiculo').value = idEnEdicion ? 'PUT' : 'POST';
             document.getElementById('tituloModalVehiculo').textContent = idEnEdicion ? 'Editar vehículo' : 'Nuevo vehículo';
+            marcaSegunModelo();
             modalVehiculo.show();
         @endif
     </script>

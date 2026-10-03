@@ -20,6 +20,8 @@ class Vehiculo extends Model
         'anio',
         'capacidad_ocupantes',
         'capacidad_carga',
+        'capacidad_combustible',
+        'capacidad_compactacion',
         'descripcion',
         'estado',
         'modelo_id',
