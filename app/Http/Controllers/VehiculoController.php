@@ -46,6 +46,7 @@ class VehiculoController extends Controller
         // Datos para la tabla y para los <select> del modal
         return view('panel.vehiculos.vehiculos.Index', [
             'vehiculos' => $vehiculos,
+            'marcas' => Marca::orderBy('nombre')->get(),
             'modelos' => Modelo::with('marca')->orderBy('nombre')->get(),
             'colores' => ColorVehiculo::orderBy('nombre')->get(),
             'tipos' => TipoVehiculo::orderBy('nombre')->get(),
