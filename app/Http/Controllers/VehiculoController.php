@@ -8,6 +8,8 @@ use App\Models\TipoVehiculo;
 use App\Models\Vehiculo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class VehiculoController extends Controller
@@ -24,7 +26,7 @@ class VehiculoController extends Controller
         $filas = $filas > 0 ? min($filas, 10) : 10;
 
         // select * from vehicle
-        $consulta = Vehiculo::with(['modelo.marca', 'color', 'tipo']);
+        $consulta = Vehiculo::with(['modelo.marca', 'color', 'tipo', 'imagenPrincipal']);
 
         // ... where (placa like '%ABC%' or el nombre del modelo like '%ABC%')
         if ($buscar !== '') {
@@ -51,11 +53,14 @@ class VehiculoController extends Controller
     }
 
     /**
-     * Registra un vehículo nuevo.
+     * Registra un vehículo nuevo con sus imágenes.
      */
     public function store(Request $request): RedirectResponse
     {
-        Vehiculo::create($this->datosValidados($request));
+        $datos = $this->datosValidados($request);
+
+        $vehiculo = Vehiculo::create(Arr::except($datos, 'imagenes'));
+        $vehiculo->agregarImagenes($request->file('imagenes', []));
 
         return redirect()
             ->route('panel.vehiculos.listado')
@@ -63,11 +68,14 @@ class VehiculoController extends Controller
     }
 
     /**
-     * Actualiza el vehículo indicado.
+     * Actualiza el vehículo indicado; las imágenes nuevas se suman a las que ya tiene.
      */
     public function update(Request $request, Vehiculo $vehiculo): RedirectResponse
     {
-        $vehiculo->update($this->datosValidados($request, $vehiculo));
+        $datos = $this->datosValidados($request, $vehiculo);
+
+        $vehiculo->update(Arr::except($datos, 'imagenes'));
+        $vehiculo->agregarImagenes($request->file('imagenes', []));
 
         return redirect()
             ->route('panel.vehiculos.listado')
@@ -75,10 +83,11 @@ class VehiculoController extends Controller
     }
 
     /**
-     * Elimina el vehículo indicado.
+     * Elimina el vehículo indicado junto con los archivos de sus imágenes.
      */
     public function destroy(Vehiculo $vehiculo): RedirectResponse
     {
+        Storage::disk('public')->delete($vehiculo->imagenes()->pluck('imagen')->all());
         $vehiculo->delete();
 
         return redirect()
@@ -105,6 +114,8 @@ class VehiculoController extends Controller
             'modelo_id' => ['required', 'exists:modelos,id'],
             'color_id' => ['required', 'exists:color_vehicle,id'],
             'tipo_vehiculo_id' => ['required', 'exists:tipo_vehiculo,id'],
+            'imagenes' => ['nullable', 'array', 'max:10'],
+            'imagenes.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
     }
 }

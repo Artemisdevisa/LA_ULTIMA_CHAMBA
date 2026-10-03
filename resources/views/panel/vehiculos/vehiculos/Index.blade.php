@@ -20,6 +20,12 @@
             color: #15803D;
         }
 
+        .imagen-vehiculo {
+            width: 56px;
+            height: 40px;
+            object-fit: cover;
+        }
+
         .etiqueta-gris {
             background-color: #F1F5F9;
             color: var(--color-muted);
@@ -142,6 +148,7 @@
             <table class="table table-hover tabla-vehiculos align-middle">
                 <thead>
                     <tr>
+                        <th scope="col">Imagen</th>
                         <th scope="col">Placa</th>
                         <th scope="col">Marca y modelo</th>
                         <th scope="col">Tipo</th>
@@ -154,6 +161,15 @@
                 <tbody>
                     @forelse ($vehiculos as $vehiculo)
                         <tr>
+                            <td>
+                                @if ($vehiculo->imagenPrincipal)
+                                    <img src="{{ asset('storage/'.$vehiculo->imagenPrincipal->imagen) }}"
+                                         alt="{{ $vehiculo->placa }}" class="imagen-vehiculo rounded border">
+                                @else
+                                    <span class="texto-suave"><i class="bi bi-image fs-4"></i></span>
+                                @endif
+                            </td>
+
                             <td class="fw-bold">{{ $vehiculo->placa }}</td>
 
                             <td>{{ $vehiculo->modelo->marca->nombre }} {{ $vehiculo->modelo->nombre }}</td>
@@ -172,6 +188,11 @@
 
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
+                                    <a href="{{ route('panel.vehiculos.listado.imagenes', $vehiculo) }}"
+                                       class="btn btn-sm btn-outline-oscuro" title="Imágenes">
+                                        <i class="bi bi-images"></i>
+                                    </a>
+
                                     <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-vehiculo"
                                             title="Editar" data-vehiculo="{{ json_encode($vehiculo->only([
                                                 'id', 'placa', 'anio', 'capacidad_ocupantes', 'capacidad_carga',
@@ -193,7 +214,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center texto-suave py-4">
+                            <td colspan="8" class="text-center texto-suave py-4">
                                 @if (request('buscar') || request('tipo'))
                                     Ningún vehículo coincide con la búsqueda.
                                 @else

@@ -7,6 +7,7 @@ use App\Http\Controllers\ContratoController;
 use App\Http\Controllers\DepartamentoController;
 use App\Http\Controllers\DistritoController;
 use App\Http\Controllers\FuncionController;
+use App\Http\Controllers\ImagenVehiculoController;
 use App\Http\Controllers\MarcaController;
 use App\Http\Controllers\ModeloController;
 use App\Http\Controllers\PersonalController;
@@ -35,6 +36,11 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::post('/listado', [VehiculoController::class, 'store'])->name('listado.store');
         Route::put('/listado/{vehiculo}', [VehiculoController::class, 'update'])->name('listado.update');
         Route::delete('/listado/{vehiculo}', [VehiculoController::class, 'destroy'])->name('listado.destroy');
+
+        Route::get('/listado/{vehiculo}/imagenes', [ImagenVehiculoController::class, 'index'])->name('listado.imagenes');
+        Route::post('/listado/{vehiculo}/imagenes', [ImagenVehiculoController::class, 'store'])->name('listado.imagenes.store');
+        Route::patch('/imagenes/{imagen}/principal', [ImagenVehiculoController::class, 'principal'])->name('imagenes.principal');
+        Route::delete('/imagenes/{imagen}', [ImagenVehiculoController::class, 'destroy'])->name('imagenes.destroy');
         Route::get('/marcas', [MarcaController::class, 'index'])->name('marcas');
         Route::post('/marcas', [MarcaController::class, 'store'])->name('marcas.store');
         Route::put('/marcas/{marca}', [MarcaController::class, 'update'])->name('marcas.update');
