@@ -8,6 +8,7 @@
                     <th scope="col">DNI</th>
                     <th scope="col">Función</th>
                     <th scope="col">Correo</th>
+                    <th scope="col">Estado</th>
                     <th scope="col" class="text-end">Acciones</th>
                 </tr>
             </thead>
@@ -28,6 +29,9 @@
                         <td><span class="etiqueta etiqueta-azul">{{ $persona->funcion->nombre }}</span></td>
                         <td class="texto-suave">{{ $persona->email }}</td>
                         <td>
+                            <x-badge-estado :ruta="route('panel.personal.listado.estado', $persona)" :activo="$persona->activo" />
+                        </td>
+                        <td>
                             <div class="d-flex gap-2 justify-content-end">
                                 <x-boton-ver modal="modalPersonalVer" :registro="$persona->resumenParaDetalle()" />
 
@@ -41,7 +45,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="5" class="text-center texto-suave py-4">No hay personal registrado.</td>
+                        <td colspan="6" class="text-center texto-suave py-4">No hay personal registrado.</td>
                     </tr>
                 @endforelse
             </tbody>

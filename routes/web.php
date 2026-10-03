@@ -72,10 +72,12 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::resource('listado', PersonalController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['listado' => 'personal']);
+        Route::patch('/listado/{personal}/estado', [PersonalController::class, 'cambiarEstado'])->name('listado.estado');
 
         Route::resource('funciones', FuncionController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['funciones' => 'funcion']);
+        Route::patch('/funciones/{funcion}/estado', [FuncionController::class, 'cambiarEstado'])->name('funciones.estado');
 
         Route::resource('contratos', ContratoController::class)
             ->only(['index', 'store', 'update', 'destroy'])
@@ -131,6 +133,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::resource('roles', RolController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['roles' => 'rol']);
+        Route::patch('roles/{rol}/estado', [RolController::class, 'cambiarEstado'])->name('roles.estado');
 
         Route::get('usuarios', [UsuarioController::class, 'index'])->name('usuarios.index');
         Route::post('usuarios', [UsuarioController::class, 'store'])->name('usuarios.store');

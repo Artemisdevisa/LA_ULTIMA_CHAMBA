@@ -37,6 +37,7 @@
                         <th scope="col">Descripción</th>
                         <th scope="col">Tipo</th>
                         <th scope="col">Personal</th>
+                        <th scope="col">Estado</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
@@ -58,6 +59,10 @@
                             <td>{{ $funcion->personal_count }}</td>
 
                             <td>
+                                <x-badge-estado :ruta="route('panel.personal.funciones.estado', $funcion)" :activo="$funcion->activo" />
+                            </td>
+
+                            <td>
                                 <div class="d-flex gap-2 justify-content-end">
                                     <x-boton-ver modal="modalFuncionVer" :registro="[
                                         'nombre' => $funcion->nombre,
@@ -77,7 +82,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="text-center texto-suave py-4">
+                            <td colspan="6" class="text-center texto-suave py-4">
                                 Aún no hay funciones registradas.
                             </td>
                         </tr>

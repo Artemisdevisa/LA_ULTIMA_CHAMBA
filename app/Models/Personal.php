@@ -58,12 +58,14 @@ class Personal extends Model
         'fecha_nacimiento',
         'imagen',
         'funcion_id',
+        'activo',
     ];
 
     protected function casts(): array
     {
         return [
             'fecha_nacimiento' => 'date:Y-m-d',
+            'activo' => 'boolean',
         ];
     }
 

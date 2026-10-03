@@ -14,12 +14,13 @@ class Funcion extends Model
 
     protected $table = 'funciones';
 
-    protected $fillable = ['nombre', 'descripcion', 'es_predefinida'];
+    protected $fillable = ['nombre', 'descripcion', 'es_predefinida', 'activo'];
 
     protected function casts(): array
     {
         return [
             'es_predefinida' => 'boolean',
+            'activo' => 'boolean',
         ];
     }
 
