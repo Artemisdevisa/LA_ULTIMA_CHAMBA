@@ -130,21 +130,39 @@
             <table class="table table-hover tabla-vehiculos align-middle">
                 <thead>
                     <tr>
+                        <th scope="col">Color</th>
                         <th scope="col">Nombre</th>
-                        <th scope="col">Color Rgb</th>
-                        <th scope="col">Acciones</th>
+                        <th scope="col">Código Rgb</th>
+                        <th scope="col">Descripción</th>
+                        <th scope="col" class="text-center">Creación</th>
+                        <th scope="col" class="text-center">Actualización</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse ($colores as $color)
                         <tr>
+                            <td>
+                                <span class="d-inline-block rounded border"
+                                      style="width: 28px; height: 28px; background-color: {{ $color->color_rgb }};"
+                                      title="{{ $color->color_rgb }}"></span>
+                            </td>
+
                             <td class="fw-bold">{{ $color->nombre }}</td>
 
                             <td>{{ $color->color_rgb }}</td>
 
                             <td>{{ $color->descripcion }}</td>
-                            
+                            <td class="text-center text-nowrap">
+                                <div class="fw-bold">{{ $color->created_at?->format('d/m/Y') }}</div>
+                                <small class="text-muted">{{ $color->created_at?->format('H:i') }}</small>
+                            </td>
+
+                            <td class="text-center text-nowrap">
+                                <div class="fw-bold">{{ $color->updated_at?->format('d/m/Y') }}</div>
+                                <small class="text-muted">{{ $color->updated_at?->format('H:i') }}</small>
+                            </td>
+
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
                                     <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-color"

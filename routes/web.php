@@ -7,6 +7,8 @@ use App\Http\Controllers\ContratoController;
 use App\Http\Controllers\DepartamentoController;
 use App\Http\Controllers\DistritoController;
 use App\Http\Controllers\FuncionController;
+use App\Http\Controllers\MarcaController;
+use App\Http\Controllers\ModeloController;
 use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\ProgramacionController;
 use App\Http\Controllers\ProvinciaController;
@@ -33,14 +35,20 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::post('/listado', [VehiculoController::class, 'store'])->name('listado.store');
         Route::put('/listado/{vehiculo}', [VehiculoController::class, 'update'])->name('listado.update');
         Route::delete('/listado/{vehiculo}', [VehiculoController::class, 'destroy'])->name('listado.destroy');
-        Route::view('/marcas', 'panel.vehiculos.Marcas')->name('marcas');
-        Route::view('/modelos', 'panel.vehiculos.Modelos')->name('modelos');
+        Route::get('/marcas', [MarcaController::class, 'index'])->name('marcas');
+        Route::post('/marcas', [MarcaController::class, 'store'])->name('marcas.store');
+        Route::put('/marcas/{marca}', [MarcaController::class, 'update'])->name('marcas.update');
+        Route::delete('/marcas/{marca}', [MarcaController::class, 'destroy'])->name('marcas.destroy');
+
+        Route::get('/modelos', [ModeloController::class, 'index'])->name('modelos');
+        Route::post('/modelos', [ModeloController::class, 'store'])->name('modelos.store');
+        Route::put('/modelos/{modelo}', [ModeloController::class, 'update'])->name('modelos.update');
+        Route::delete('/modelos/{modelo}', [ModeloController::class, 'destroy'])->name('modelos.destroy');
 
         Route::get('/colores', [ColorVehiculoController::class, 'index'])->name('colores');
         Route::post('/colores', [ColorVehiculoController::class, 'store'])->name('colores.store');
         Route::put('/colores/{color}', [VehiculoController::class, 'update'])->name('colore.update');
         Route::delete('/colores/{color}', [VehiculoController::class, 'destroy'])->name('colores.destroy');
-
 
         //
         Route::view('/tipos', 'panel.vehiculos.Tipos')->name('tipos');

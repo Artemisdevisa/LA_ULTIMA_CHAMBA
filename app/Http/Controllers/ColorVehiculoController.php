@@ -49,6 +49,27 @@ class ColorVehiculoController extends Controller
             ->with('exito', 'Color registrado correctamente.');
     }
 
+    public function update(Request $request, Color $color): RedirectResponse
+    {
+        $color->update($this->datosValidados($request, $color));
+
+        return redirect()
+            ->route('panel.vehiculos.colores')
+            ->with('exito', 'Color actualizado correctamente.');
+    }
+
+    /**
+     * Elimina el vehículo indicado.
+     */
+    public function destroy(Color $color): RedirectResponse
+    {
+        $color->delete();
+
+        return redirect()
+            ->route('panel.vehiculos.colores')
+            ->with('exito', 'Color eliminado correctamente.');
+    }
+
     /**
      * Reglas compartidas por el registro y la edición.
      *
