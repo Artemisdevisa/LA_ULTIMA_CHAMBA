@@ -15,13 +15,21 @@ class MarcaController extends Controller
      */
     public function index(Request $request): View
     {
+        // Filtros de la URL, ej: ?buscar=volvo&filas=10
         $buscar = trim((string) $request->input('buscar'));
+        $filas = $request->integer('filas');
+        $filas = $filas > 0 ? min($filas, 100) : 10;
 
-        $marcas = Marca::withCount('modelos')
-            ->when($buscar !== '', fn ($consulta) => $consulta->where('nombre', 'like', "%{$buscar}%"))
-            ->orderBy('nombre')
-            ->paginate(10)
-            ->withQueryString();
+        // select * from marcas
+        $consulta = Marca::query();
+
+        // ... where nombre like '%volvo%'
+        if ($buscar !== '') {
+            $consulta->where('nombre', 'like', "%{$buscar}%");
+        }
+
+        // ... order by created_at desc limit 10  (aquí se ejecuta)
+        $marcas = $consulta->latest()->paginate($filas)->withQueryString();
 
         return view('panel.vehiculos.marcas.Index', [
             'marcas' => $marcas,

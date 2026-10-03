@@ -15,6 +15,7 @@ use App\Http\Controllers\ProgramacionController;
 use App\Http\Controllers\ProvinciaController;
 use App\Http\Controllers\RecorridoController;
 use App\Http\Controllers\RolController;
+use App\Http\Controllers\TipoVehiculoController;
 use App\Http\Controllers\TurnoController;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\VacacionController;
@@ -39,7 +40,6 @@ Route::prefix('panel')->name('panel.')->group(function () {
 
         Route::post('/listado/{vehiculo}/imagenes', [ImagenVehiculoController::class, 'store'])->name('listado.imagenes.store');
         Route::patch('/imagenes/{imagen}/principal', [ImagenVehiculoController::class, 'principal'])->name('imagenes.principal');
-        Route::delete('/imagenes/{imagen}', [ImagenVehiculoController::class, 'destroy'])->name('imagenes.destroy');
         Route::get('/marcas', [MarcaController::class, 'index'])->name('marcas');
         Route::post('/marcas', [MarcaController::class, 'store'])->name('marcas.store');
         Route::put('/marcas/{marca}', [MarcaController::class, 'update'])->name('marcas.update');
@@ -56,7 +56,10 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::delete('/colores/{color}', [ColorVehiculoController::class, 'destroy'])->name('colores.destroy');
 
         //
-        Route::view('/tipos', 'panel.vehiculos.Tipos')->name('tipos');
+        Route::get('/tipos', [TipoVehiculoController::class, 'index'])->name('tipos');
+        Route::post('/tipos', [TipoVehiculoController::class, 'store'])->name('tipos.store');
+        Route::put('/tipos/{tipo}', [TipoVehiculoController::class, 'update'])->name('tipos.update');
+        Route::delete('/tipos/{tipo}', [TipoVehiculoController::class, 'destroy'])->name('tipos.destroy');
     });
 
     Route::prefix('personal')->name('personal.')->group(function () {

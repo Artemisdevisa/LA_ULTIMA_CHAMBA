@@ -40,11 +40,17 @@
                     <div class="col-12">
                         <label for="imagen" class="form-label">Imagen <span class="texto-suave fw-normal">(opcional)</span></label>
                         <input type="file" accept="image/png, image/jpeg, image/webp"
-                               class="form-control @error('imagen') is-invalid @enderror" id="imagen" name="imagen">
+                               class="form-control @error('imagen') is-invalid @enderror" id="imagen" name="imagen"
+                               onchange="document.getElementById('vistaPrevia').src = window.URL.createObjectURL(this.files[0]);
+                                         document.getElementById('vistaPrevia').classList.remove('d-none');">
                         <div class="form-text d-none" id="ayudaImagen">Déjalo vacío para conservar la imagen actual.</div>
                         @error('imagen')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
+
+                        {{-- Vista previa: la imagen actual al editar, o la elegida antes de guardar. --}}
+                        <img id="vistaPrevia" alt="Vista previa" class="rounded border mt-2 d-none"
+                             style="width: 96px; height: 64px; object-fit: contain;">
                     </div>
 
                     <div class="col-12">

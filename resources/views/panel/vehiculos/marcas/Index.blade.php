@@ -6,38 +6,19 @@
 
 @push('estilos')
     <style>
-        .etiqueta {
-            display: inline-block;
-            padding: .2rem .6rem;
-            border-radius: 999px;
-            font-size: .72rem;
-            font-weight: 600;
-            line-height: 1.4;
-        }
-
-        .etiqueta-verde {
-            background-color: #DCFCE7;
-            color: #15803D;
-        }
-
         .imagen-marca {
             width: 56px;
             height: 40px;
             object-fit: contain;
         }
 
-        .etiqueta-gris {
-            background-color: #F1F5F9;
-            color: var(--color-muted);
-        }
-
         /* ---------- Tabla ---------- */
-        .tabla-marcas {
+        .tabla-vehiculos {
             --bs-table-hover-bg: var(--color-light-bg);
             margin-bottom: 0;
         }
 
-        .tabla-marcas thead th {
+        .tabla-vehiculos thead th {
             background-color: var(--color-light-bg);
             color: var(--color-dark);
             font-weight: 700;
@@ -48,15 +29,15 @@
             border-bottom: 1px solid var(--color-border);
         }
 
-        .tabla-marcas th,
-        .tabla-marcas td {
+        .tabla-vehiculos th,
+        .tabla-vehiculos td {
             border-color: var(--color-border);
             vertical-align: middle;
             padding-top: .85rem;
             padding-bottom: .85rem;
         }
 
-        .tabla-marcas tbody tr:last-child td {
+        .tabla-vehiculos tbody tr:last-child td {
             border-bottom: 0;
         }
 
@@ -97,7 +78,7 @@
                         <i class="bi bi-search texto-suave"></i>
                     </span>
                     <input type="text" class="form-control border-start-0 ps-0" name="buscar"
-                           value="{{ request('buscar') }}" placeholder="Buscar por nombre">
+                           value="{{ request('buscar') }}" placeholder="Buscar por nombre" onchange="this.form.submit()">
                 </div>
             </div>
             @if (request('buscar'))
@@ -107,6 +88,15 @@
                     </a>
                 </div>
             @endif
+
+            <div class="col-5 col-lg-auto">
+                <div class="input-group">
+                    <span class="input-group-text bg-white">Filas</span>
+                    <input type="number" class="form-control px-2" name="filas" min="1" max="100"
+                           style="width: 3.5rem;" value="{{ request('filas', 10) }}"
+                           onchange="this.form.submit()">
+                </div>
+            </div>
 
             <div class="col-12 col-lg text-lg-end">
                 <a href="{{ route('panel.vehiculos.index') }}" class="btn btn-outline-neutro">
@@ -124,13 +114,12 @@
     {{-- ============ TABLA DE MARCAS ============ --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table class="table table-hover tabla-marcas align-middle">
+            <table class="table table-hover tabla-vehiculos align-middle">
                 <thead>
                     <tr>
                         <th scope="col">Imagen</th>
                         <th scope="col">Nombre</th>
                         <th scope="col">Descripción</th>
-                        <th scope="col" class="text-center">Modelos</th>
                         <th scope="col" class="text-center">Estado</th>
                         <th scope="col" class="text-center">Creación</th>
                         <th scope="col" class="text-end">Acciones</th>
@@ -152,10 +141,8 @@
 
                             <td>{{ $marca->descripcion }}</td>
 
-                            <td class="text-center">{{ $marca->modelos_count }}</td>
-
                             <td class="text-center">
-                                <span class="etiqueta {{ $marca->estado ? 'etiqueta-verde' : 'etiqueta-gris' }}">
+                                <span class="estado {{ $marca->estado ? 'estado-activo' : 'estado-inactivo' }}">
                                     {{ $marca->estado ? 'Activo' : 'Inactivo' }}
                                 </span>
                             </td>
@@ -170,7 +157,8 @@
                                     <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-marca"
                                             title="Editar" data-marca="{{ json_encode($marca->only([
                                                 'id', 'nombre', 'descripcion', 'estado'
-                                            ])) }}">
+                                            ])) }}"
+                                            data-imagen="{{ $marca->imagen ? asset('storage/'.$marca->imagen) : '' }}">
                                         <i class="bi bi-pencil"></i>
                                     </button>
 
@@ -187,7 +175,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="text-center texto-suave py-4">
+                            <td colspan="6" class="text-center texto-suave py-4">
                                 @if (request('buscar'))
                                     Ninguna marca coincide con la búsqueda.
                                 @else
@@ -217,8 +205,10 @@
         const rutaListado = @json(route('panel.vehiculos.marcas'));
 
         /** Prepara el modal: sin datos registra, con datos edita. */
-        function abrirModalMarca(marca = null) {
+        function abrirModalMarca(marca = null, imagenActual = '') {
             formulario.reset();
+            document.getElementById('vistaPrevia').src = imagenActual;
+            document.getElementById('vistaPrevia').classList.toggle('d-none', !imagenActual);
             formulario.action = marca ? `${rutaListado}/${marca.id}` : rutaListado;
             document.getElementById('metodoMarca').value = marca ? 'PUT' : 'POST';
             document.getElementById('marcaId').value = marca ? marca.id : '';
@@ -241,7 +231,7 @@
             .addEventListener('click', () => abrirModalMarca());
 
         document.querySelectorAll('.btn-editar-marca').forEach((boton) => {
-            boton.addEventListener('click', () => abrirModalMarca(JSON.parse(boton.dataset.marca)));
+            boton.addEventListener('click', () => abrirModalMarca(JSON.parse(boton.dataset.marca), boton.dataset.imagen));
         });
 
         document.querySelectorAll('.btn-eliminar-marca').forEach((boton) => {

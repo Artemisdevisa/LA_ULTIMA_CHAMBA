@@ -21,12 +21,12 @@
         }
 
         /* ---------- Tabla ---------- */
-        .tabla-modelos {
+        .tabla-vehiculos {
             --bs-table-hover-bg: var(--color-light-bg);
             margin-bottom: 0;
         }
 
-        .tabla-modelos thead th {
+        .tabla-vehiculos thead th {
             background-color: var(--color-light-bg);
             color: var(--color-dark);
             font-weight: 700;
@@ -37,15 +37,15 @@
             border-bottom: 1px solid var(--color-border);
         }
 
-        .tabla-modelos th,
-        .tabla-modelos td {
+        .tabla-vehiculos th,
+        .tabla-vehiculos td {
             border-color: var(--color-border);
             vertical-align: middle;
             padding-top: .85rem;
             padding-bottom: .85rem;
         }
 
-        .tabla-modelos tbody tr:last-child td {
+        .tabla-vehiculos tbody tr:last-child td {
             border-bottom: 0;
         }
 
@@ -86,7 +86,7 @@
                         <i class="bi bi-search texto-suave"></i>
                     </span>
                     <input type="text" class="form-control border-start-0 ps-0" name="buscar"
-                           value="{{ request('buscar') }}" placeholder="Buscar por modelo o marca">
+                           value="{{ request('buscar') }}" placeholder="Buscar por modelo o marca" onchange="this.form.submit()">
                 </div>
             </div>
             @if (request('buscar'))
@@ -96,6 +96,15 @@
                     </a>
                 </div>
             @endif
+
+            <div class="col-5 col-lg-auto">
+                <div class="input-group">
+                    <span class="input-group-text bg-white">Filas</span>
+                    <input type="number" class="form-control px-2" name="filas" min="1" max="100"
+                           style="width: 3.5rem;" value="{{ request('filas', 10) }}"
+                           onchange="this.form.submit()">
+                </div>
+            </div>
 
             <div class="col-12 col-lg text-lg-end">
                 <a href="{{ route('panel.vehiculos.index') }}" class="btn btn-outline-neutro">
@@ -113,7 +122,7 @@
     {{-- ============ TABLA DE MODELOS ============ --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table class="table table-hover tabla-modelos align-middle">
+            <table class="table table-hover tabla-vehiculos align-middle">
                 <thead>
                     <tr>
                         <th scope="col">Nombre</th>
@@ -202,7 +211,7 @@
                 for (const [campo, valor] of Object.entries(modelo)) {
                     const control = formulario.elements[campo];
                     if (control) {
-                        control.value = valor ?? '';
+                        control.value = typeof valor === 'boolean' ? Number(valor) : valor;
                     }
                 }
             }

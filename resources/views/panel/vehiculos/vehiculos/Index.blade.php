@@ -6,20 +6,6 @@
 
 @push('estilos')
     <style>
-        .etiqueta {
-            display: inline-block;
-            padding: .2rem .6rem;
-            border-radius: 999px;
-            font-size: .72rem;
-            font-weight: 600;
-            line-height: 1.4;
-        }
-
-        .etiqueta-verde {
-            background-color: #DCFCE7;
-            color: #15803D;
-        }
-
         .imagen-vehiculo {
             width: 56px;
             height: 40px;
@@ -34,11 +20,6 @@
 
         .imagen-principal {
             outline: 3px solid #15803D;
-        }
-
-        .etiqueta-gris {
-            background-color: #F1F5F9;
-            color: var(--color-muted);
         }
 
         /* ---------- Tabla ---------- */
@@ -107,7 +88,7 @@
                         <i class="bi bi-search texto-suave"></i>
                     </span>
                     <input type="text" class="form-control border-start-0 ps-0" name="buscar"
-                           value="{{ request('buscar') }}" placeholder="Buscar por placa o modelo">
+                           value="{{ request('buscar') }}" placeholder="Buscar por placa o modelo" onchange="this.form.submit()">
                 </div>
             </div>
 
@@ -192,7 +173,7 @@
                             <td class="texto-suave">{{ $vehiculo->anio }}</td>
 
                             <td>
-                                <span class="etiqueta {{ $vehiculo->estado ? 'etiqueta-verde' : 'etiqueta-gris' }}">
+                                <span class="estado {{ $vehiculo->estado ? 'estado-activo' : 'estado-inactivo' }}">
                                     {{ $vehiculo->estado ? 'Activo' : 'Inactivo' }}
                                 </span>
                             </td>
@@ -261,7 +242,7 @@
         /** Prepara el modal: sin datos registra, con datos edita. */
         function abrirModalVehiculo(vehiculo = null) {
             formulario.reset();
-            formulario.action = vehiculo ? `${rutaListado}/${vehiculo.id}` : `${rutaListado}`;
+            formulario.action = vehiculo ? `${rutaListado}/${vehiculo.id}` : rutaListado;
             document.getElementById('metodoVehiculo').value = vehiculo ? 'PUT' : 'POST';
             document.getElementById('vehiculoId').value = vehiculo ? vehiculo.id : '';
             document.getElementById('tituloModalVehiculo').textContent = vehiculo ? 'Editar vehículo' : 'Nuevo vehículo';
@@ -282,7 +263,6 @@
             .addEventListener('click', () => abrirModalVehiculo());
 
         document.querySelectorAll('.btn-editar-vehiculo').forEach((boton) => {
-            // data-vehiculo -> dataset.vehiculo
             boton.addEventListener('click', () => abrirModalVehiculo(JSON.parse(boton.dataset.vehiculo)));
         });
 
@@ -306,29 +286,17 @@
             });
         });
 
-        document.querySelectorAll('.btn-eliminar-imagen').forEach((boton) => {
-            boton.addEventListener('click', (evento) => {
-                evento.preventDefault();
+        {{-- Tras subir imágenes o cambiar la principal se vuelve a abrir el modal de ese vehículo. --}}
+        @if (session('abrir_imagenes'))
+            bootstrap.Modal.getOrCreateInstance('#modalImagenes{{ session('abrir_imagenes') }}').show();
+        @endif
 
-                Swal.fire({
-                    title: '¿Eliminar imagen?',
-                    text: 'Esta acción no se puede deshacer.',
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonText: 'Sí, eliminar',
-                    cancelButtonText: 'Cancelar',
-                    confirmButtonColor: '#DC2626',
-                }).then((resultado) => {
-                    if (resultado.isConfirmed) {
-                        boton.closest('form').submit();
-                    }
-                });
+        {{-- Si la subida de imágenes falló (por ejemplo, un archivo que no es imagen). --}}
+        @if ($errors->imagenes->any())
+            Swal.fire({
+                icon: 'error',
+                title: @json($errors->imagenes->first()),
             });
-        });
-
-        {{-- Tras subir, cambiar o borrar una imagen se vuelve a abrir el modal de ese vehículo. --}}
-        @if (session('abrir_imagenes') || old('galeria'))
-            bootstrap.Modal.getOrCreateInstance('#modalImagenes{{ (int) (session('abrir_imagenes') ?? old('galeria')) }}').show();
         @endif
 
         @if (session('exito'))
@@ -343,7 +311,7 @@
         {{-- Si la validación falló, se vuelve a abrir el modal conservando lo escrito. --}}
         @if ($errors->any())
             const idEnEdicion = document.getElementById('vehiculoId').value;
-            formulario.action = idEnEdicion ? `${rutaListado}/${idEnEdicion}` : `${rutaListado}`;
+            formulario.action = idEnEdicion ? `${rutaListado}/${idEnEdicion}` : rutaListado;
             document.getElementById('metodoVehiculo').value = idEnEdicion ? 'PUT' : 'POST';
             document.getElementById('tituloModalVehiculo').textContent = idEnEdicion ? 'Editar vehículo' : 'Nuevo vehículo';
             modalVehiculo.show();

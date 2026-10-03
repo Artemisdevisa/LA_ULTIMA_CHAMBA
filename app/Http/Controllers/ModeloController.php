@@ -15,15 +15,23 @@ class ModeloController extends Controller
      */
     public function index(Request $request): View
     {
+        // Filtros de la URL, ej: ?buscar=fmx&filas=10
         $buscar = trim((string) $request->input('buscar'));
+        $filas = $request->integer('filas');
+        $filas = $filas > 0 ? min($filas, 100) : 10;
 
-        $modelos = Modelo::with('marca')
-            ->when($buscar !== '', fn ($consulta) => $consulta->where(fn ($filtro) => $filtro
+        // select * from modelos (con su marca)
+        $consulta = Modelo::with('marca');
+
+        // ... where (nombre like '%fmx%' or el nombre de la marca like '%fmx%')
+        if ($buscar !== '') {
+            $consulta->where(fn ($filtro) => $filtro
                 ->where('nombre', 'like', "%{$buscar}%")
-                ->orWhereRelation('marca', 'nombre', 'like', "%{$buscar}%")))
-            ->orderBy('nombre')
-            ->paginate(10)
-            ->withQueryString();
+                ->orWhereRelation('marca', 'nombre', 'like', "%{$buscar}%"));
+        }
+
+        // ... order by created_at desc limit 10  (aquí se ejecuta)
+        $modelos = $consulta->latest()->paginate($filas)->withQueryString();
 
         return view('panel.vehiculos.modelos.Index', [
             'modelos' => $modelos,

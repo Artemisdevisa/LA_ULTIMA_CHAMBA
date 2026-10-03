@@ -246,6 +246,46 @@
             border-color: var(--color-primary);
             box-shadow: 0 0 0 .2rem rgba(22, 163, 74, .15);
         }
+
+        /* ---------- Estado (Activo / Inactivo): cuadro suave con punto de color ---------- */
+        .estado {
+            display: inline-flex;
+            align-items: center;
+            gap: .4rem;
+            padding: .2rem .55rem;
+            border: 1px solid;
+            border-radius: .375rem;
+            font-size: .78rem;
+            font-weight: 500;
+            white-space: nowrap;
+        }
+
+        .estado::before {
+            content: '';
+            width: .45rem;
+            height: .45rem;
+            border-radius: 50%;
+        }
+
+        .estado-activo {
+            background-color: #F0FDF4;
+            border-color: #BBF7D0;
+            color: #15803D;
+        }
+
+        .estado-activo::before {
+            background-color: var(--color-primary);
+        }
+
+        .estado-inactivo {
+            background-color: #F8FAFC;
+            border-color: var(--color-border);
+            color: var(--color-muted);
+        }
+
+        .estado-inactivo::before {
+            background-color: #94A3B8;
+        }
     </style>
 
     @stack('estilos')

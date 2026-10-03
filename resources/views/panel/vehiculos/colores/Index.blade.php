@@ -6,25 +6,6 @@
 
 @push('estilos')
     <style>
-        .etiqueta {
-            display: inline-block;
-            padding: .2rem .6rem;
-            border-radius: 999px;
-            font-size: .72rem;
-            font-weight: 600;
-            line-height: 1.4;
-        }
-
-        .etiqueta-verde {
-            background-color: #DCFCE7;
-            color: #15803D;
-        }
-
-        .etiqueta-gris {
-            background-color: #F1F5F9;
-            color: var(--color-muted);
-        }
-
         /* ---------- Tabla ---------- */
         .tabla-vehiculos {
             --bs-table-hover-bg: var(--color-light-bg);
@@ -218,7 +199,7 @@
         /** Prepara el modal: sin datos registra, con datos edita. */
         function abrirModalColor(color = null) {
             formulario.reset();
-            formulario.action = color ? `${rutaListado}/${color.id}` : `${rutaListado}`;
+            formulario.action = color ? `${rutaListado}/${color.id}` : rutaListado;
             document.getElementById('metodoColor').value = color ? 'PUT' : 'POST';
             document.getElementById('colorId').value = color ? color.id : '';
             document.getElementById('tituloModalColor').textContent = color ? 'Editar color' : 'Nuevo color';
@@ -283,7 +264,7 @@
         {{-- Si la validación falló, se vuelve a abrir el modal conservando lo escrito. --}}
         @if ($errors->any())
             const idEnEdicion = document.getElementById('colorId').value;
-            formulario.action = idEnEdicion ? `${rutaListado}/${idEnEdicion}` : `${rutaListado}`;
+            formulario.action = idEnEdicion ? `${rutaListado}/${idEnEdicion}` : rutaListado;
             document.getElementById('metodoColor').value = idEnEdicion ? 'PUT' : 'POST';
             document.getElementById('tituloModalColor').textContent = idEnEdicion ? 'Editar color' : 'Nuevo color';
             modalColor.show();

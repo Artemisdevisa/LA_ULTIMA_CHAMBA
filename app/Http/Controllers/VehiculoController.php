@@ -8,7 +8,6 @@ use App\Models\TipoVehiculo;
 use App\Models\Vehiculo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
@@ -23,7 +22,7 @@ class VehiculoController extends Controller
         $buscar = trim((string) $request->input('buscar'));
         $tipo = $request->integer('tipo');
         $filas = $request->integer('filas');
-        $filas = $filas > 0 ? min($filas, 10) : 10;
+        $filas = $filas > 0 ? min($filas, 100) : 10;
 
         // select * from vehicle
         $consulta = Vehiculo::with(['modelo.marca', 'color', 'tipo', 'imagenes']);
@@ -53,14 +52,11 @@ class VehiculoController extends Controller
     }
 
     /**
-     * Registra un vehículo nuevo con sus imágenes.
+     * Registra un vehículo nuevo.
      */
     public function store(Request $request): RedirectResponse
     {
-        $datos = $this->datosValidados($request);
-
-        $vehiculo = Vehiculo::create(Arr::except($datos, 'imagenes'));
-        $vehiculo->agregarImagenes($request->file('imagenes', []));
+        Vehiculo::create($this->datosValidados($request));
 
         return redirect()
             ->route('panel.vehiculos.listado')
@@ -68,14 +64,11 @@ class VehiculoController extends Controller
     }
 
     /**
-     * Actualiza el vehículo indicado; las imágenes nuevas se suman a las que ya tiene.
+     * Actualiza el vehículo indicado.
      */
     public function update(Request $request, Vehiculo $vehiculo): RedirectResponse
     {
-        $datos = $this->datosValidados($request, $vehiculo);
-
-        $vehiculo->update(Arr::except($datos, 'imagenes'));
-        $vehiculo->agregarImagenes($request->file('imagenes', []));
+        $vehiculo->update($this->datosValidados($request, $vehiculo));
 
         return redirect()
             ->route('panel.vehiculos.listado')
@@ -114,8 +107,6 @@ class VehiculoController extends Controller
             'modelo_id' => ['required', 'exists:modelos,id'],
             'color_id' => ['required', 'exists:color_vehicle,id'],
             'tipo_vehiculo_id' => ['required', 'exists:tipo_vehiculo,id'],
-            'imagenes' => ['nullable', 'array', 'max:10'],
-            'imagenes.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ]);
     }
 }

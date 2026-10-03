@@ -2,7 +2,7 @@
     Modal reutilizable: sirve para registrar y para editar.
     La acción, el método y los valores los define el JS del listado.
 --}}
-<div class="modal fade" id="modalColor" tabindex="-1" aria-hidden="true"> 
+<div class="modal fade" id="modalColor" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <form method="POST" id="formularioColor" class="modal-content">
             @csrf
@@ -51,7 +51,7 @@
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
                     </div>
-                    
+
                 </div>
             </div>
 

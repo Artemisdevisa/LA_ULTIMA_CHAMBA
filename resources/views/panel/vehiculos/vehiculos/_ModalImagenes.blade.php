@@ -1,5 +1,5 @@
 {{--
-    Modal de imágenes de un vehículo: subir, elegir la principal y eliminar.
+    Modal de imágenes de un vehículo: subir imágenes y elegir la principal.
     Se incluye una vez por cada vehículo de la página.
 --}}
 <div class="modal fade" id="modalImagenes{{ $vehiculo->id }}" tabindex="-1" aria-hidden="true">
@@ -17,18 +17,11 @@
                 <form method="POST" action="{{ route('panel.vehiculos.listado.imagenes.store', $vehiculo) }}"
                       enctype="multipart/form-data" class="row g-2 mb-4">
                     @csrf
-                    <input type="hidden" name="galeria" value="{{ $vehiculo->id }}">
-
-                    @php($conErrores = old('galeria') == $vehiculo->id && $errors->imagenes->any())
-
                     <div class="col">
-                        <input type="file" multiple accept="image/png, image/jpeg, image/webp" name="imagenes[]" required
-                               class="form-control {{ $conErrores ? 'is-invalid' : '' }}">
-                        @if ($conErrores)
-                            <div class="invalid-feedback">{{ $errors->imagenes->first() }}</div>
-                        @endif
+                        <input type="file" multiple accept="image/png, image/jpeg, image/webp"
+                               class="form-control" name="imagenes[]" required>
+                        <div class="form-text">Puedes elegir varias. Si no hay principal, la primera lo será.</div>
                     </div>
-
                     <div class="col-auto">
                         <button type="submit" class="btn btn-verde">
                             <i class="bi bi-upload me-1"></i> Subir
@@ -36,7 +29,7 @@
                     </div>
                 </form>
 
-                {{-- Galería --}}
+                {{-- Galería: la principal primero --}}
                 <div class="row g-3">
                     @forelse ($vehiculo->imagenes->sortByDesc('es_perfil') as $imagen)
                         <div class="col-6 col-md-4">
@@ -45,24 +38,18 @@
 
                             <div class="d-flex justify-content-between align-items-center mt-2">
                                 @if ($imagen->es_perfil)
-                                    <span class="etiqueta etiqueta-verde">Principal</span>
+                                    <span class="estado estado-activo">Principal</span>
                                 @else
+                                    <span class="estado estado-inactivo">No principal</span>
+
                                     <form method="POST" action="{{ route('panel.vehiculos.imagenes.principal', $imagen) }}">
                                         @csrf
                                         @method('PATCH')
-                                        <button type="submit" class="btn btn-sm btn-outline-neutro">
-                                            <i class="bi bi-star me-1"></i> Principal
+                                        <button type="submit" class="btn btn-sm btn-outline-neutro" title="Hacer principal">
+                                            <i class="bi bi-star"></i>
                                         </button>
                                     </form>
                                 @endif
-
-                                <form method="POST" action="{{ route('panel.vehiculos.imagenes.destroy', $imagen) }}">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn btn-sm btn-outline-rojo btn-eliminar-imagen" title="Eliminar">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </form>
                             </div>
                         </div>
                     @empty

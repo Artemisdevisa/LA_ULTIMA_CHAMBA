@@ -4,7 +4,7 @@
 --}}
 <div class="modal fade" id="modalVehiculo" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
-        <form method="POST" id="formularioVehiculo" class="modal-content" enctype="multipart/form-data">
+        <form method="POST" id="formularioVehiculo" class="modal-content">
             @csrf
             <input type="hidden" name="_method" id="metodoVehiculo" value="POST">
             <input type="hidden" name="vehiculo_id" id="vehiculoId" value="{{ old('vehiculo_id') }}">
@@ -117,20 +117,6 @@
                         <textarea class="form-control @error('descripcion') is-invalid @enderror"
                                   id="descripcion" name="descripcion" rows="2" maxlength="255" required>{{ old('descripcion') }}</textarea>
                         @error('descripcion')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <div class="col-12">
-                        <label for="imagenes" class="form-label">Imágenes <span class="texto-suave fw-normal">(opcional, puedes elegir varias)</span></label>
-                        <input type="file" multiple accept="image/png, image/jpeg, image/webp"
-                               class="form-control @error('imagenes') is-invalid @enderror @error('imagenes.*') is-invalid @enderror"
-                               id="imagenes" name="imagenes[]">
-                        <div class="form-text">Si el vehículo no tiene imagen principal, la primera será la principal. Puedes cambiarla en "Imágenes".</div>
-                        @error('imagenes')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                        @error('imagenes.*')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
                     </div>

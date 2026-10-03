@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class TipoVehiculo extends Model
 {
@@ -18,5 +19,10 @@ class TipoVehiculo extends Model
         return [
             'estado' => 'boolean',
         ];
+    }
+
+    public function vehiculos(): HasMany
+    {
+        return $this->hasMany(Vehiculo::class, 'tipo_vehiculo_id');
     }
 }
