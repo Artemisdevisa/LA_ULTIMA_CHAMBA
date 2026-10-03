@@ -152,7 +152,7 @@
                 <tbody>
                     @forelse ($vehiculos as $vehiculo)
                         <tr>
-                            <td>
+                            <td id="miniatura-vehiculo-{{ $vehiculo->id }}">
                                 @php($principal = $vehiculo->imagenes->firstWhere('es_perfil', true))
                                 @if ($principal)
                                     <img src="{{ asset('storage/'.$principal->imagen) }}"

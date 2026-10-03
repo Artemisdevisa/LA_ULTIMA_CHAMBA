@@ -41,6 +41,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
 
         Route::post('/listado/{vehiculo}/imagenes', [ImagenVehiculoController::class, 'store'])->name('listado.imagenes.store');
         Route::patch('/imagenes/{imagen}/principal', [ImagenVehiculoController::class, 'principal'])->name('imagenes.principal');
+        Route::delete('/imagenes/{imagen}', [ImagenVehiculoController::class, 'destroy'])->name('imagenes.destroy');
         Route::get('/marcas', [MarcaController::class, 'index'])->name('marcas');
         Route::post('/marcas', [MarcaController::class, 'store'])->name('marcas.store');
         Route::put('/marcas/{marca}', [MarcaController::class, 'update'])->name('marcas.update');

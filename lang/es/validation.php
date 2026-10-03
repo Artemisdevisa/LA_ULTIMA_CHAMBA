@@ -188,6 +188,7 @@ return [
         'fecha_fin' => 'fecha de fin',
         'funcion_id' => 'función',
         'imagen' => 'imagen',
+        'imagenes.*' => 'imagen',
         'licencia' => 'número de licencia',
         'licencia_clase' => 'clase de licencia',
         'licencia_categoria' => 'categoría de licencia',
