@@ -108,13 +108,11 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::resource('distritos', DistritoController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['distritos' => 'distrito']);
-    });
 
-    Route::prefix('zonas-servicio')->name('zonas-servicio.')->group(function () {
-        Route::resource('listado', ZonaController::class)
+        Route::resource('zonas-servicio', ZonaController::class)
             ->only(['index', 'store', 'update', 'destroy'])
-            ->parameters(['listado' => 'zona']);
-        Route::patch('/listado/{zona}/estado', [ZonaController::class, 'cambiarEstado'])->name('listado.estado');
+            ->parameters(['zonas-servicio' => 'zona']);
+        Route::patch('/zonas-servicio/{zona}/estado', [ZonaController::class, 'cambiarEstado'])->name('zonas-servicio.estado');
     });
 
     Route::get('/programaciones/datos-zona/{zona}', [ProgramacionController::class, 'getDatosPorZona'])

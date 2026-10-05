@@ -18,7 +18,7 @@ class ZonaController extends Controller
     {
         $busqueda = trim((string) $request->query('q'));
 
-        $zonas = Zona::with('distrito')
+        $zonas = Zona::with(['distrito', 'coordenadas' => fn ($query) => $query->orderBy('orden_punto')])
             ->when($busqueda !== '', fn ($query) => $query->where('nombre', 'like', "%{$busqueda}%"))
             ->when($request->integer('distrito_id'), fn ($query, int $id) => $query->where('distrito_id', $id))
             ->when($request->filled('estado'), fn ($query) => $query->where('estado', $request->boolean('estado')))
@@ -26,7 +26,7 @@ class ZonaController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        return view('panel.zonasServicio.listado.Index', [
+        return view('panel.zonas.zonas_servicio.Index', [
             'zonas' => $zonas,
             'busqueda' => $busqueda,
             'distritos' => Distrito::deChiclayo()->orderBy('nombre')->get(),
@@ -46,14 +46,14 @@ class ZonaController extends Controller
                 'distrito_id' => $datos['distrito_id'],
                 'nombre' => $datos['nombre'],
                 'descripcion' => $datos['descripcion'] ?? null,
-                'estado' => $datos['estado'],
+                'estado' => $datos['estado'] ?? true,
                 'area' => $this->calcularAreaKm2($datos['coordenadas']),
             ]);
 
             $zona->coordenadas()->createMany($this->puntosDesde($datos['coordenadas']));
         });
 
-        return redirect()->route('panel.zonas-servicio.listado.index')->with('exito', 'Zona registrada correctamente.');
+        return redirect()->route('panel.zonas.zonas-servicio.index')->with('exito', 'Zona registrada correctamente.');
     }
 
     /**
@@ -68,7 +68,7 @@ class ZonaController extends Controller
                 'distrito_id' => $datos['distrito_id'],
                 'nombre' => $datos['nombre'],
                 'descripcion' => $datos['descripcion'] ?? null,
-                'estado' => $datos['estado'],
+                'estado' => $datos['estado'] ?? $zona->estado,
                 'area' => $this->calcularAreaKm2($datos['coordenadas']),
             ]);
 
@@ -78,7 +78,7 @@ class ZonaController extends Controller
             $zona->coordenadas()->createMany($this->puntosDesde($datos['coordenadas']));
         });
 
-        return redirect()->route('panel.zonas-servicio.listado.index')->with('exito', 'Zona actualizada correctamente.');
+        return redirect()->route('panel.zonas.zonas-servicio.index')->with('exito', 'Zona actualizada correctamente.');
     }
 
     /**
@@ -100,7 +100,7 @@ class ZonaController extends Controller
         // (foreignId('zona_id')->cascadeOnDelete() en la migración).
         $zona->delete();
 
-        return redirect()->route('panel.zonas-servicio.listado.index')->with('exito', 'Zona eliminada correctamente.');
+        return redirect()->route('panel.zonas.zonas-servicio.index')->with('exito', 'Zona eliminada correctamente.');
     }
 
     /**
@@ -114,7 +114,7 @@ class ZonaController extends Controller
             'distrito_id' => ['required', 'exists:distritos,id'],
             'nombre' => ['required', 'string', 'max:100'],
             'descripcion' => ['nullable', 'string', 'max:255'],
-            'estado' => ['required', 'boolean'],
+            'estado' => ['sometimes', 'boolean'],
             'coordenadas' => ['required', 'array', 'min:3'],
             'coordenadas.*.lat' => ['required', 'numeric', 'between:-90,90'],
             'coordenadas.*.lng' => ['required', 'numeric', 'between:-180,180'],

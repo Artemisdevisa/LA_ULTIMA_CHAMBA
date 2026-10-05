@@ -15,7 +15,7 @@ it('crea una zona junto con su perímetro y calcula el área en el servidor', fu
     // predecir el área esperada sin depender de la propia fórmula del controlador.
     $lado = 1000 / 111_320;
 
-    $respuesta = $this->post(route('panel.zonas-servicio.listado.store'), [
+    $respuesta = $this->post(route('panel.zonas.zonas-servicio.store'), [
         'distrito_id' => $distrito->id,
         'nombre' => 'Sector A',
         'descripcion' => 'Zona de prueba',
@@ -29,7 +29,7 @@ it('crea una zona junto con su perímetro y calcula el área en el servidor', fu
         ],
     ]);
 
-    $respuesta->assertRedirect(route('panel.zonas-servicio.listado.index'));
+    $respuesta->assertRedirect(route('panel.zonas.zonas-servicio.index'));
 
     $zona = Zona::where('nombre', 'Sector A')->firstOrFail();
 
@@ -41,7 +41,7 @@ it('crea una zona junto con su perímetro y calcula el área en el servidor', fu
 it('no crea una zona con un perímetro de menos de 3 puntos', function () {
     $distrito = Distrito::factory()->create();
 
-    $this->post(route('panel.zonas-servicio.listado.store'), [
+    $this->post(route('panel.zonas.zonas-servicio.store'), [
         'distrito_id' => $distrito->id,
         'nombre' => 'Sector Inválido',
         'estado' => true,
@@ -62,7 +62,7 @@ it('actualiza una zona reemplazando su perímetro anterior por completo', functi
 
     $lado = 2000 / 111_320;
 
-    $this->put(route('panel.zonas-servicio.listado.update', $zona), [
+    $this->put(route('panel.zonas.zonas-servicio.update', $zona), [
         'distrito_id' => $zona->distrito_id,
         'nombre' => 'Sector Actualizado',
         'estado' => true,
@@ -72,7 +72,7 @@ it('actualiza una zona reemplazando su perímetro anterior por completo', functi
             ['lat' => $lado, 'lng' => $lado],
             ['lat' => $lado, 'lng' => 0],
         ],
-    ])->assertRedirect(route('panel.zonas-servicio.listado.index'));
+    ])->assertRedirect(route('panel.zonas.zonas-servicio.index'));
 
     $zona->refresh();
 
@@ -85,8 +85,8 @@ it('elimina una zona y sus coordenadas en cascada', function () {
     $zona = Zona::factory()->create();
     CoordenadasZona::factory()->for($zona)->create();
 
-    $this->delete(route('panel.zonas-servicio.listado.destroy', $zona))
-        ->assertRedirect(route('panel.zonas-servicio.listado.index'));
+    $this->delete(route('panel.zonas.zonas-servicio.destroy', $zona))
+        ->assertRedirect(route('panel.zonas.zonas-servicio.index'));
 
     $this->assertModelMissing($zona);
     $this->assertDatabaseMissing('coordenadas_zona', ['zona_id' => $zona->id]);
@@ -95,12 +95,12 @@ it('elimina una zona y sus coordenadas en cascada', function () {
 it('cambia el estado de una zona de activa a inactiva y viceversa', function () {
     $zona = Zona::factory()->create(['estado' => true]);
 
-    $this->patch(route('panel.zonas-servicio.listado.estado', $zona))
+    $this->patch(route('panel.zonas.zonas-servicio.estado', $zona))
         ->assertRedirect();
 
     expect($zona->fresh()->estado)->toBeFalse();
 
-    $this->patch(route('panel.zonas-servicio.listado.estado', $zona))
+    $this->patch(route('panel.zonas.zonas-servicio.estado', $zona))
         ->assertRedirect();
 
     expect($zona->fresh()->estado)->toBeTrue();
