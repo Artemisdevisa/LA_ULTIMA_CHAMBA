@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Distrito;
 use App\Models\Zona;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -18,7 +19,11 @@ class ZonaFactory extends Factory
     public function definition(): array
     {
         return [
-            //
+            'distrito_id' => Distrito::factory(),
+            'nombre' => fake()->unique()->streetName(),
+            'descripcion' => fake()->optional()->sentence(),
+            'estado' => true,
+            'area' => fake()->randomFloat(2, 0.1, 10),
         ];
     }
 }

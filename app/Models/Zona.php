@@ -22,6 +22,7 @@ class Zona extends Model
         'nombre',
         'area',
         'descripcion',
+        'estado',
     ];
 
     /**
@@ -31,6 +32,7 @@ class Zona extends Model
     {
         return [
             'area' => 'float',
+            'estado' => 'boolean',
             'creado_en' => 'datetime',
             'actualizado_en' => 'datetime',
         ];

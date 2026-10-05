@@ -1,0 +1,174 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Distrito;
+use App\Models\Zona;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
+
+class ZonaController extends Controller
+{
+    /**
+     * Display a listing of the resource.
+     */
+    public function index(Request $request): View
+    {
+        $busqueda = trim((string) $request->query('q'));
+
+        $zonas = Zona::with('distrito')
+            ->when($busqueda !== '', fn ($query) => $query->where('nombre', 'like', "%{$busqueda}%"))
+            ->when($request->integer('distrito_id'), fn ($query, int $id) => $query->where('distrito_id', $id))
+            ->when($request->filled('estado'), fn ($query) => $query->where('estado', $request->boolean('estado')))
+            ->orderBy('nombre')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('panel.zonasServicio.listado.Index', [
+            'zonas' => $zonas,
+            'busqueda' => $busqueda,
+            'distritos' => Distrito::deChiclayo()->orderBy('nombre')->get(),
+            'estadoSeleccionado' => $request->boolean('estado'),
+        ]);
+    }
+
+    /**
+     * Store a newly created resource in storage.
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        $datos = $request->validate($this->reglas());
+
+        DB::transaction(function () use ($datos) {
+            $zona = Zona::create([
+                'distrito_id' => $datos['distrito_id'],
+                'nombre' => $datos['nombre'],
+                'descripcion' => $datos['descripcion'] ?? null,
+                'estado' => $datos['estado'],
+                'area' => $this->calcularAreaKm2($datos['coordenadas']),
+            ]);
+
+            $zona->coordenadas()->createMany($this->puntosDesde($datos['coordenadas']));
+        });
+
+        return redirect()->route('panel.zonas-servicio.listado.index')->with('exito', 'Zona registrada correctamente.');
+    }
+
+    /**
+     * Update the specified resource in storage.
+     */
+    public function update(Request $request, Zona $zona): RedirectResponse
+    {
+        $datos = $request->validate($this->reglas());
+
+        DB::transaction(function () use ($zona, $datos) {
+            $zona->update([
+                'distrito_id' => $datos['distrito_id'],
+                'nombre' => $datos['nombre'],
+                'descripcion' => $datos['descripcion'] ?? null,
+                'estado' => $datos['estado'],
+                'area' => $this->calcularAreaKm2($datos['coordenadas']),
+            ]);
+
+            // Reemplazo completo del perímetro: se borran los puntos anteriores
+            // y se crean los nuevos en el orden recibido.
+            $zona->coordenadas()->delete();
+            $zona->coordenadas()->createMany($this->puntosDesde($datos['coordenadas']));
+        });
+
+        return redirect()->route('panel.zonas-servicio.listado.index')->with('exito', 'Zona actualizada correctamente.');
+    }
+
+    /**
+     * Invierte el estado de la zona: Activa pasa a Inactiva y viceversa.
+     */
+    public function cambiarEstado(Zona $zona): RedirectResponse
+    {
+        $zona->update(['estado' => ! $zona->estado]);
+
+        return back()->with('exito', 'Estado actualizado correctamente.');
+    }
+
+    /**
+     * Remove the specified resource from storage.
+     */
+    public function destroy(Zona $zona): RedirectResponse
+    {
+        // Las coordenadas se eliminan en cascada a nivel de base de datos
+        // (foreignId('zona_id')->cascadeOnDelete() en la migración).
+        $zona->delete();
+
+        return redirect()->route('panel.zonas-servicio.listado.index')->with('exito', 'Zona eliminada correctamente.');
+    }
+
+    /**
+     * Reglas de validación para crear y actualizar zonas.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function reglas(): array
+    {
+        return [
+            'distrito_id' => ['required', 'exists:distritos,id'],
+            'nombre' => ['required', 'string', 'max:100'],
+            'descripcion' => ['nullable', 'string', 'max:255'],
+            'estado' => ['required', 'boolean'],
+            'coordenadas' => ['required', 'array', 'min:3'],
+            'coordenadas.*.lat' => ['required', 'numeric', 'between:-90,90'],
+            'coordenadas.*.lng' => ['required', 'numeric', 'between:-180,180'],
+        ];
+    }
+
+    /**
+     * Da forma a los puntos validados para insertarlos en coordenadas_zona,
+     * asignando el orden según su posición en el arreglo recibido.
+     *
+     * @param  array<int, array{lat: float, lng: float}>  $coordenadas
+     * @return array<int, array<string, mixed>>
+     */
+    private function puntosDesde(array $coordenadas): array
+    {
+        return collect($coordenadas)->values()->map(fn ($punto, $indice) => [
+            'latitud' => $punto['lat'],
+            'longitud' => $punto['lng'],
+            'orden_punto' => $indice + 1,
+        ])->all();
+    }
+
+    /**
+     * Calcula el área de un polígono geográfico (en km²) a partir de sus
+     * vértices lat/lng, proyectándolos a un plano local en metros
+     * (aproximación válida para áreas a escala de ciudad) y aplicando
+     * la fórmula del área de Gauss (shoelace).
+     *
+     * @param  array<int, array{lat: float, lng: float}>  $coordenadas
+     */
+    private function calcularAreaKm2(array $coordenadas): float
+    {
+        $puntos = collect($coordenadas)->values();
+        $latitudPromedio = deg2rad($puntos->avg('lat'));
+
+        $metrosPorGradoLat = 111_320;
+        $metrosPorGradoLng = 111_320 * cos($latitudPromedio);
+
+        $plano = $puntos->map(fn ($punto) => [
+            'x' => $punto['lng'] * $metrosPorGradoLng,
+            'y' => $punto['lat'] * $metrosPorGradoLat,
+        ])->values();
+
+        $areaM2 = 0.0;
+        $total = $plano->count();
+
+        for ($i = 0; $i < $total; $i++) {
+            $actual = $plano[$i];
+            $siguiente = $plano[($i + 1) % $total];
+            $areaM2 += ($actual['x'] * $siguiente['y']) - ($siguiente['x'] * $actual['y']);
+        }
+
+        $areaM2 = abs($areaM2) / 2;
+
+        return round($areaM2 / 1_000_000, 2);
+    }
+}

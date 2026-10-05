@@ -20,6 +20,7 @@ use App\Http\Controllers\TurnoController;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\VacacionController;
 use App\Http\Controllers\VehiculoController;
+use App\Http\Controllers\ZonaController;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'InicioRsu')->name('inicio');
@@ -106,6 +107,13 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::resource('distritos', DistritoController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['distritos' => 'distrito']);
+    });
+
+    Route::prefix('zonas-servicio')->name('zonas-servicio.')->group(function () {
+        Route::resource('listado', ZonaController::class)
+            ->only(['index', 'store', 'update', 'destroy'])
+            ->parameters(['listado' => 'zona']);
+        Route::patch('/listado/{zona}/estado', [ZonaController::class, 'cambiarEstado'])->name('listado.estado');
     });
 
     Route::get('/programaciones/datos-zona/{zona}', [ProgramacionController::class, 'getDatosPorZona'])
