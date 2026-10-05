@@ -152,7 +152,7 @@
             </div>
 
             <div class="col-12 col-md-4">
-                <label for="asistencia_fecha" class="form-label">Fecha</label>
+                <label for="asistencia_fecha" class="form-label">Fecha <span class="text-danger">*</span></label>
                 <input type="date" class="form-control @error('fecha') is-invalid @enderror"
                        id="asistencia_fecha" name="fecha" data-defecto="{{ now()->toDateString() }}"
                        value="{{ old('fecha', now()->toDateString()) }}" required>
@@ -162,7 +162,7 @@
             </div>
 
             <div class="col-12 col-md-4">
-                <label for="asistencia_hora_marcado" class="form-label">Hora</label>
+                <label for="asistencia_hora_marcado" class="form-label">Hora <span class="text-danger">*</span></label>
                 <input type="time" class="form-control @error('hora_marcado') is-invalid @enderror"
                        id="asistencia_hora_marcado" name="hora_marcado" value="{{ old('hora_marcado') }}">
                 @error('hora_marcado')
@@ -183,7 +183,7 @@
             </div>
 
             <div class="col-12 col-md-6">
-                <label for="asistencia_estado" class="form-label">Estado</label>
+                <label for="asistencia_estado" class="form-label">Estado <span class="text-danger">*</span></label>
                 <select class="form-select @error('estado') is-invalid @enderror"
                         id="asistencia_estado" name="estado" required>
                     <option value="">Seleccione...</option>
@@ -225,28 +225,15 @@
 
     {{-- Modal para ver el detalle de una asistencia --}}
     <x-modal-detalle id="modalAsistenciaVer" titulo="Detalle de la asistencia">
-        <dl class="row mb-0">
-            <dt class="col-sm-4">Personal</dt>
-            <dd class="col-sm-8" data-campo="personal"></dd>
-
-            <dt class="col-sm-4">Fecha</dt>
-            <dd class="col-sm-8" data-campo="fecha"></dd>
-
-            <dt class="col-sm-4">Hora de marcado</dt>
-            <dd class="col-sm-8" data-campo="hora"></dd>
-
-            <dt class="col-sm-4">Tipo</dt>
-            <dd class="col-sm-8" data-campo="tipo"></dd>
-
-            <dt class="col-sm-4">Turno</dt>
-            <dd class="col-sm-8" data-campo="turno"></dd>
-
-            <dt class="col-sm-4">Estado</dt>
-            <dd class="col-sm-8" data-campo="estado"></dd>
-
-            <dt class="col-sm-4">Notas</dt>
-            <dd class="col-sm-8" data-campo="notas"></dd>
-        </dl>
+        <div class="row g-3">
+            <x-detalle-campo etiqueta="Personal" campo="personal" ancho="col-12" />
+            <x-detalle-campo etiqueta="Fecha" campo="fecha" />
+            <x-detalle-campo etiqueta="Hora de marcado" campo="hora" />
+            <x-detalle-campo etiqueta="Tipo" campo="tipo" />
+            <x-detalle-campo etiqueta="Turno" campo="turno" />
+            <x-detalle-campo etiqueta="Estado" campo="estado" />
+            <x-detalle-campo etiqueta="Notas" campo="notas" ancho="col-12" />
+        </div>
     </x-modal-detalle>
 
 @endsection

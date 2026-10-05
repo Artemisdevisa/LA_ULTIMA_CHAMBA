@@ -13,13 +13,7 @@ class UsuarioController extends Controller
     public function index(): View
     {
         return view('panel.usuariosRoles.usuarios.Index', [
-            'personal' => User::with(['personal.funcion'])
-                ->whereNotNull('personal_id')
-                ->orderBy('name')
-                ->get(),
-            'ciudadanos' => User::whereNull('personal_id')
-                ->orderBy('name')
-                ->get(),
+            'ciudadanos' => User::orderBy('name')->get(),
         ]);
     }
 

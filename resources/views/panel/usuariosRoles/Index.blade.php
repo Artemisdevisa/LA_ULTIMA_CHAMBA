@@ -53,7 +53,7 @@
     @php
         /** @var array<int, array{ruta: string, icono: string, titulo: string, descripcion: string, principal?: bool}> $catalogos */
         $catalogos = [
-            ['ruta' => 'panel.usuarios-roles.usuarios.index', 'icono' => 'bi-person-gear', 'titulo' => 'Usuarios', 'descripcion' => 'Cuentas de personal y de ciudadanos', 'principal' => true],
+            ['ruta' => 'panel.usuarios-roles.usuarios.index', 'icono' => 'bi-person-gear', 'titulo' => 'Usuarios', 'descripcion' => 'Cuentas de ciudadanos', 'principal' => true],
         ];
     @endphp
 

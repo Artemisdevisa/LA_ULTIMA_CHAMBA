@@ -13,7 +13,7 @@
 @props(['prefijo', 'opciones', 'etiqueta' => 'Personal'])
 
 <div data-selector-personal data-prefijo="{{ $prefijo }}" data-opciones="{{ json_encode($opciones) }}">
-    <label for="{{ $prefijo }}_personal_nombre" class="form-label">{{ $etiqueta }}</label>
+    <label for="{{ $prefijo }}_personal_nombre" class="form-label">{{ $etiqueta }} <span class="text-danger">*</span></label>
     <div class="position-relative">
         <input type="text" class="form-control" id="{{ $prefijo }}_personal_nombre"
                autocomplete="off" data-bloquear-al-editar required placeholder="Nombre o DNI...">

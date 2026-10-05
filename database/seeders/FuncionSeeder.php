@@ -13,14 +13,14 @@ class FuncionSeeder extends Seeder
     public function run(): void
     {
         $predefinidas = [
-            'Conductor' => ['Conduce la unidad recolectora.', true],
-            'Ayudante' => ['Acompaña al conductor en el recorrido.', true],
+            'Conductor' => 'Conduce la unidad recolectora.',
+            'Ayudante' => 'Acompaña al conductor en el recorrido.',
         ];
 
-        foreach ($predefinidas as $nombre => [$descripcion, $accesoApp]) {
+        foreach ($predefinidas as $nombre => $descripcion) {
             Funcion::updateOrCreate(
                 ['nombre' => $nombre],
-                ['descripcion' => $descripcion, 'es_predefinida' => true, 'acceso_app' => $accesoApp],
+                ['descripcion' => $descripcion, 'es_predefinida' => true, 'acceso_app' => true, 'requiere_cuenta' => true],
             );
         }
     }

@@ -36,7 +36,10 @@
                                 <x-boton-ver modal="modalPersonalVer" :registro="$persona->resumenParaDetalle()" />
 
                                 {{-- Solo los datos de la persona (sin las relaciones cargadas para el detalle). --}}
-                                <x-boton-editar modal="modalPersonal" :registro="array_merge($persona->attributesToArray(), ['activo' => (int) $persona->activo])" />
+                                <x-boton-editar modal="modalPersonal" :registro="array_merge($persona->attributesToArray(), [
+                                    'activo' => (int) $persona->activo,
+                                    'imagen_url' => $persona->urlImagen(),
+                                ])" />
 
                                 <x-boton-eliminar :ruta="route('panel.personal.listado.destroy', $persona)"
                                                   :nombre="$persona->nombre_completo" />

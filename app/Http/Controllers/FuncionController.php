@@ -23,7 +23,9 @@ class FuncionController extends Controller
         $datos = $request->validate([
             'nombre' => 'required|string|max:100|unique:funciones,nombre',
             'descripcion' => 'nullable|string|max:255',
+            'requiere_cuenta' => 'nullable|boolean',
         ]);
+        $datos['requiere_cuenta'] = $request->boolean('requiere_cuenta');
 
         Funcion::create($datos);
 
@@ -39,7 +41,9 @@ class FuncionController extends Controller
         $datos = $request->validate([
             'nombre' => ['required', 'string', 'max:100', Rule::unique('funciones', 'nombre')->ignore($funcion->id)],
             'descripcion' => 'nullable|string|max:255',
+            'requiere_cuenta' => 'nullable|boolean',
         ]);
+        $datos['requiere_cuenta'] = $request->boolean('requiere_cuenta');
 
         $funcion->update($datos);
 

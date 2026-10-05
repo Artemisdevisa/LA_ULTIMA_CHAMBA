@@ -49,7 +49,7 @@
             </div>
 
             <div class="col-12 col-md-4">
-                <label for="vacacion_anio" class="form-label">Año</label>
+                <label for="vacacion_anio" class="form-label">Año <span class="text-danger">*</span></label>
                 <input type="number" class="form-control @error('anio') is-invalid @enderror"
                        id="vacacion_anio" name="anio" data-defecto="{{ now()->year }}"
                        value="{{ old('anio', now()->year) }}" required>
@@ -59,7 +59,7 @@
             </div>
 
             <div class="col-12 col-md-6">
-                <label for="vacacion_fecha_inicio" class="form-label">Inicio</label>
+                <label for="vacacion_fecha_inicio" class="form-label">Inicio <span class="text-danger">*</span></label>
                 <input type="date" class="form-control @error('fecha_inicio') is-invalid @enderror"
                        id="vacacion_fecha_inicio" name="fecha_inicio" value="{{ old('fecha_inicio') }}" required>
                 @error('fecha_inicio')
@@ -68,7 +68,7 @@
             </div>
 
             <div class="col-12 col-md-6">
-                <label for="vacacion_fecha_fin" class="form-label">Fin</label>
+                <label for="vacacion_fecha_fin" class="form-label">Fin <span class="text-danger">*</span></label>
                 <input type="date" class="form-control @error('fecha_fin') is-invalid @enderror"
                        id="vacacion_fecha_fin" name="fecha_fin" value="{{ old('fecha_fin') }}" required>
                 @error('fecha_fin')
@@ -88,22 +88,13 @@
 
     {{-- Modal para ver el detalle de las vacaciones --}}
     <x-modal-detalle id="modalVacacionVer" titulo="Detalle de las vacaciones">
-        <dl class="row mb-0">
-            <dt class="col-sm-5">Personal</dt>
-            <dd class="col-sm-7" data-campo="personal"></dd>
-
-            <dt class="col-sm-5">Año</dt>
-            <dd class="col-sm-7" data-campo="anio"></dd>
-
-            <dt class="col-sm-5">Días programados</dt>
-            <dd class="col-sm-7" data-campo="programados"></dd>
-
-            <dt class="col-sm-5">Días pendientes</dt>
-            <dd class="col-sm-7" data-campo="pendientes"></dd>
-
-            <dt class="col-sm-5">Periodo</dt>
-            <dd class="col-sm-7" data-campo="periodo"></dd>
-        </dl>
+        <div class="row g-3">
+            <x-detalle-campo etiqueta="Personal" campo="personal" ancho="col-12" />
+            <x-detalle-campo etiqueta="Año" campo="anio" />
+            <x-detalle-campo etiqueta="Periodo" campo="periodo" />
+            <x-detalle-campo etiqueta="Días programados" campo="programados" />
+            <x-detalle-campo etiqueta="Días pendientes" campo="pendientes" />
+        </div>
     </x-modal-detalle>
 
 @endsection

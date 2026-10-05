@@ -7,11 +7,13 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[Fillable(['name', 'email', 'password', 'personal_id', 'activo'])]
+/**
+ * Cuenta de un ciudadano. El personal (trabajadores) inicia sesión aparte, con el modelo Personal.
+ */
+#[Fillable(['name', 'email', 'password', 'activo'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -30,15 +32,5 @@ class User extends Authenticatable
             'password' => 'hashed',
             'activo' => 'boolean',
         ];
-    }
-
-    public function puedeEntrarAlPanelWeb(): bool
-    {
-        return $this->personal !== null && ! $this->personal->funcion->acceso_app;
-    }
-
-    public function personal(): BelongsTo
-    {
-        return $this->belongsTo(Personal::class)->withTrashed();
     }
 }

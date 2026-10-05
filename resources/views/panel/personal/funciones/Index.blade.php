@@ -100,7 +100,7 @@
         <input type="hidden" id="es_predefinida" name="es_predefinida">
 
         <div class="mb-3">
-            <label for="nombre" class="form-label">Nombre</label>
+            <label for="nombre" class="form-label">Nombre <span class="text-danger">*</span></label>
             <input type="text" class="form-control @error('nombre') is-invalid @enderror"
                 id="nombre" name="nombre" maxlength="100" value="{{ old('nombre') }}" required>
             @error('nombre')
@@ -118,29 +118,24 @@
             @enderror
         </div>
 
+        <div class="form-check form-switch mt-3">
+            <input class="form-check-input" type="checkbox" role="switch" id="requiere_cuenta"
+                   name="requiere_cuenta" value="1" data-defecto="0">
+            <label class="form-check-label" for="requiere_cuenta">¿El personal con esta función necesita cuenta de acceso?</label>
+        </div>
+
     </x-modal-crear-editar>
     
     {{-- Modal para ver los detalles de una función --}}
     <x-modal-detalle id="modalFuncionVer" titulo="Detalle de la función">
-        <dl class="row mb-0">
-            <dt class="col-sm-4">Nombre</dt>
-            <dd class="col-sm-8" data-campo="nombre"></dd>
-
-            <dt class="col-sm-4">Descripción</dt>
-            <dd class="col-sm-8" data-campo="descripcion"></dd>
-
-            <dt class="col-sm-4">Tipo</dt>
-            <dd class="col-sm-8" data-campo="tipo"></dd>
-
-            <dt class="col-sm-4">Personal asignado</dt>
-            <dd class="col-sm-8" data-campo="personal"></dd>
-
-            <dt class="col-sm-4">Creada el</dt>
-            <dd class="col-sm-8" data-campo="creada"></dd>
-
-            <dt class="col-sm-4">Actualizada el</dt>
-            <dd class="col-sm-8" data-campo="actualizada"></dd>
-        </dl>
+        <div class="row g-3">
+            <x-detalle-campo etiqueta="Nombre" campo="nombre" />
+            <x-detalle-campo etiqueta="Tipo" campo="tipo" />
+            <x-detalle-campo etiqueta="Descripción" campo="descripcion" ancho="col-12" />
+            <x-detalle-campo etiqueta="Personal asignado" campo="personal" />
+            <x-detalle-campo etiqueta="Creada el" campo="creada" />
+            <x-detalle-campo etiqueta="Actualizada el" campo="actualizada" ancho="col-12" />
+        </div>
     </x-modal-detalle>
 
 

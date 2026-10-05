@@ -94,7 +94,7 @@
                 <x-selector-personal prefijo="contrato" :opciones="$opcionesPersonal" />
             </div>
             <div class="col-12 col-md-6">
-                <label for="contrato_tipo" class="form-label">Tipo de contrato</label>
+                <label for="contrato_tipo" class="form-label">Tipo de contrato <span class="text-danger">*</span></label>
                 <select class="form-select @error('tipo') is-invalid @enderror"
                         id="contrato_tipo" name="tipo" required>
                     <option value="">Seleccione...</option>
@@ -107,7 +107,7 @@
                 @enderror
             </div>
             <div class="col-12 col-md-6">
-                <label for="contrato_fecha_inicio" class="form-label">Fecha de inicio</label>
+                <label for="contrato_fecha_inicio" class="form-label">Fecha de inicio <span class="text-danger">*</span></label>
                 <input type="date" class="form-control @error('fecha_inicio') is-invalid @enderror"
                     id="contrato_fecha_inicio" name="fecha_inicio" value="{{ old('fecha_inicio') }}" required>
                 @error('fecha_inicio')
@@ -115,7 +115,7 @@
                 @enderror
             </div>
             <div class="col-12 col-md-6" id="grupo_fecha_termino">
-                <label for="contrato_fecha_termino" class="form-label">Fecha de término <span class="texto-suave fw-normal">(solo temporal, máximo 3 meses)</span></label>
+                <label for="contrato_fecha_termino" class="form-label">Fecha de término <span class="text-danger">*</span> <span class="texto-suave fw-normal">(solo temporal, máximo 3 meses)</span></label>
                 <input type="date" class="form-control @error('fecha_termino') is-invalid @enderror"
                     id="contrato_fecha_termino" name="fecha_termino" value="{{ old('fecha_termino') }}">
                 @error('fecha_termino')
@@ -123,7 +123,7 @@
                 @enderror
             </div>
             <div class="col-12 col-md-6">
-                <label for="contrato_salario" class="form-label">Salario (S/)</label>
+                <label for="contrato_salario" class="form-label">Salario (S/) <span class="text-danger">*</span></label>
                 <input type="number" step="0.01" min="0" class="form-control @error('salario') is-invalid @enderror"
                     id="contrato_salario" name="salario" value="{{ old('salario') }}" required>
                 @error('salario')
@@ -149,28 +149,15 @@
     </x-modal-crear-editar>
 
     <x-modal-detalle id="modalContratoVer" titulo="Detalle del contrato">
-            <dl class="row mb-0">
-                <dt class="col-sm-4">Personal</dt>
-                <dd class="col-sm-8" data-campo="personal"></dd>
-
-                <dt class="col-sm-4">DNI</dt>
-                <dd class="col-sm-8" data-campo="dni"></dd>
-
-                <dt class="col-sm-4">Tipo</dt>
-                <dd class="col-sm-8" data-campo="tipo"></dd>
-
-                <dt class="col-sm-4">Inicio</dt>
-                <dd class="col-sm-8" data-campo="inicio"></dd>
-
-                <dt class="col-sm-4">Término</dt>
-                <dd class="col-sm-8" data-campo="termino"></dd>
-
-                <dt class="col-sm-4">Salario</dt>
-                <dd class="col-sm-8" data-campo="salario"></dd>
-
-                <dt class="col-sm-4">Período de prueba</dt>
-                <dd class="col-sm-8" data-campo="periodo"></dd>
-            </dl>
+            <div class="row g-3">
+                <x-detalle-campo etiqueta="Personal" campo="personal" ancho="col-12" />
+                <x-detalle-campo etiqueta="DNI" campo="dni" />
+                <x-detalle-campo etiqueta="Tipo" campo="tipo" />
+                <x-detalle-campo etiqueta="Inicio" campo="inicio" />
+                <x-detalle-campo etiqueta="Término" campo="termino" />
+                <x-detalle-campo etiqueta="Salario" campo="salario" />
+                <x-detalle-campo etiqueta="Período de prueba" campo="periodo" />
+            </div>
         </x-modal-detalle>
 
 

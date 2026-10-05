@@ -18,41 +18,29 @@ class UsuariosDePruebaSeeder extends Seeder
     {
         $funcion = Funcion::firstOrCreate(
             ['nombre' => 'Administrador'],
-            ['descripcion' => 'Administra el sistema y sus módulos.'],
+            ['descripcion' => 'Administra el sistema y sus módulos.', 'requiere_cuenta' => true],
         );
 
-        $personal = Personal::updateOrCreate(['dni' => '00000000'], [
+        Personal::updateOrCreate(['dni' => '00000000'], [
             'nombres' => 'Admin',
             'apellido_paterno' => 'Sistema',
             'apellido_materno' => '',
             'email' => 'admin@muni.gob',
             'fecha_nacimiento' => '1990-01-01',
             'funcion_id' => $funcion->id,
-        ]);
-
-        $admin = User::updateOrCreate(['email' => 'admin@muni.gob'], [
-            'name' => 'Administrador',
             'password' => 'Admin123!',
-            'personal_id' => $personal->id,
             'activo' => true,
         ]);
 
+        // Conductores y ayudantes también tienen cuenta, para la app.
         Personal::whereHas('funcion', fn ($consulta) => $consulta->where('acceso_app', true))
             ->get()
-            ->each(function (Personal $persona) {
-                User::updateOrCreate(['email' => $persona->email], [
-                    'name' => trim($persona->nombres.' '.$persona->apellido_paterno),
-                    'password' => 'Personal123!',
-                    'personal_id' => $persona->id,
-                    'activo' => true,
-                ]);
-            });
+            ->each(fn (Personal $persona) => $persona->update(['password' => 'Personal123!']));
 
         foreach (self::CIUDADANOS as [$nombre, $correo]) {
             User::updateOrCreate(['email' => $correo], [
                 'name' => $nombre,
                 'password' => 'Ciudadano123!',
-                'personal_id' => null,
                 'activo' => true,
             ]);
         }

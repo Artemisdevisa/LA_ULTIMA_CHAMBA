@@ -5,13 +5,16 @@ namespace App\Models;
 use Database\Factories\PersonalFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 
-class Personal extends Model
+/**
+ * El personal (trabajadores) inicia sesión con su propia cuenta: esta es la tabla de
+ * autenticación del panel. Los ciudadanos tienen su cuenta aparte, en el modelo User.
+ */
+class Personal extends Authenticatable
 {
     /** @use HasFactory<PersonalFactory> */
     use HasFactory, SoftDeletes;
@@ -58,14 +61,24 @@ class Personal extends Model
         'imagen',
         'funcion_id',
         'activo',
+        'password',
     ];
+
+    /** @var list<string> */
+    protected $hidden = ['password', 'remember_token'];
 
     protected function casts(): array
     {
         return [
             'fecha_nacimiento' => 'date:Y-m-d',
             'activo' => 'boolean',
+            'password' => 'hashed',
         ];
+    }
+
+    public function puedeEntrarAlPanelWeb(): bool
+    {
+        return ! $this->funcion->acceso_app;
     }
 
     public function funcion(): BelongsTo
@@ -86,11 +99,6 @@ class Personal extends Model
     public function vacaciones(): HasMany
     {
         return $this->hasMany(Vacacion::class);
-    }
-
-    public function usuario(): HasOne
-    {
-        return $this->hasOne(User::class);
     }
 
     public function scopeOrdenado(Builder $consulta): Builder

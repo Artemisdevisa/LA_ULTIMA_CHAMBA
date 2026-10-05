@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Personal;
 use App\Models\User;
 
 return [
@@ -16,8 +17,9 @@ return [
     */
 
     'defaults' => [
-        'guard' => env('AUTH_GUARD', 'web'),
-        'passwords' => env('AUTH_PASSWORD_BROKER', 'users'),
+        // El panel solo lo usa el personal (trabajadores); los ciudadanos no tienen login aquí.
+        'guard' => env('AUTH_GUARD', 'personal'),
+        'passwords' => env('AUTH_PASSWORD_BROKER', 'personal'),
     ],
 
     /*
@@ -41,6 +43,11 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+        ],
+
+        'personal' => [
+            'driver' => 'session',
+            'provider' => 'personal',
         ],
     ],
 
@@ -67,10 +74,10 @@ return [
             'model' => env('AUTH_MODEL', User::class),
         ],
 
-        // 'users' => [
-        //     'driver' => 'database',
-        //     'table' => 'users',
-        // ],
+        'personal' => [
+            'driver' => 'eloquent',
+            'model' => Personal::class,
+        ],
     ],
 
     /*
@@ -95,6 +102,13 @@ return [
     'passwords' => [
         'users' => [
             'provider' => 'users',
+            'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            'expire' => 60,
+            'throttle' => 60,
+        ],
+
+        'personal' => [
+            'provider' => 'personal',
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
             'expire' => 60,
             'throttle' => 60,
