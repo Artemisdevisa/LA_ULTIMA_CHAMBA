@@ -9,7 +9,14 @@ class TipoVehiculo extends Model
 {
     protected $table = 'tipo_vehiculo';
 
-    protected $fillable = ['nombre', 'descripcion'];
+    protected $fillable = ['nombre', 'descripcion', 'estado'];
+
+    protected function casts(): array
+    {
+        return [
+            'estado' => 'boolean',
+        ];
+    }
 
     public function vehiculos(): HasMany
     {

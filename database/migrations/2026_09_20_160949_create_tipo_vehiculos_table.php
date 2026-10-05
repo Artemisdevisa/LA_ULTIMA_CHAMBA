@@ -16,6 +16,7 @@ return new class extends Migration
             $table->string('nombre', 50)->unique();
             $table->string('descripcion', 255)->nullable();
             $table->timestamps();
+            $table->boolean('estado')->default(true);
         });
     }
 
