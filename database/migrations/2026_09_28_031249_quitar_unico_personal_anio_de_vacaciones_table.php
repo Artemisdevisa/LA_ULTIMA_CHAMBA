@@ -9,6 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('vacaciones', function (Blueprint $table) {
+            $table->index('personal_id');
             $table->dropUnique(['personal_id', 'anio']);
         });
     }

@@ -13,6 +13,7 @@ return new class extends Migration
         DB::table('asistencias')->where('estado', 'falta')->update(['estado' => 'ausente', 'hora_marcado' => null]);
 
         Schema::table('asistencias', function (Blueprint $table) {
+            $table->index('personal_id');
             $table->dropUnique(['personal_id', 'fecha']);
             $table->string('tipo', 10)->nullable()->after('hora_marcado');
             $table->foreignId('turno_id')->nullable()->after('tipo')->constrained('turnos')->nullOnDelete();

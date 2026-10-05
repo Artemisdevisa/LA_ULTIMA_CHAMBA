@@ -2,103 +2,63 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\TipoVehiculo;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\View\View;
 
 class TipoVehiculoController extends Controller
 {
     /**
-     * Listado paginado con búsqueda por nombre.
+     * Display a listing of the resource.
      */
-    public function index(Request $request): View
+    public function index()
     {
-        // Filtros de la URL, ej: ?buscar=compactador&filas=10
-        $buscar = trim((string) $request->input('buscar'));
-        $filas = $request->integer('filas');
-        $filas = $filas > 0 ? min($filas, 100) : 10;
-
-        // select * from tipo_vehiculo
-        $consulta = TipoVehiculo::query();
-
-        // ... where nombre like '%compactador%'
-        if ($buscar !== '') {
-            $consulta->where('nombre', 'like', "%{$buscar}%");
-        }
-
-        // ... order by created_at desc limit 10  (aquí se ejecuta)
-        $tipos = $consulta->latest()->paginate($filas)->withQueryString();
-
-        return view('panel.vehiculos.tipos.Index', [
-            'tipos' => $tipos,
-        ]);
+        //
     }
 
     /**
-     * Registra un tipo nuevo.
+     * Show the form for creating a new resource.
      */
-    public function store(Request $request): RedirectResponse
+    public function create()
     {
-        TipoVehiculo::create($this->datosValidados($request));
-
-        return redirect()
-            ->route('panel.vehiculos.tipos')
-            ->with('exito', 'Tipo registrado correctamente.');
+        //
     }
 
     /**
-     * Actualiza el tipo indicado.
+     * Store a newly created resource in storage.
      */
-    public function update(Request $request, TipoVehiculo $tipo): RedirectResponse
+    public function store(Request $request)
     {
-        $tipo->update($this->datosValidados($request, $tipo));
-
-        return redirect()
-            ->route('panel.vehiculos.tipos')
-            ->with('exito', 'Tipo actualizado correctamente.');
+        //
     }
 
     /**
-     * Invierte el estado del tipo: Activo pasa a Inactivo y viceversa.
+     * Display the specified resource.
      */
-    public function cambiarEstado(TipoVehiculo $tipo): RedirectResponse
+    public function show(string $id)
     {
-        $tipo->update(['estado' => ! $tipo->estado]);
-
-        return back()->with('exito', 'Estado actualizado correctamente.');
+        //
     }
 
     /**
-     * Elimina el tipo indicado, solo si ningún vehículo lo usa.
+     * Show the form for editing the specified resource.
      */
-    public function destroy(TipoVehiculo $tipo): RedirectResponse
+    public function edit(string $id)
     {
-        if ($tipo->vehiculos()->exists()) {
-            return redirect()
-                ->route('panel.vehiculos.tipos')
-                ->with('error', 'No se puede eliminar: hay vehículos de este tipo.');
-        }
-
-        $tipo->delete();
-
-        return redirect()
-            ->route('panel.vehiculos.tipos')
-            ->with('exito', 'Tipo eliminado correctamente.');
+        //
     }
 
     /**
-     * Reglas compartidas por el registro y la edición.
-     *
-     * @return array<string, mixed>
+     * Update the specified resource in storage.
      */
-    private function datosValidados(Request $request, ?TipoVehiculo $tipo = null): array
+    public function update(Request $request, string $id)
     {
-        $nombreUnico = 'unique:tipo_vehiculo,nombre'.($tipo ? ','.$tipo->id : '');
+        //
+    }
 
-        return $request->validate([
-            'nombre' => ['required', 'string', 'max:255', $nombreUnico],
-            'descripcion' => ['required', 'string', 'max:255'],
-        ]);
+    /**
+     * Remove the specified resource from storage.
+     */
+    public function destroy(string $id)
+    {
+        //
     }
 }

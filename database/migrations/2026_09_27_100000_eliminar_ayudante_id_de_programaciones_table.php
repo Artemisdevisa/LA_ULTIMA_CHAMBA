@@ -37,6 +37,7 @@ return new class extends Migration
         } else {
             Schema::table('programaciones', function (Blueprint $table) {
                 $table->dropForeign(['ayudante_id']);
+                $table->index('turno_id');
                 $table->dropUnique('prog_turno_veh_cond_ayud_inicio_uq');
                 $table->dropColumn('ayudante_id');
                 $table->text('dias_semana')->change();

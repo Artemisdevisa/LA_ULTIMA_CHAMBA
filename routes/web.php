@@ -14,7 +14,6 @@ use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\ProgramacionController;
 use App\Http\Controllers\ProvinciaController;
 use App\Http\Controllers\RecorridoController;
-use App\Http\Controllers\TipoVehiculoController;
 use App\Http\Controllers\TurnoController;
 use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\VacacionController;
@@ -57,13 +56,6 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::post('/colores', [ColorVehiculoController::class, 'store'])->name('colores.store');
         Route::put('/colores/{color}', [ColorVehiculoController::class, 'update'])->name('colores.update');
         Route::delete('/colores/{color}', [ColorVehiculoController::class, 'destroy'])->name('colores.destroy');
-
-        //
-        Route::get('/tipos', [TipoVehiculoController::class, 'index'])->name('tipos');
-        Route::post('/tipos', [TipoVehiculoController::class, 'store'])->name('tipos.store');
-        Route::put('/tipos/{tipo}', [TipoVehiculoController::class, 'update'])->name('tipos.update');
-        Route::delete('/tipos/{tipo}', [TipoVehiculoController::class, 'destroy'])->name('tipos.destroy');
-        Route::patch('/tipos/{tipo}/estado', [TipoVehiculoController::class, 'cambiarEstado'])->name('tipos.estado');
     });
 
     Route::prefix('personal')->name('personal.')->group(function () {
