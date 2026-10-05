@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\ColorVehiculo;
-use App\Models\Modelo;
 use App\Models\Marca;
+use App\Models\Modelo;
 use App\Models\TipoVehiculo;
 use App\Models\Vehiculo;
 use Illuminate\Http\RedirectResponse;
@@ -92,6 +92,12 @@ class VehiculoController extends Controller
      */
     public function destroy(Vehiculo $vehiculo): RedirectResponse
     {
+        if ($vehiculo->programaciones()->exists()) {
+            return redirect()
+                ->route('panel.vehiculos.listado')
+                ->with('error', 'No se puede eliminar: el vehículo tiene programaciones.');
+        }
+
         Storage::disk('public')->delete($vehiculo->imagenes()->pluck('imagen')->all());
         $vehiculo->delete();
 
@@ -109,7 +115,7 @@ class VehiculoController extends Controller
     {
         $placaUnica = 'unique:vehicle,placa'.($vehiculo ? ','.$vehiculo->id : '');
 
-        // La placa se guarda en mayúsculas: abc-123 => ABC-123
+        // La placa se guarda en mayúsculas: abc123 => ABC123
         $request->merge(['placa' => strtoupper(trim((string) $request->input('placa')))]);
 
         // Formatos válidos: ABC123, A1B 123 y A1B 12C

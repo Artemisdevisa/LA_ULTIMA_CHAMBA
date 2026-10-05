@@ -215,7 +215,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="text-center texto-suave py-4">
+                            <td colspan="9" class="text-center texto-suave py-4">
                                 @if (request('buscar') || request('tipo'))
                                     Ningún vehículo coincide con la búsqueda.
                                 @else
@@ -339,6 +339,13 @@
                 title: @json(session('exito')),
                 timer: 2200,
                 showConfirmButton: false,
+            });
+        @endif
+
+        @if (session('error'))
+            Swal.fire({
+                icon: 'error',
+                title: @json(session('error')),
             });
         @endif
 
