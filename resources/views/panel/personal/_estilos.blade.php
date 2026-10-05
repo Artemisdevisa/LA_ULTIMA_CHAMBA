@@ -109,4 +109,34 @@
         color: var(--color-muted);
         border-color: var(--color-border);
     }
+    /* ---------- Buscador de personal (sugerencias) ---------- */
+    .lista-sugerencias {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        z-index: 20;
+        margin-top: .25rem;
+        max-height: 220px;
+        overflow-y: auto;
+        background-color: var(--color-white);
+        border: 1px solid var(--color-border);
+        border-radius: .5rem;
+        box-shadow: 0 .5rem 1rem rgba(15, 23, 42, .1);
+    }
+
+    .lista-sugerencias button {
+        display: block;
+        width: 100%;
+        padding: .5rem .85rem;
+        text-align: left;
+        background: none;
+        border: 0;
+        font-size: .9rem;
+    }
+
+    .lista-sugerencias button:hover,
+    .lista-sugerencias button:focus {
+        background-color: var(--color-light-bg);
+    }
 </style>

@@ -85,6 +85,14 @@
             </div>
 
             <div class="col-12 col-md-3">
+                <label for="persona_telefono" class="form-label">Teléfono <span class="texto-suave fw-normal">(opcional)</span></label>
+                <input type="text" class="form-control @error('telefono') is-invalid @enderror"
+                       id="persona_telefono" name="telefono" maxlength="9" pattern="\d{9}" inputmode="numeric"
+                       data-validar-en-vivo value="{{ old('telefono') }}">
+                <div class="invalid-feedback">@error('telefono'){{ $message }}@else Debe tener 9 dígitos.@enderror</div>
+            </div>
+
+            <div class="col-12 col-md-3">
                 <label for="persona_fecha_nacimiento" class="form-label">Fecha de nacimiento</label>
                 <input type="date" class="form-control @error('fecha_nacimiento') is-invalid @enderror"
                        id="persona_fecha_nacimiento" name="fecha_nacimiento" max="{{ now()->subYears(18)->toDateString() }}"
@@ -108,6 +116,27 @@
                     @endforeach
                 </select>
                 @error('funcion_id')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <div class="col-12 col-md-3">
+                <label for="persona_activo" class="form-label">Estado</label>
+                <select class="form-select @error('activo') is-invalid @enderror" id="persona_activo" name="activo" required>
+                    <option value="1" @selected(old('activo', '1') === '1')>Activo</option>
+                    <option value="0" @selected(old('activo') === '0')>Inactivo</option>
+                </select>
+                @error('activo')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <div class="col-12 col-md-3">
+                <label for="persona_password" class="form-label">Contraseña</label>
+                <input type="password" class="form-control @error('password') is-invalid @enderror"
+                       id="persona_password" name="password" minlength="6" autocomplete="new-password">
+                <div class="form-text">Mínimo 6 caracteres. Al editar, déjala vacía para conservar la actual.</div>
+                @error('password')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
             </div>
@@ -160,16 +189,17 @@
             </div>
 
             <div class="col-12">
-                <label for="persona_direccion" class="form-label">Dirección <span class="texto-suave fw-normal">(opcional)</span></label>
+                <label for="persona_direccion" class="form-label">Dirección</label>
                 <input type="text" class="form-control @error('direccion') is-invalid @enderror"
-                       id="persona_direccion" name="direccion" maxlength="255" value="{{ old('direccion') }}">
+                       id="persona_direccion" name="direccion" maxlength="255" minlength="10" value="{{ old('direccion') }}" required>
+                <div class="form-text">Dirección completa, mínimo 10 caracteres.</div>
                 @error('direccion')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
             </div>
 
             <div class="col-12">
-                <label for="persona_imagen" class="form-label">Foto <span class="texto-suave fw-normal">(opcional)</span></label>
+                <label for="persona_imagen" class="form-label">Foto</label>
                 <input type="file" accept="image/jpeg,image/png,image/webp"
                        class="form-control @error('imagen') is-invalid @enderror"
                        id="persona_imagen" name="imagen">

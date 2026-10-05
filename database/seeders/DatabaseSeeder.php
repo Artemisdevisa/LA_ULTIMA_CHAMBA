@@ -14,6 +14,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             FuncionSeeder::class,
             ZonaGeograficaSeeder::class,
+            TurnoSeeder::class,
             DatosDePruebaSeeder::class,
             UsuariosDePruebaSeeder::class,
         ]);

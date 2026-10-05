@@ -14,7 +14,6 @@ use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\ProgramacionController;
 use App\Http\Controllers\ProvinciaController;
 use App\Http\Controllers\RecorridoController;
-use App\Http\Controllers\RolController;
 use App\Http\Controllers\TipoVehiculoController;
 use App\Http\Controllers\TurnoController;
 use App\Http\Controllers\UsuarioController;
@@ -83,11 +82,13 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::resource('contratos', ContratoController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['contratos' => 'contrato']);
+        Route::patch('/contratos/{contrato}/estado', [ContratoController::class, 'cambiarEstado'])->name('contratos.estado');
 
         Route::resource('vacaciones', VacacionController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['vacaciones' => 'vacacion']);
 
+        Route::get('/asistencias/resumen', [AsistenciaController::class, 'resumen'])->name('asistencias.resumen');
         Route::resource('asistencias', AsistenciaController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['asistencias' => 'asistencia']);
@@ -138,17 +139,9 @@ Route::prefix('panel')->name('panel.')->group(function () {
     Route::prefix('usuarios-roles')->name('usuarios-roles.')->group(function () {
         Route::view('/', 'panel.usuariosRoles.Index')->name('index');
 
-        Route::resource('roles', RolController::class)
-            ->only(['index', 'store', 'update', 'destroy'])
-            ->parameters(['roles' => 'rol']);
-        Route::patch('roles/{rol}/estado', [RolController::class, 'cambiarEstado'])->name('roles.estado');
-
         Route::get('usuarios', [UsuarioController::class, 'index'])->name('usuarios.index');
-        Route::post('usuarios', [UsuarioController::class, 'store'])->name('usuarios.store');
-        Route::put('usuarios/{usuario}', [UsuarioController::class, 'actualizarDatos'])->name('usuarios.update');
         Route::patch('usuarios/{usuario}/estado', [UsuarioController::class, 'alternarEstado'])->name('usuarios.estado');
 
-        Route::put('usuarios/{usuario}/roles', [UsuarioController::class, 'actualizarRoles'])->name('usuarios.roles.update');
     });
 
     Route::view('/resenas', 'panel.EnConstruccion', [

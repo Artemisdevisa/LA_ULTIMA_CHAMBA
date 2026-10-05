@@ -84,7 +84,7 @@
                         continue;
                     }
                     if (control.type === 'checkbox' || control.type === 'radio') {
-                        control.checked = false;
+                        control.checked = control.dataset.defecto === '1';
                     } else if (control.type !== 'file') {
                         control.value = control.dataset.defecto ?? '';
                     }

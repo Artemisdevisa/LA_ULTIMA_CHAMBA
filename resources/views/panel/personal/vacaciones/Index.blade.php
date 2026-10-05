@@ -43,20 +43,9 @@
 
         <div class="row g-3">
             <div class="col-12 col-md-8">
-                <label for="vacacion_personal_id" class="form-label">Personal</label>
-                <select class="form-select @error('personal_id') is-invalid @enderror"
-                        id="vacacion_personal_id" name="personal_id" data-bloquear-al-editar required>
-                    <option value="">Seleccione...</option>
-                    @foreach ($personal as $persona)
-                        <option value="{{ $persona->id }}" @selected((string) old('personal_id') === (string) $persona->id)>
-                            {{ $persona->nombre_completo }}
-                        </option>
-                    @endforeach
-                </select>
+                @php($opcionesPersonal = $personal->map(fn ($persona) => ['id' => $persona->id, 'nombre' => $persona->nombre_completo, 'dni' => $persona->dni])->values()->all())
+                <x-selector-personal prefijo="vacacion" :opciones="$opcionesPersonal" />
                 <div class="form-text">Solo el personal nombrado o con contrato permanente.</div>
-                @error('personal_id')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
             </div>
 
             <div class="col-12 col-md-4">

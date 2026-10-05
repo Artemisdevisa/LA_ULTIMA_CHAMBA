@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Contrato;
 use App\Models\Personal;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ContratoController extends Controller
 {
@@ -32,7 +34,13 @@ class ContratoController extends Controller
             'tipo' => ['required', Rule::in(Contrato::TIPOS)],
             'fecha_inicio' => ['required', 'date'],
             'fecha_termino' => $this->reglaDeTermino($request),
+            'salario' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
+            'periodo_prueba_meses' => ['nullable', 'integer', 'min:1', 'max:6'],
         ]);
+        $datos = $this->sinFechaDeTerminoSiNoEsTemporal($datos);
+        $datos['activo'] = $request->boolean('activo');
+        $this->validarPeriodo($datos['personal_id'], $datos['tipo'], $datos['fecha_inicio'], $datos['fecha_termino'] ?? null);
+
         Contrato::create($datos);
 
         return redirect()->route('panel.personal.contratos.index')->with('exito', 'Contrato registrado correctamente.');
@@ -47,7 +55,13 @@ class ContratoController extends Controller
             'tipo' => ['required', Rule::in(Contrato::TIPOS)],
             'fecha_inicio' => ['required', 'date'],
             'fecha_termino' => $this->reglaDeTermino($request),
+            'salario' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
+            'periodo_prueba_meses' => ['nullable', 'integer', 'min:1', 'max:6'],
         ]);
+        $datos = $this->sinFechaDeTerminoSiNoEsTemporal($datos);
+        $datos['activo'] = $request->boolean('activo');
+        $this->validarPeriodo($contrato->personal_id, $datos['tipo'], $datos['fecha_inicio'], $datos['fecha_termino'] ?? null, $contrato);
+
         $contrato->update($datos);
 
         return redirect()->route('panel.personal.contratos.index')->with('exito', 'Contrato actualizado correctamente.');
@@ -61,6 +75,54 @@ class ContratoController extends Controller
         $contrato->delete();
 
         return redirect()->route('panel.personal.contratos.index')->with('exito', 'Contrato eliminado correctamente.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private function sinFechaDeTerminoSiNoEsTemporal(array $datos): array
+    {
+        if ($datos['tipo'] !== Contrato::TIPO_EVENTUAL) {
+            $datos['fecha_termino'] = null;
+        }
+
+        return $datos;
+    }
+
+    private function validarPeriodo(int $personalId, string $tipo, string $inicio, ?string $termino, ?Contrato $contrato = null): void
+    {
+        $otrosContratos = Contrato::where('personal_id', $personalId)->where('activo', true)
+            ->when($contrato, fn ($consulta) => $consulta->whereKeyNot($contrato->id));
+
+        if ((clone $otrosContratos)->seSolapaCon($inicio, $termino)->exists()) {
+            throw ValidationException::withMessages([
+                'fecha_inicio' => 'La persona ya tiene un contrato vigente en esas fechas.',
+            ]);
+        }
+
+        $eventualReciente = $tipo === Contrato::TIPO_EVENTUAL
+            ? (clone $otrosContratos)->eventualTerminadoAntesDe($inicio)->orderByDesc('fecha_termino')->first()
+            : null;
+
+        if ($eventualReciente) {
+            $puedeContratarDesde = $eventualReciente->fecha_termino->addMonths(Contrato::MESES_DE_ESPERA_TRAS_EVENTUAL)->format('d/m/Y');
+
+            throw ValidationException::withMessages([
+                'fecha_inicio' => "Su contrato eventual terminó el {$eventualReciente->fecha_termino->format('d/m/Y')}. Puede volver a contratarse desde el {$puedeContratarDesde}.",
+            ]);
+        }
+    }
+
+    public function cambiarEstado(Request $request, Contrato $contrato): RedirectResponse|JsonResponse
+    {
+        $contrato->update(['activo' => ! $contrato->activo]);
+
+        if ($request->wantsJson()) {
+            return response()->json(['activo' => $contrato->activo]);
+        }
+
+        return back()->with('exito', $contrato->activo ? 'Contrato activado correctamente.' : 'Contrato desactivado correctamente.');
     }
 
     /**

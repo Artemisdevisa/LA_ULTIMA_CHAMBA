@@ -27,6 +27,14 @@ class AuthController extends Controller
             return back()->withErrors(['email' => 'Correo o contraseña incorrectos.'])->onlyInput('email');
         }
 
+        if (! Auth::user()->puedeEntrarAlPanelWeb()) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return back()->withErrors(['email' => 'Esta cuenta no tiene acceso al panel web.'])->onlyInput('email');
+        }
+
         $request->session()->regenerate();
 
         return redirect()->intended(route('panel.dashboard'));

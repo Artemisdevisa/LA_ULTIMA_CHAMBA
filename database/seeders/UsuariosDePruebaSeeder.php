@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use App\Models\Funcion;
 use App\Models\Personal;
-use App\Models\Rol;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -31,15 +30,23 @@ class UsuariosDePruebaSeeder extends Seeder
             'funcion_id' => $funcion->id,
         ]);
 
-        $rol = Rol::firstOrCreate(['nombre' => 'Administrador'], ['descripcion' => 'Acceso total al panel.']);
-
         $admin = User::updateOrCreate(['email' => 'admin@muni.gob'], [
             'name' => 'Administrador',
             'password' => 'Admin123!',
             'personal_id' => $personal->id,
             'activo' => true,
         ]);
-        $admin->roles()->syncWithoutDetaching([$rol->id]);
+
+        Personal::whereHas('funcion', fn ($consulta) => $consulta->where('acceso_app', true))
+            ->get()
+            ->each(function (Personal $persona) {
+                User::updateOrCreate(['email' => $persona->email], [
+                    'name' => trim($persona->nombres.' '.$persona->apellido_paterno),
+                    'password' => 'Personal123!',
+                    'personal_id' => $persona->id,
+                    'activo' => true,
+                ]);
+            });
 
         foreach (self::CIUDADANOS as [$nombre, $correo]) {
             User::updateOrCreate(['email' => $correo], [

@@ -34,6 +34,8 @@
                         <th scope="col">Tipo</th>
                         <th scope="col">Inicio</th>
                         <th scope="col">Término</th>
+                        <th scope="col">Salario</th>
+                        <th scope="col">Estado</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
@@ -41,17 +43,23 @@
                     @forelse ($contratos as $contrato)
                         <tr>
                             <td class="fw-bold">{{ $contrato->personal->nombre_completo}}</td>
-                            <td>{{ ucfirst($contrato->tipo) }}</td>
+                            <td>{{ \App\Models\Contrato::etiquetaTipo($contrato->tipo) }}</td>
                             <td>{{ $contrato->fecha_inicio->format('d/m/Y') }}</td>
                             <td>{{ $contrato->fecha_termino?->format('d/m/Y') ?? '—' }}</td>
+                            <td>{{ $contrato->salario !== null ? 'S/ '.number_format($contrato->salario, 2) : '—' }}</td>
+                            <td>
+                                <x-badge-estado :ruta="route('panel.personal.contratos.estado', $contrato)" :activo="$contrato->activo" />
+                            </td>
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
                                     <x-boton-ver modal="modalContratoVer" :registro="[
                                         'personal' => $contrato->personal->nombre_completo,
                                         'dni' => $contrato->personal->dni,
-                                        'tipo' => ucfirst($contrato->tipo),
+                                        'tipo' => \App\Models\Contrato::etiquetaTipo($contrato->tipo),
                                         'inicio' => $contrato->fecha_inicio->format('d/m/Y'),
                                         'termino' => $contrato->fecha_termino?->format('d/m/Y') ?? '—',
+                                        'salario' => $contrato->salario !== null ? 'S/ '.number_format($contrato->salario, 2) : '—',
+                                        'periodo' => $contrato->periodo_prueba_meses ? $contrato->periodo_prueba_meses.' meses' : '—',
                                     ]" />
 
                                     <x-boton-editar modal="modalContrato" :registro="$contrato" />
@@ -82,19 +90,8 @@
         <div class="row g-3">
 
             <div class="col-12 col-md-6">
-                <label for="contrato_personal_id" class="form-label">Personal</label>
-                <select class="form-select @error('personal_id') is-invalid @enderror"
-                        id="contrato_personal_id" name="personal_id" data-bloquear-al-editar required>
-                    <option value="">Seleccione...</option>
-                    @foreach ($personal as $persona)
-                        <option value="{{ $persona->id }}" @selected((string) old('personal_id') === (string) $persona->id)>
-                            {{ $persona->nombre_completo }} — {{ $persona->dni }}
-                        </option>
-                    @endforeach
-                </select>
-                @error('personal_id')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
+                @php($opcionesPersonal = $personal->map(fn ($persona) => ['id' => $persona->id, 'nombre' => $persona->nombre_completo, 'dni' => $persona->dni])->values()->all())
+                <x-selector-personal prefijo="contrato" :opciones="$opcionesPersonal" />
             </div>
             <div class="col-12 col-md-6">
                 <label for="contrato_tipo" class="form-label">Tipo de contrato</label>
@@ -102,7 +99,7 @@
                         id="contrato_tipo" name="tipo" required>
                     <option value="">Seleccione...</option>
                     @foreach (\App\Models\Contrato::TIPOS as $tipo)
-                        <option value="{{ $tipo }}" @selected(old('tipo') === $tipo)>{{ ucfirst($tipo) }}</option>
+                        <option value="{{ $tipo }}" @selected(old('tipo') === $tipo)>{{ \App\Models\Contrato::etiquetaTipo($tipo) }}</option>
                     @endforeach
                 </select>
                 @error('tipo')
@@ -117,13 +114,36 @@
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
             </div>
-            <div class="col-12 col-md-6">
-                <label for="contrato_fecha_termino" class="form-label">Fecha de término <span class="texto-suave fw-normal">(obligatoria en eventuales, máximo 2 meses desde el inicio)</span></label>
+            <div class="col-12 col-md-6" id="grupo_fecha_termino">
+                <label for="contrato_fecha_termino" class="form-label">Fecha de término <span class="texto-suave fw-normal">(solo temporal, máximo 3 meses)</span></label>
                 <input type="date" class="form-control @error('fecha_termino') is-invalid @enderror"
                     id="contrato_fecha_termino" name="fecha_termino" value="{{ old('fecha_termino') }}">
                 @error('fecha_termino')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
+            </div>
+            <div class="col-12 col-md-6">
+                <label for="contrato_salario" class="form-label">Salario (S/)</label>
+                <input type="number" step="0.01" min="0" class="form-control @error('salario') is-invalid @enderror"
+                    id="contrato_salario" name="salario" value="{{ old('salario') }}" required>
+                @error('salario')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+            <div class="col-12 col-md-6">
+                <label for="contrato_periodo_prueba_meses" class="form-label">Período de prueba <span class="texto-suave fw-normal">(opcional, en meses)</span></label>
+                <input type="number" min="1" max="6" class="form-control @error('periodo_prueba_meses') is-invalid @enderror"
+                    id="contrato_periodo_prueba_meses" name="periodo_prueba_meses" value="{{ old('periodo_prueba_meses') }}">
+                @error('periodo_prueba_meses')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+            <div class="col-12">
+                <div class="form-check form-switch">
+                    <input class="form-check-input" type="checkbox" role="switch" id="contrato_activo"
+                           name="activo" value="1" data-defecto="1">
+                    <label class="form-check-label" for="contrato_activo">¿Contrato activo?</label>
+                </div>
             </div>
         </div>
     </x-modal-crear-editar>
@@ -144,9 +164,38 @@
 
                 <dt class="col-sm-4">Término</dt>
                 <dd class="col-sm-8" data-campo="termino"></dd>
+
+                <dt class="col-sm-4">Salario</dt>
+                <dd class="col-sm-8" data-campo="salario"></dd>
+
+                <dt class="col-sm-4">Período de prueba</dt>
+                <dd class="col-sm-8" data-campo="periodo"></dd>
             </dl>
         </x-modal-detalle>
 
 
 
 @endsection
+
+@push('scripts')
+    <script>
+        const selectTipoContrato = document.getElementById('contrato_tipo');
+        const campoFechaTermino = document.getElementById('contrato_fecha_termino');
+
+        /** Solo el contrato temporal tiene fecha de término: en los demás queda deshabilitada y vacía. */
+        function mostrarFechaTerminoSiEsTemporal() {
+            const esTemporal = selectTipoContrato.value === 'eventual';
+
+            campoFechaTermino.disabled = !esTemporal;
+            campoFechaTermino.required = esTemporal;
+
+            if (!esTemporal) {
+                campoFechaTermino.value = '';
+            }
+        }
+
+        selectTipoContrato.addEventListener('change', mostrarFechaTerminoSiEsTemporal);
+        mostrarFechaTerminoSiEsTemporal();
+    </script>
+@endpush
+

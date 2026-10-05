@@ -16,8 +16,6 @@ class Personal extends Model
     /** @use HasFactory<PersonalFactory> */
     use HasFactory, SoftDeletes;
 
-    public const FUNCIONES_CON_ACCESO_AL_PANEL = ['Conductor', 'Administrador', 'Ayudante'];
-
     public const CLASES_DE_LICENCIA = ['A', 'B'];
 
     public const CATEGORIAS_DE_LICENCIA = [
@@ -54,6 +52,7 @@ class Personal extends Model
         'licencia_clase',
         'licencia_categoria',
         'email',
+        'telefono',
         'direccion',
         'fecha_nacimiento',
         'imagen',
@@ -119,7 +118,7 @@ class Personal extends Model
     public function scopeConDerechoAVacaciones(Builder $consulta): Builder
     {
         return $consulta->whereHas('contratos', function (Builder $contratos) {
-            $contratos->whereIn('tipo', Contrato::TIPOS_CON_VACACIONES);
+            $contratos->where('activo', true)->whereIn('tipo', Contrato::TIPOS_CON_VACACIONES);
         });
     }
 
@@ -128,7 +127,7 @@ class Personal extends Model
         $hasta ??= $desde;
 
         return $consulta->whereHas('contratos', function (Builder $contratos) use ($desde, $hasta, $tipos) {
-            $contratos->where('fecha_inicio', '<=', $desde)
+            $contratos->where('activo', true)->where('fecha_inicio', '<=', $desde)
                 ->where(function (Builder $termino) use ($hasta) {
                     $termino->whereNull('fecha_termino')->orWhere('fecha_termino', '>=', $hasta);
                 })
@@ -142,13 +141,6 @@ class Personal extends Model
 
         return $consulta->whereDoesntHave('vacaciones', function (Builder $vacaciones) use ($desde, $hasta) {
             $vacaciones->where('fecha_inicio', '<=', $hasta)->where('fecha_fin', '>=', $desde);
-        });
-    }
-
-    public function scopeConAccesoAlPanel(Builder $consulta): Builder
-    {
-        return $consulta->whereHas('funcion', function (Builder $funcion) {
-            $funcion->whereIn('nombre', self::FUNCIONES_CON_ACCESO_AL_PANEL);
         });
     }
 

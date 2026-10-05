@@ -33,6 +33,25 @@ class Turno extends Model
         ];
     }
 
+    public function contieneHora(string $hora): bool
+    {
+        return $this->hora_inicio <= $this->hora_fin
+            ? $hora >= $this->hora_inicio && $hora < $this->hora_fin
+            : $hora >= $this->hora_inicio || $hora < $this->hora_fin;
+    }
+
+    public function minutosDesdeInicio(string $hora): int
+    {
+        return (self::aMinutos($hora) - self::aMinutos($this->hora_inicio) + 1440) % 1440;
+    }
+
+    private static function aMinutos(string $hora): int
+    {
+        [$horas, $minutos] = array_pad(explode(':', $hora), 2, 0);
+
+        return (int) $horas * 60 + (int) $minutos;
+    }
+
     public function programaciones(): HasMany
     {
         return $this->hasMany(Programacion::class, 'turno_id');

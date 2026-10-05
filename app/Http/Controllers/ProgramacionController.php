@@ -42,7 +42,7 @@ class ProgramacionController extends Controller
 
         $vehiculos = Vehiculo::where('estado', true)->with('modelo')->orderBy('placa')->get();
         $hoy = now()->toDateString();
-        $tiposContratados = [Contrato::TIPO_PERMANENTE, Contrato::TIPO_EVENTUAL, 'contratado'];
+        $tiposContratados = Contrato::TIPOS;
 
         $asignadosEnPantalla = $programaciones->pluck('conductor_id')
             ->merge($programaciones->flatMap(fn ($p) => $p->ayudantes->pluck('id')))
@@ -78,7 +78,7 @@ class ProgramacionController extends Controller
     {
         $desde = $request->query('fecha_inicio', now()->toDateString());
         $hasta = $request->query('fecha_termino', $desde);
-        $tiposContratados = [Contrato::TIPO_PERMANENTE, Contrato::TIPO_EVENTUAL, 'contratado'];
+        $tiposContratados = Contrato::TIPOS;
 
         $vehiculos = Vehiculo::where('estado', true)->with('modelo')->orderBy('placa')->get();
         $turnos = Turno::orderBy('hora_inicio')->get();
@@ -258,7 +258,7 @@ class ProgramacionController extends Controller
             }
 
             // 2. Personal contratado (no nombrado) y sin vacaciones en el período
-            $tiposContratados = [Contrato::TIPO_PERMANENTE, Contrato::TIPO_EVENTUAL, 'contratado'];
+            $tiposContratados = Contrato::TIPOS;
 
             if ($conductorId) {
                 $conductorContratado = Personal::whereKey($conductorId)

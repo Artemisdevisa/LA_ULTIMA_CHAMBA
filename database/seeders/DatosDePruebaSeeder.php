@@ -6,6 +6,7 @@ use App\Models\Asistencia;
 use App\Models\Contrato;
 use App\Models\Funcion;
 use App\Models\Personal;
+use App\Models\Turno;
 use App\Models\Vacacion;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -114,7 +115,7 @@ class DatosDePruebaSeeder extends Seeder
     {
         Contrato::updateOrCreate(
             ['personal_id' => $persona->id, 'tipo' => $tipo, 'fecha_inicio' => $inicio],
-            ['fecha_termino' => $termino],
+            ['fecha_termino' => $termino, 'salario' => 1500],
         );
     }
 
@@ -149,27 +150,29 @@ class DatosDePruebaSeeder extends Seeder
     }
 
     /**
-     * Asistencia de los últimos 4 días hábiles: casi todos presentes, con alguna tardanza y alguna falta.
+     * Asistencia de los últimos 4 días hábiles: casi todos presentes (con su entrada y turno) y algunos ausentes.
      * Es determinista (sin azar) para que el resultado sea siempre el mismo.
      */
     private function crearAsistencias(Personal $persona, int $indice): void
     {
         foreach ($this->ultimosDiasHabiles(4) as $posicion => $dia) {
-            $estado = match (true) {
-                ($indice * 3 + $posicion + 4) % 11 === 0 => 'falta',
-                ($indice + $posicion) % 5 === 0 => 'tardanza',
-                default => 'presente',
-            };
+            $ausente = ($indice * 3 + $posicion + 4) % 11 === 0;
 
-            $hora = match ($estado) {
-                'falta' => null,
-                'tardanza' => sprintf('07:%02d', 20 + ($indice + $posicion * 5) % 25),
-                default => sprintf('06:%02d', 45 + ($indice * 7 + $posicion * 3) % 15),
-            };
+            if ($ausente) {
+                Asistencia::updateOrCreate(
+                    ['personal_id' => $persona->id, 'fecha' => $dia->toDateString(), 'tipo' => null],
+                    ['hora_marcado' => null, 'estado' => 'ausente', 'turno_id' => null],
+                );
+
+                continue;
+            }
+
+            $hora = sprintf('07:%02d:00', ($indice * 7 + $posicion * 3) % 25);
+            $turno = Turno::all()->first(fn (Turno $turno) => $turno->contieneHora($hora));
 
             Asistencia::updateOrCreate(
-                ['personal_id' => $persona->id, 'fecha' => $dia->toDateString()],
-                ['hora_marcado' => $hora, 'estado' => $estado],
+                ['personal_id' => $persona->id, 'fecha' => $dia->toDateString(), 'tipo' => Asistencia::TIPO_ENTRADA],
+                ['hora_marcado' => $hora, 'estado' => 'presente', 'turno_id' => $turno?->id],
             );
         }
     }

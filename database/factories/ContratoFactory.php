@@ -23,6 +23,7 @@ class ContratoFactory extends Factory
             'tipo' => Contrato::TIPO_PERMANENTE,
             'fecha_inicio' => now()->toDateString(),
             'fecha_termino' => null,
+            'salario' => fake()->randomFloat(2, 1025, 3000),
         ];
     }
 

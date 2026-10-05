@@ -22,6 +22,7 @@ class AsistenciaFactory extends Factory
             'personal_id' => Personal::factory(),
             'fecha' => now()->toDateString(),
             'hora_marcado' => '07:00:00',
+            'tipo' => 'entrada',
             'estado' => 'presente',
         ];
     }

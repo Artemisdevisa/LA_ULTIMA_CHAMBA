@@ -39,7 +39,7 @@ class RecorridoController extends Controller
 
         $asistenciasHoy = Asistencia::whereIn('personal_id', $personalIds)
             ->whereDate('fecha', $hoy)
-            ->whereIn('estado', ['presente', 'tardanza'])
+            ->entradasPresentes()
             ->pluck('estado', 'personal_id');
 
         foreach ($programacionesPendientes as $prog) {
@@ -66,7 +66,7 @@ class RecorridoController extends Controller
 
         // Catálogos de retenes (personal con rol Conductor o Ayudante)
         $todosAsistenciasHoy = Asistencia::whereDate('fecha', $hoy)
-            ->whereIn('estado', ['presente', 'tardanza'])
+            ->entradasPresentes()
             ->pluck('estado', 'personal_id');
 
         $conductoresReten = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))
@@ -112,7 +112,7 @@ class RecorridoController extends Controller
             : null;
 
         $asistenciasHoy = Asistencia::whereDate('fecha', $hoy)
-            ->whereIn('estado', ['presente', 'tardanza'])
+            ->entradasPresentes()
             ->pluck('estado', 'personal_id');
 
         $conductorAsistio = $programacion && $programacion->conductor_id && isset($asistenciasHoy[$programacion->conductor_id]);
@@ -347,13 +347,13 @@ class RecorridoController extends Controller
     }
 
     /**
-     * Verifica si un personal marcó asistencia como presente o tardanza en una fecha dada.
+     * Verifica si un personal marcó entrada presente en una fecha dada.
      */
     private function asistioHoy(int $personalId, string $fecha): bool
     {
         return Asistencia::where('personal_id', $personalId)
             ->whereDate('fecha', $fecha)
-            ->whereIn('estado', ['presente', 'tardanza'])
+            ->entradasPresentes()
             ->exists();
     }
 }

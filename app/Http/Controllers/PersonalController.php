@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -34,12 +35,15 @@ class PersonalController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $datos = $request->validate($this->reglas($request));
+        $contrasena = $datos['password'];
+        unset($datos['password']);
 
-        if ($request->hasFile('imagen')) {
+        DB::transaction(function () use ($request, $datos, $contrasena) {
             $datos['imagen'] = $request->file('imagen')->store('personal', 'public');
-        }
 
-        Personal::create($datos);
+            $personal = Personal::create($datos);
+            $this->sincronizarCuenta($personal, $contrasena);
+        });
 
         return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal registrado correctamente.');
     }
@@ -47,6 +51,8 @@ class PersonalController extends Controller
     public function update(Request $request, Personal $personal): RedirectResponse
     {
         $datos = $request->validate($this->reglas($request, $personal));
+        $contrasena = $datos['password'] ?? null;
+        unset($datos['password']);
 
         if ($request->hasFile('imagen')) {
             $this->eliminarImagen($personal);
@@ -55,9 +61,33 @@ class PersonalController extends Controller
             unset($datos['imagen']);
         }
 
-        $personal->update($datos);
+        DB::transaction(function () use ($personal, $datos, $contrasena) {
+            $personal->update($datos);
+            $this->sincronizarCuenta($personal, $contrasena);
+        });
 
         return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal actualizado correctamente.');
+    }
+
+    private function sincronizarCuenta(Personal $personal, ?string $contrasena): void
+    {
+        $cuenta = [
+            'name' => trim($personal->nombres.' '.$personal->apellido_paterno),
+            'email' => $personal->email,
+            'activo' => $personal->activo,
+        ];
+
+        if ($contrasena !== null) {
+            $cuenta['password'] = $contrasena;
+        }
+
+        if ($personal->usuario) {
+            $personal->usuario->update($cuenta);
+
+            return;
+        }
+
+        $personal->usuario()->create($cuenta);
     }
 
     public function destroy(Personal $personal): RedirectResponse
@@ -72,6 +102,7 @@ class PersonalController extends Controller
     public function cambiarEstado(Request $request, Personal $personal): RedirectResponse|JsonResponse
     {
         $personal->update(['activo' => ! $personal->activo]);
+        $personal->usuario?->update(['activo' => $personal->activo]);
 
         if ($request->wantsJson()) {
             return response()->json(['activo' => $personal->activo]);
@@ -127,10 +158,13 @@ class PersonalController extends Controller
                 },
             ],
             'email' => ['required', 'email', 'max:150', Rule::unique('personal', 'email')->ignore($personal?->id)],
-            'direccion' => 'nullable|string|max:255',
+            'telefono' => 'nullable|digits:9',
+            'direccion' => 'required|string|min:10|max:255',
             'fecha_nacimiento' => 'required|date|before_or_equal:'.now()->subYears(18)->toDateString(),
             'funcion_id' => 'required|exists:funciones,id',
-            'imagen' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+            'activo' => 'required|boolean',
+            'password' => [Rule::requiredIf($personal?->usuario === null), 'nullable', 'string', 'min:6'],
+            'imagen' => [Rule::requiredIf($personal === null), 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];
     }
 }

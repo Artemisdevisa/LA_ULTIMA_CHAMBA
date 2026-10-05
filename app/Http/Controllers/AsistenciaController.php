@@ -4,16 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\Asistencia;
 use App\Models\Personal;
+use App\Models\Turno;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AsistenciaController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
     public function index(Request $request): View
     {
         $filtros = $request->validate([
@@ -22,11 +22,12 @@ class AsistenciaController extends Controller
             'hasta' => 'nullable|date|after_or_equal:desde',
         ]);
 
-        $asistencias = Asistencia::with('personal')
+        $asistencias = Asistencia::with(['personal', 'turno'])
             ->when($filtros['personal_id'] ?? null, fn ($consulta, $id) => $consulta->where('personal_id', $id))
             ->when($filtros['desde'] ?? null, fn ($consulta, $desde) => $consulta->whereDate('fecha', '>=', $desde))
             ->when($filtros['hasta'] ?? null, fn ($consulta, $hasta) => $consulta->whereDate('fecha', '<=', $hasta))
             ->orderByDesc('fecha')
+            ->orderByDesc('hora_marcado')
             ->paginate(15)
             ->withQueryString();
 
@@ -37,37 +38,24 @@ class AsistenciaController extends Controller
         ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(Request $request): RedirectResponse
     {
-        $reglas = ['personal_id' => ['required', 'exists:personal,id']] + $this->reglas();
-        $reglas['fecha'][] = Rule::unique('asistencias', 'fecha')->where('personal_id', $request->input('personal_id'));
+        $datos = $request->validate(['personal_id' => ['required', 'exists:personal,id']] + $this->reglas());
 
-        Asistencia::create($request->validate($reglas));
+        Asistencia::create($this->conMarcado($datos, $datos['personal_id']));
 
         return redirect()->route('panel.personal.asistencias.index')->with('exito', 'Asistencia registrada correctamente.');
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(Request $request, Asistencia $asistencia): RedirectResponse
     {
-        $reglas = $this->reglas();
-        $reglas['fecha'][] = Rule::unique('asistencias', 'fecha')
-            ->where('personal_id', $asistencia->personal_id)
-            ->ignore($asistencia->id);
+        $datos = $request->validate($this->reglas());
 
-        $asistencia->update($request->validate($reglas));
+        $asistencia->update($this->conMarcado($datos, $asistencia->personal_id, $asistencia));
 
         return redirect()->route('panel.personal.asistencias.index')->with('exito', 'Asistencia actualizada correctamente.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
     public function destroy(Asistencia $asistencia): RedirectResponse
     {
         $asistencia->delete();
@@ -76,16 +64,105 @@ class AsistenciaController extends Controller
     }
 
     /**
-     * Una asistencia por persona y por día. Quien falta no tiene hora de marcado.
+     * El turno se toma de la hora marcada y el tipo (entrada o salida) alterna según las marcas del día.
      *
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private function conMarcado(array $datos, int $personalId, ?Asistencia $actual = null): array
+    {
+        $marcasDelDia = Asistencia::where('personal_id', $personalId)
+            ->whereDate('fecha', $datos['fecha'])
+            ->when($actual, fn ($consulta) => $consulta->whereKeyNot($actual->id));
+
+        if ($datos['estado'] === 'ausente') {
+            if ((clone $marcasDelDia)->entradasPresentes()->exists() || (clone $marcasDelDia)->where('tipo', Asistencia::TIPO_SALIDA)->exists()) {
+                throw ValidationException::withMessages(['estado' => 'Esta persona ya tiene marcaciones ese día; no puede quedar como ausente.']);
+            }
+
+            return [...$datos, 'hora_marcado' => null, 'tipo' => null, 'turno_id' => null];
+        }
+
+        $hora = $datos['hora_marcado'].':00';
+        $turno = Turno::all()->first(fn (Turno $turno) => $turno->contieneHora($hora));
+
+        if (! $turno) {
+            throw ValidationException::withMessages(['hora_marcado' => 'Esta hora no pertenece a ningún turno.']);
+        }
+
+        $tipo = $this->tipoSugerido($personalId, $datos['fecha'], $actual);
+        $llegoTarde = $tipo === Asistencia::TIPO_ENTRADA && $turno->minutosDesdeInicio($hora) > Asistencia::MINUTOS_DE_TOLERANCIA;
+
+        return [
+            ...$datos,
+            'estado' => $llegoTarde ? 'tardanza' : 'presente',
+            'tipo' => $tipo,
+            'turno_id' => $turno->id,
+        ];
+    }
+
+    public function resumen(Request $request): JsonResponse
+    {
+        $datos = $request->validate([
+            'personal_id' => ['required', 'exists:personal,id'],
+            'fecha' => ['required', 'date'],
+            'hora_marcado' => ['nullable', 'date_format:H:i'],
+        ]);
+
+        $persona = Personal::with('funcion')->findOrFail($datos['personal_id']);
+        $hora = isset($datos['hora_marcado']) ? $datos['hora_marcado'].':00' : null;
+        $turno = $hora ? Turno::all()->first(fn (Turno $turno) => $turno->contieneHora($hora)) : null;
+
+        $registros = Asistencia::where('personal_id', $persona->id)
+            ->whereDate('fecha', $datos['fecha'])
+            ->orderBy('hora_marcado')
+            ->get()
+            ->map(fn (Asistencia $asistencia) => [
+                'hora' => $asistencia->hora_marcado ? substr($asistencia->hora_marcado, 0, 5) : '—',
+                'tipo' => $asistencia->tipo ? ucfirst($asistencia->tipo) : '—',
+                'estado' => ucfirst($asistencia->estado),
+            ])
+            ->values();
+
+        $tipo = $this->tipoSugerido($persona->id, $datos['fecha']);
+
+        return response()->json([
+            'nombre' => $persona->nombre_completo,
+            'dni' => $persona->dni,
+            'email' => $persona->email,
+            'telefono' => $persona->telefono ?? 'No registrado',
+            'funcion' => $persona->funcion->nombre,
+            'registros' => $registros,
+            'turno' => $turno?->nombre ?? '—',
+            'tipo' => ucfirst($tipo),
+            'aviso' => $tipo === Asistencia::TIPO_ENTRADA
+                ? 'Primer registro del turno: debe ser ENTRADA'
+                : 'Siguiente registro: SALIDA',
+        ]);
+    }
+
+    private function tipoSugerido(int $personalId, string $fecha, ?Asistencia $actual = null): string
+    {
+        $marcasDelDia = Asistencia::where('personal_id', $personalId)
+            ->whereDate('fecha', $fecha)
+            ->when($actual, fn ($consulta) => $consulta->whereKeyNot($actual->id));
+
+        $entradas = (clone $marcasDelDia)->entradasPresentes()->count();
+        $salidas = (clone $marcasDelDia)->whereIn('estado', ['presente', 'tardanza'])->where('tipo', Asistencia::TIPO_SALIDA)->count();
+
+        return $entradas > $salidas ? Asistencia::TIPO_SALIDA : Asistencia::TIPO_ENTRADA;
+    }
+
+    /**
      * @return array<string, array<int, mixed>>
      */
     private function reglas(): array
     {
         return [
             'fecha' => ['required', 'date'],
-            'hora_marcado' => ['nullable', 'required_unless:estado,falta', 'date_format:H:i'],
-            'estado' => ['required', Rule::in(Asistencia::ESTADOS)],
+            'hora_marcado' => ['nullable', 'required_if:estado,presente', 'date_format:H:i'],
+            'estado' => ['required', Rule::in(Asistencia::ESTADOS_MANUALES)],
+            'notas' => ['nullable', 'string', 'max:500'],
         ];
     }
 }
