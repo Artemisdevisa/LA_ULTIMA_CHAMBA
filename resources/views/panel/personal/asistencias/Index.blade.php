@@ -12,9 +12,9 @@
 
     @php
         $etiquetasEstado = [
-            'presente' => 'etiqueta-verde',
-            'tardanza' => 'etiqueta-ambar',
-            'ausente' => 'etiqueta-roja',
+            'presente' => 'estado-activo',
+            'tardanza' => 'estado-ambar',
+            'ausente' => 'estado-rojo',
         ];
     @endphp
 
@@ -98,7 +98,7 @@
                             <td>{{ $hora ?? '—' }}</td>
                             <td>{{ $asistencia->tipo ? ucfirst($asistencia->tipo) : '—' }}</td>
                             <td>{{ $asistencia->turno?->nombre ?? '—' }}</td>
-                            <td><span class="etiqueta {{ $etiquetasEstado[$asistencia->estado] ?? 'etiqueta-gris' }}">{{ ucfirst($asistencia->estado) }}</span></td>
+                            <td><span class="estado {{ $etiquetasEstado[$asistencia->estado] ?? 'estado-gris' }}">{{ ucfirst($asistencia->estado) }}</span></td>
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
                                     <x-boton-ver modal="modalAsistenciaVer" :registro="[

@@ -44,6 +44,26 @@
         background-color: #3B82F6;
     }
 
+    .estado-ambar {
+        background-color: #FFFBEB;
+        border-color: #FDE68A;
+        color: #B45309;
+    }
+
+    .estado-ambar::before {
+        background-color: #F59E0B;
+    }
+
+    .estado-rojo {
+        background-color: #FEF2F2;
+        border-color: #FECACA;
+        color: #B91C1C;
+    }
+
+    .estado-rojo::before {
+        background-color: #EF4444;
+    }
+
     .estado-gris {
         background-color: #F8FAFC;
         border-color: var(--color-border);
