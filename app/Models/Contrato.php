@@ -3,11 +3,9 @@
 namespace App\Models;
 
 use Database\Factories\ContratoFactory;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Carbon;
 
 class Contrato extends Model
 {
@@ -71,20 +69,5 @@ class Contrato extends Model
     public function personal(): BelongsTo
     {
         return $this->belongsTo(Personal::class)->withTrashed();
-    }
-
-    public function scopeSeSolapaCon(Builder $consulta, string $inicio, ?string $termino): Builder
-    {
-        return $consulta
-            ->when($termino !== null, fn (Builder $contratos) => $contratos->where('fecha_inicio', '<=', $termino))
-            ->where(fn (Builder $contratos) => $contratos->whereNull('fecha_termino')->orWhere('fecha_termino', '>=', $inicio));
-    }
-
-    public function scopeEventualTerminadoAntesDe(Builder $consulta, string $inicio): Builder
-    {
-        return $consulta->where('tipo', self::TIPO_EVENTUAL)
-            ->whereNotNull('fecha_termino')
-            ->where('fecha_termino', '<', $inicio)
-            ->where('fecha_termino', '>', Carbon::parse($inicio)->subMonths(self::MESES_DE_ESPERA_TRAS_EVENTUAL)->toDateString());
     }
 }
