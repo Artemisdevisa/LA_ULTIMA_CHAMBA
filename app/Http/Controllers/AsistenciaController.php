@@ -8,6 +8,7 @@ use App\Models\Turno;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -21,7 +22,7 @@ class AsistenciaController extends Controller
             'desde' => 'nullable|date',
             'hasta' => 'nullable|date|after_or_equal:desde',
         ]);
-        
+
         $consulta = Asistencia::with(['personal', 'turno']);
 
         if ($buscar !== '') {
@@ -33,7 +34,7 @@ class AsistenciaController extends Controller
             });
         }
 
-        // ... and fecha >= 
+        // ... and fecha >=
         if (! empty($filtros['desde'])) {
             $consulta->whereDate('fecha', '>=', $filtros['desde']);
         }
@@ -86,16 +87,23 @@ class AsistenciaController extends Controller
      */
     private function conMarcado(array $datos, int $personalId, ?Asistencia $actual = null): array
     {
-        $marcasDelDia = Asistencia::where('personal_id', $personalId)
-            ->whereDate('fecha', $datos['fecha'])
-            ->when($actual, fn ($consulta) => $consulta->whereKeyNot($actual->id));
+        $marcasDelDia = $this->marcasDelDia($personalId, $datos['fecha'], $actual);
 
+        // Un ausente es el único registro del día: no puede tener marcaciones ni otro ausente.
         if ($datos['estado'] === 'ausente') {
-            if ((clone $marcasDelDia)->entradasPresentes()->exists() || (clone $marcasDelDia)->where('tipo', Asistencia::TIPO_SALIDA)->exists()) {
-                throw ValidationException::withMessages(['estado' => 'Esta persona ya tiene marcaciones ese día; no puede quedar como ausente.']);
+            if ($marcasDelDia->isNotEmpty()) {
+                throw ValidationException::withMessages(['estado' => 'Esta persona ya tiene registros ese día; no puede quedar como ausente.']);
             }
 
-            return [...$datos, 'hora_marcado' => null, 'tipo' => null, 'turno_id' => null];
+            $datos['hora_marcado'] = null;
+            $datos['tipo'] = null;
+            $datos['turno_id'] = null;
+
+            return $datos;
+        }
+
+        if ($marcasDelDia->where('estado', 'ausente')->isNotEmpty()) {
+            throw ValidationException::withMessages(['estado' => 'Esta persona está registrada como ausente ese día.']);
         }
 
         $hora = $datos['hora_marcado'].':00';
@@ -105,15 +113,14 @@ class AsistenciaController extends Controller
             throw ValidationException::withMessages(['hora_marcado' => 'Esta hora no pertenece a ningún turno.']);
         }
 
-        $tipo = $this->tipoSugerido($personalId, $datos['fecha'], $actual);
+        $tipo = $this->tipoSiguiente($marcasDelDia);
         $llegoTarde = $tipo === Asistencia::TIPO_ENTRADA && $turno->minutosDesdeInicio($hora) > Asistencia::MINUTOS_DE_TOLERANCIA;
 
-        return [
-            ...$datos,
-            'estado' => $llegoTarde ? 'tardanza' : 'presente',
-            'tipo' => $tipo,
-            'turno_id' => $turno->id,
-        ];
+        $datos['estado'] = $llegoTarde ? 'tardanza' : 'presente';
+        $datos['tipo'] = $tipo;
+        $datos['turno_id'] = $turno->id;
+
+        return $datos;
     }
 
     public function resumen(Request $request): JsonResponse
@@ -128,10 +135,9 @@ class AsistenciaController extends Controller
         $hora = isset($datos['hora_marcado']) ? $datos['hora_marcado'].':00' : null;
         $turno = $hora ? Turno::all()->first(fn (Turno $turno) => $turno->contieneHora($hora)) : null;
 
-        $registros = Asistencia::where('personal_id', $persona->id)
-            ->whereDate('fecha', $datos['fecha'])
-            ->orderBy('hora_marcado')
-            ->get()
+        $marcasDelDia = $this->marcasDelDia($persona->id, $datos['fecha']);
+
+        $registros = $marcasDelDia->sortBy('hora_marcado')
             ->map(fn (Asistencia $asistencia) => [
                 'hora' => $asistencia->hora_marcado ? substr($asistencia->hora_marcado, 0, 5) : '—',
                 'tipo' => $asistencia->tipo ? ucfirst($asistencia->tipo) : '—',
@@ -139,7 +145,7 @@ class AsistenciaController extends Controller
             ])
             ->values();
 
-        $tipo = $this->tipoSugerido($persona->id, $datos['fecha']);
+        $tipo = $this->tipoSiguiente($marcasDelDia);
 
         return response()->json([
             'nombre' => $persona->nombre_completo,
@@ -156,14 +162,27 @@ class AsistenciaController extends Controller
         ]);
     }
 
-    private function tipoSugerido(int $personalId, string $fecha, ?Asistencia $actual = null): string
+    /**
+     * Las marcas de la persona ese día, sin la que se está editando.
+     */
+    private function marcasDelDia(int $personalId, string $fecha, ?Asistencia $actual = null): Collection
     {
-        $marcasDelDia = Asistencia::where('personal_id', $personalId)
-            ->whereDate('fecha', $fecha)
-            ->when($actual, fn ($consulta) => $consulta->whereKeyNot($actual->id));
+        $consulta = Asistencia::where('personal_id', $personalId)->whereDate('fecha', $fecha);
 
-        $entradas = (clone $marcasDelDia)->entradasPresentes()->count();
-        $salidas = (clone $marcasDelDia)->whereIn('estado', ['presente', 'tardanza'])->where('tipo', Asistencia::TIPO_SALIDA)->count();
+        if ($actual) {
+            $consulta->where('id', '!=', $actual->id);
+        }
+
+        return $consulta->get();
+    }
+
+    /**
+     * Si hay más entradas que salidas, toca salida; si no, toca entrada.
+     */
+    private function tipoSiguiente(Collection $marcas): string
+    {
+        $entradas = $marcas->where('tipo', Asistencia::TIPO_ENTRADA)->count();
+        $salidas = $marcas->where('tipo', Asistencia::TIPO_SALIDA)->count();
 
         return $entradas > $salidas ? Asistencia::TIPO_SALIDA : Asistencia::TIPO_ENTRADA;
     }
