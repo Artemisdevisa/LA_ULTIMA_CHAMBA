@@ -30,7 +30,8 @@
             <table class="table table-hover tabla-panel align-middle">
                 <thead>
                     <tr>
-                        <th scope="col">Personal</th>
+                        <th scope="col">DNI</th>
+                        <th scope="col">Empleado</th>
                         <th scope="col">Tipo</th>
                         <th scope="col">Inicio</th>
                         <th scope="col">Término</th>
@@ -42,6 +43,7 @@
                 <tbody>
                     @forelse ($contratos as $contrato)
                         <tr>
+                            <td class="fw-bold">{{ $contrato->personal->dni}}</td>
                             <td class="fw-bold">{{ $contrato->personal->nombre_completo}}</td>
                             <td>{{ \App\Models\Contrato::etiquetaTipo($contrato->tipo) }}</td>
                             <td>{{ $contrato->fecha_inicio->format('d/m/Y') }}</td>

@@ -18,10 +18,13 @@ class ContratoController extends Controller
      */
     public function index()
     {
-        $contratos = Contrato::with('personal')->latest('fecha_inicio')->paginate(10);
+        $contratos = Contrato::with('personal')->latest('fecha_inicio')->latest('id')->paginate(10);
         $personal = Personal::ordenado()->get();
 
-        return view('panel.personal.contratos.Index', ['contratos' => $contratos, 'personal' => $personal]);
+        return view('panel.personal.contratos.Index', [
+            'contratos' => $contratos,
+            'personal' => $personal,
+        ]);
     }
 
     /**
