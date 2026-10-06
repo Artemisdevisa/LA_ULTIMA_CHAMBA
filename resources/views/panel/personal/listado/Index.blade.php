@@ -216,7 +216,7 @@
                 <img id="vista_previa_foto_personal" alt="" class="d-none rounded-3 mb-2"
                      style="max-width: 100%; max-height: 180px; object-fit: cover;">
                 <i class="bi bi-image fs-1 texto-suave" id="icono_sin_foto_personal"></i>
-                <div class="small texto-suave mt-2">Haga clic para seleccionar una imagen</div>
+                <div class="small texto-suave mt-2" id="texto_caja_foto_personal">Haga clic para seleccionar una imagen</div>
             </label>
 
             <input type="file" accept="image/jpeg,image/png,image/webp"
@@ -377,12 +377,54 @@
         const inputImagenUrlActual = document.getElementById('persona_imagen_actual_url');
         const vistaPreviaFoto = document.getElementById('vista_previa_foto_personal');
         const iconoSinFoto = document.getElementById('icono_sin_foto_personal');
+        const textoCajaFoto = document.getElementById('texto_caja_foto_personal');
+        const RUTA_FOTO_PERSONAL = "{{ route('panel.personal.listado.foto', ['personal' => '__ID__']) }}";
 
         /** Muestra una foto en el recuadro (la elegida ahora, o la que ya tenía al editar). */
         function mostrarVistaPreviaFoto(url) {
             vistaPreviaFoto.src = url ?? '';
             vistaPreviaFoto.classList.toggle('d-none', !url);
             iconoSinFoto.classList.toggle('d-none', Boolean(url));
+        }
+
+        /** Al editar (ya existe la persona), la foto se sube sola apenas se elige, sin esperar a "Guardar". */
+        function subirFotoAhora(idPersona, archivo) {
+            textoCajaFoto.textContent = 'Subiendo...';
+
+            const datosFoto = new FormData();
+            datosFoto.append('imagen', archivo);
+
+            fetch(RUTA_FOTO_PERSONAL.replace('__ID__', idPersona), {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                body: datosFoto,
+            })
+                .then(async (respuesta) => {
+                    const cuerpo = await respuesta.json();
+
+                    if (!respuesta.ok) {
+                        throw new Error(cuerpo.errors?.imagen?.[0] ?? 'No se pudo subir la foto.');
+                    }
+
+                    return cuerpo;
+                })
+                .then((cuerpo) => {
+                    inputImagenUrlActual.value = cuerpo.url;
+                    mostrarVistaPreviaFoto(cuerpo.url);
+                    inputImagen.value = '';
+                    Swal.fire({ icon: 'success', title: 'Foto actualizada correctamente.', timer: 1500, showConfirmButton: false });
+                })
+                .catch((error) => {
+                    mostrarVistaPreviaFoto(inputImagenUrlActual.value || null);
+                    Swal.fire({ icon: 'error', title: error.message });
+                })
+                .finally(() => {
+                    textoCajaFoto.textContent = 'Haga clic para seleccionar una imagen';
+                });
         }
 
         inputImagen.addEventListener('change', () => {
@@ -399,10 +441,16 @@
 
             inputImagen.classList.remove('is-invalid');
 
-            if (archivo) {
-                mostrarVistaPreviaFoto(URL.createObjectURL(archivo));
-            } else {
+            if (!archivo) {
                 mostrarVistaPreviaFoto(inputImagenUrlActual.value || null);
+                return;
+            }
+
+            mostrarVistaPreviaFoto(URL.createObjectURL(archivo));
+
+            const idPersona = inputImagen.form.elements['registro_id'].value;
+            if (idPersona) {
+                subirFotoAhora(idPersona, archivo);
             }
         });
 
@@ -422,6 +470,73 @@
                 }
                 campo.classList.toggle('is-invalid', campo.value !== '' && !campo.checkValidity());
             });
+        });
+
+        /** Pinta en cada campo el primer error que mandó el servidor, sin recargar la página. */
+        function mostrarErroresDeValidacion(formulario, errores) {
+            formulario.querySelectorAll('.is-invalid').forEach((campo) => campo.classList.remove('is-invalid'));
+
+            Object.entries(errores).forEach(([campo, mensajes]) => {
+                const control = formulario.elements[campo];
+                if (!control) {
+                    return;
+                }
+
+                control.classList.add('is-invalid');
+                const retroalimentacion = control.parentElement.querySelector('.invalid-feedback');
+                if (retroalimentacion) {
+                    retroalimentacion.textContent = mensajes[0];
+                }
+            });
+        }
+
+        const formularioPersonal = document.querySelector('#modalPersonal form');
+
+        formularioPersonal.addEventListener('submit', (evento) => {
+            evento.preventDefault();
+
+            const botonGuardar = formularioPersonal.querySelector('button[type="submit"]');
+            botonGuardar.disabled = true;
+
+            fetch(formularioPersonal.action, {
+                method: 'POST',
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                body: new FormData(formularioPersonal),
+            })
+                .then(async (respuesta) => {
+                    const cuerpo = await respuesta.json();
+
+                    if (respuesta.status === 422) {
+                        mostrarErroresDeValidacion(formularioPersonal, cuerpo.errors ?? {});
+                        return null;
+                    }
+
+                    if (!respuesta.ok) {
+                        throw new Error('No se pudo guardar. Intenta de nuevo.');
+                    }
+
+                    return cuerpo;
+                })
+                .then((cuerpo) => {
+                    if (!cuerpo) {
+                        return;
+                    }
+
+                    bootstrap.Modal.getInstance(document.getElementById('modalPersonal'))?.hide();
+
+                    const buscador = document.querySelector('[data-buscador-en-vivo]');
+                    if (buscador) {
+                        buscarEnVivo(buscador);
+                    }
+
+                    Swal.fire({ icon: 'success', title: cuerpo.mensaje, timer: 1800, showConfirmButton: false });
+                })
+                .catch((error) => {
+                    Swal.fire({ icon: 'error', title: error.message });
+                })
+                .finally(() => {
+                    botonGuardar.disabled = false;
+                });
         });
     </script>
 @endpush

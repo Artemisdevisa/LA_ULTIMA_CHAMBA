@@ -38,6 +38,8 @@
                         <th scope="col">Tipo</th>
                         <th scope="col">Personal</th>
                         <th scope="col">Estado</th>
+                        <th scope="col">Creada</th>
+                        <th scope="col">Actualizada</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
@@ -62,6 +64,10 @@
                                 <x-badge-estado :ruta="route('panel.personal.funciones.estado', $funcion)" :activo="$funcion->activo" />
                             </td>
 
+                            <td class="texto-suave">{{ $funcion->created_at->format('d/m/Y') }}</td>
+
+                            <td class="texto-suave">{{ $funcion->updated_at->format('d/m/Y') }}</td>
+
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
                                     <x-boton-ver modal="modalFuncionVer" :registro="[
@@ -69,8 +75,8 @@
                                         'descripcion' => $funcion->descripcion ?? '—',
                                         'tipo' => $funcion->es_predefinida ? 'Predefinida' : 'Personalizada',
                                         'personal' => $funcion->personal_count,
-                                        'creada' => $funcion->created_at->format('d/m/Y'),
-                                        'actualizada' => $funcion->updated_at->format('d/m/Y'),
+                                        'creada' => $funcion->created_at->translatedFormat('l d \d\e F, Y'),
+                                        'actualizada' => $funcion->updated_at->translatedFormat('l d \d\e F, Y'),
                                     ]" />
 
                                     <x-boton-editar modal="modalFuncion" :registro="$funcion" />
@@ -82,7 +88,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center texto-suave py-4">
+                            <td colspan="8" class="text-center texto-suave py-4">
                                 Aún no hay funciones registradas.
                             </td>
                         </tr>

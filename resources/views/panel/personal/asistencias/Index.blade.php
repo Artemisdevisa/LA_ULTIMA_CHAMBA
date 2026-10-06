@@ -10,14 +10,6 @@
 
 @section('content')
 
-    @php
-        $etiquetasEstado = [
-            'presente' => 'etiqueta-verde',
-            'tardanza' => 'etiqueta-ambar',
-            'ausente' => 'etiqueta-roja',
-        ];
-    @endphp
-
     @include('panel.personal._alertas')
 
     {{-- ============ BARRA DE ACCIONES ============ --}}
@@ -35,17 +27,11 @@
 
     {{-- ============ FILTROS ============ --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
-        <form method="GET" action="{{ route('panel.personal.asistencias.index') }}" class="row g-2 align-items-end">
+        <form method="GET" action="{{ route('panel.personal.asistencias.index') }}" id="formulario_filtros_asistencia" class="row g-2 align-items-end">
             <div class="col-12 col-lg-4">
-                <label for="filtro_personal" class="form-label small fw-semibold mb-1">Personal</label>
-                <select name="personal_id" id="filtro_personal" class="form-select">
-                    <option value="">Todos</option>
-                    @foreach ($personal as $persona)
-                        <option value="{{ $persona->id }}" @selected((string) ($filtros['personal_id'] ?? '') === (string) $persona->id)>
-                            {{ $persona->nombre_completo }}
-                        </option>
-                    @endforeach
-                </select>
+                @php($opcionesPersonalFiltro = $personal->map(fn ($persona) => ['id' => $persona->id, 'nombre' => $persona->nombre_completo, 'dni' => $persona->dni])->values()->all())
+                <x-selector-personal prefijo="filtro" :opciones="$opcionesPersonalFiltro" etiqueta="Personal" :requerido="false"
+                                      :valor-inicial="$filtros['personal_id'] ?? null" />
             </div>
 
             <div class="col-6 col-lg-2">
@@ -62,7 +48,7 @@
                 <button type="submit" class="btn btn-outline-oscuro text-nowrap">
                     <i class="bi bi-funnel me-1"></i> Filtrar
                 </button>
-                <a href="{{ route('panel.personal.asistencias.index') }}" class="btn btn-outline-neutro text-nowrap">Limpiar</a>
+                <button type="button" class="btn btn-outline-neutro text-nowrap" id="boton_limpiar_filtros_asistencia">Limpiar</button>
             </div>
 
             @if ($errors->has('desde') || $errors->has('hasta') || $errors->has('personal_id'))
@@ -73,71 +59,8 @@
         </form>
     </div>
 
-    {{-- ============ TABLA DE ASISTENCIAS ============ --}}
-    <div class="tarjeta shadow-sm p-3 p-md-4">
-        <div class="table-responsive">
-            <table class="table table-hover tabla-panel align-middle">
-                <thead>
-                    <tr>
-                        <th scope="col">Personal</th>
-                        <th scope="col">Fecha</th>
-                        <th scope="col">Hora</th>
-                        <th scope="col">Tipo</th>
-                        <th scope="col">Turno</th>
-                        <th scope="col">Estado</th>
-                        <th scope="col" class="text-end">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($asistencias as $asistencia)
-                        @php
-                            $hora = $asistencia->hora_marcado ? substr($asistencia->hora_marcado, 0, 5) : null;
-                        @endphp
-                        <tr>
-                            <td class="fw-bold">{{ $asistencia->personal->nombre_completo }}</td>
-                            <td>{{ $asistencia->fecha->format('d/m/Y') }}</td>
-                            <td>{{ $hora ?? '—' }}</td>
-                            <td>{{ $asistencia->tipo ? ucfirst($asistencia->tipo) : '—' }}</td>
-                            <td>{{ $asistencia->turno?->nombre ?? '—' }}</td>
-                            <td><span class="etiqueta {{ $etiquetasEstado[$asistencia->estado] ?? 'etiqueta-gris' }}">{{ ucfirst($asistencia->estado) }}</span></td>
-                            <td>
-                                <div class="d-flex gap-2 justify-content-end">
-                                    <x-boton-ver modal="modalAsistenciaVer" :registro="[
-                                        'personal' => $asistencia->personal->nombre_completo,
-                                        'fecha' => $asistencia->fecha->format('d/m/Y'),
-                                        'hora' => $hora ?? '—',
-                                        'tipo' => $asistencia->tipo ? ucfirst($asistencia->tipo) : '—',
-                                        'turno' => $asistencia->turno?->nombre ?? '—',
-                                        'estado' => ucfirst($asistencia->estado),
-                                        'notas' => $asistencia->notas ?? '—',
-                                    ]" />
-
-                                    <x-boton-editar modal="modalAsistencia" :registro="[
-                                        'id' => $asistencia->id,
-                                        'personal_id' => $asistencia->personal_id,
-                                        'fecha' => $asistencia->fecha->format('Y-m-d'),
-                                        'hora_marcado' => $hora ?? '',
-                                        'estado' => $asistencia->estado,
-                                        'notas' => $asistencia->notas ?? '',
-                                    ]" />
-
-                                    <x-boton-eliminar :ruta="route('panel.personal.asistencias.destroy', $asistencia)"
-                                                      :nombre="'la asistencia del '.$asistencia->fecha->format('d/m/Y').' de '.$asistencia->personal->nombre_completo" />
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="7" class="text-center texto-suave py-4">No hay asistencias para mostrar.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <div class="mt-4">
-        {{ $asistencias->links() }}
+    <div id="tabla-asistencias">
+        @include('panel.personal.asistencias._tabla')
     </div>
 
     {{-- Modal para crear y editar una asistencia --}}
@@ -227,6 +150,7 @@
     <x-modal-detalle id="modalAsistenciaVer" titulo="Detalle de la asistencia">
         <div class="row g-3">
             <x-detalle-campo etiqueta="Personal" campo="personal" ancho="col-12" />
+            <x-detalle-campo etiqueta="DNI" campo="dni" />
             <x-detalle-campo etiqueta="Fecha" campo="fecha" />
             <x-detalle-campo etiqueta="Hora de marcado" campo="hora" />
             <x-detalle-campo etiqueta="Tipo" campo="tipo" />
@@ -298,5 +222,30 @@
         selectorPersonalAsistencia.addEventListener('change', actualizarResumen);
         inputFechaAsistencia.addEventListener('change', actualizarResumen);
         inputHoraAsistencia.addEventListener('change', actualizarResumen);
+
+        /** Filtros de la tabla: se mandan por fetch, sin recargar la página. */
+        const formularioFiltros = document.getElementById('formulario_filtros_asistencia');
+        const tablaAsistencias = document.getElementById('tabla-asistencias');
+
+        function recargarAsistencias(url) {
+            fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then((respuesta) => respuesta.text())
+                .then((html) => {
+                    tablaAsistencias.innerHTML = html;
+                    window.history.replaceState(null, '', url);
+                });
+        }
+
+        formularioFiltros.addEventListener('submit', (evento) => {
+            evento.preventDefault();
+            recargarAsistencias(new URL(formularioFiltros.action + '?' + new URLSearchParams(new FormData(formularioFiltros)), window.location.origin));
+        });
+
+        document.getElementById('boton_limpiar_filtros_asistencia').addEventListener('click', () => {
+            formularioFiltros.reset();
+            document.getElementById('filtro_personal_id').value = '';
+            document.getElementById('filtro_personal_nombre').value = '';
+            recargarAsistencias(formularioFiltros.action);
+        });
     </script>
 @endpush

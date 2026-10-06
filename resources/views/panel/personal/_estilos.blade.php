@@ -72,8 +72,8 @@
     }
 
     .foto-personal-grande {
-        width: 120px;
-        height: 120px;
+        width: 170px;
+        height: 170px;
         border-radius: .75rem;
         object-fit: cover;
         border: 1px solid var(--color-border);

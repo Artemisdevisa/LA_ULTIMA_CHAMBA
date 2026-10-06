@@ -31,6 +31,10 @@ class AsistenciaController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        if ($request->ajax()) {
+            return view('panel.personal.asistencias._tabla', ['asistencias' => $asistencias]);
+        }
+
         return view('panel.personal.asistencias.Index', [
             'asistencias' => $asistencias,
             'personal' => Personal::ordenado()->get(),

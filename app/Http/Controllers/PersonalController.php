@@ -25,6 +25,10 @@ class PersonalController extends Controller
             ->paginate(10)
             ->withQueryString();
 
+        if ($request->ajax()) {
+            return view('panel.personal.listado._tabla', ['personal' => $personal]);
+        }
+
         return view('panel.personal.listado.Index', [
             'personal' => $personal,
             'busqueda' => $busqueda,
@@ -32,7 +36,7 @@ class PersonalController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $request->validate($this->reglas($request));
         $datos = $this->conContrasena($datos);
@@ -43,10 +47,14 @@ class PersonalController extends Controller
             Personal::create($datos);
         });
 
+        if ($request->wantsJson()) {
+            return response()->json(['mensaje' => 'Personal registrado correctamente.']);
+        }
+
         return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal registrado correctamente.');
     }
 
-    public function update(Request $request, Personal $personal): RedirectResponse
+    public function update(Request $request, Personal $personal): RedirectResponse|JsonResponse
     {
         $datos = $request->validate($this->reglas($request, $personal));
         $datos = $this->conContrasena($datos, $personal);
@@ -59,6 +67,10 @@ class PersonalController extends Controller
         }
 
         $personal->update($datos);
+
+        if ($request->wantsJson()) {
+            return response()->json(['mensaje' => 'Personal actualizado correctamente.']);
+        }
 
         return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal actualizado correctamente.');
     }
@@ -83,6 +95,22 @@ class PersonalController extends Controller
         }
 
         return $datos;
+    }
+
+    public function actualizarFoto(Request $request, Personal $personal): RedirectResponse|JsonResponse
+    {
+        $datos = $request->validate([
+            'imagen' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+
+        $this->eliminarImagen($personal);
+        $personal->update(['imagen' => $request->file('imagen')->store('personal', 'public')]);
+
+        if ($request->wantsJson()) {
+            return response()->json(['url' => $personal->urlImagen()]);
+        }
+
+        return back()->with('exito', 'Foto actualizada correctamente.');
     }
 
     public function destroy(Personal $personal): RedirectResponse

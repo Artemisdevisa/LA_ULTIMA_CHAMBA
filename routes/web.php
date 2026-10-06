@@ -73,6 +73,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['listado' => 'personal']);
         Route::patch('/listado/{personal}/estado', [PersonalController::class, 'cambiarEstado'])->name('listado.estado');
+        Route::post('/listado/{personal}/foto', [PersonalController::class, 'actualizarFoto'])->name('listado.foto');
 
         Route::resource('funciones', FuncionController::class)
             ->only(['index', 'store', 'update', 'destroy'])

@@ -31,6 +31,7 @@
                 <thead>
                     <tr>
                         <th scope="col">Personal</th>
+                        <th scope="col">Función</th>
                         <th scope="col">Tipo</th>
                         <th scope="col">Inicio</th>
                         <th scope="col">Término</th>
@@ -43,6 +44,7 @@
                     @forelse ($contratos as $contrato)
                         <tr>
                             <td class="fw-bold">{{ $contrato->personal->nombre_completo}}</td>
+                            <td><span class="etiqueta etiqueta-azul">{{ $contrato->personal->funcion->nombre }}</span></td>
                             <td>{{ \App\Models\Contrato::etiquetaTipo($contrato->tipo) }}</td>
                             <td>{{ $contrato->fecha_inicio->format('d/m/Y') }}</td>
                             <td>{{ $contrato->fecha_termino?->format('d/m/Y') ?? '—' }}</td>
@@ -55,6 +57,7 @@
                                     <x-boton-ver modal="modalContratoVer" :registro="[
                                         'personal' => $contrato->personal->nombre_completo,
                                         'dni' => $contrato->personal->dni,
+                                        'funcion' => $contrato->personal->funcion->nombre,
                                         'tipo' => \App\Models\Contrato::etiquetaTipo($contrato->tipo),
                                         'inicio' => $contrato->fecha_inicio->format('d/m/Y'),
                                         'termino' => $contrato->fecha_termino?->format('d/m/Y') ?? '—',
@@ -71,7 +74,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="text-center texto-suave py-4">No hay contratos registrados.</td>
+                            <td colspan="8" class="text-center texto-suave py-4">No hay contratos registrados.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -152,6 +155,7 @@
             <div class="row g-3">
                 <x-detalle-campo etiqueta="Personal" campo="personal" ancho="col-12" />
                 <x-detalle-campo etiqueta="DNI" campo="dni" />
+                <x-detalle-campo etiqueta="Función" campo="funcion" />
                 <x-detalle-campo etiqueta="Tipo" campo="tipo" />
                 <x-detalle-campo etiqueta="Inicio" campo="inicio" />
                 <x-detalle-campo etiqueta="Término" campo="termino" />

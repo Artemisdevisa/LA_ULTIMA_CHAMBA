@@ -24,8 +24,9 @@ class UsuariosDePruebaSeeder extends Seeder
         Personal::updateOrCreate(['dni' => '00000000'], [
             'nombres' => 'Admin',
             'apellido_paterno' => 'Sistema',
-            'apellido_materno' => '',
+            'apellido_materno' => 'Municipal',
             'email' => 'admin@muni.gob',
+            'direccion' => 'Av. José Leonardo Ortiz 500, José Leonardo Ortiz',
             'fecha_nacimiento' => '1990-01-01',
             'funcion_id' => $funcion->id,
             'password' => 'Admin123!',

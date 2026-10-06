@@ -3,25 +3,29 @@
     El campo oculto personal_id guarda la persona elegida y dispara "change" al elegirla.
 
     PROPIEDADES
-        prefijo    Prefijo de los ids de la página (por ejemplo "contrato" o "vacacion").
-        opciones   Lista de ['id' => int, 'nombre' => string].
-        etiqueta   Texto del label. Por defecto "Personal".
+        prefijo        Prefijo de los ids de la página (por ejemplo "contrato" o "vacacion").
+        opciones       Lista de ['id' => int, 'nombre' => string].
+        etiqueta       Texto del label. Por defecto "Personal".
+        requerido      Si es obligatorio elegir a alguien. Por defecto true. En "false" no lleva
+                        asterisco ni el atributo required (para usarlo como filtro opcional).
+        valorInicial   Id ya elegido al cargar la página (por ejemplo, un filtro activo).
 
     USO
         <x-selector-personal prefijo="vacacion" :opciones="$opciones" />
+        <x-selector-personal prefijo="filtro" :opciones="$opciones" :requerido="false" :valor-inicial="$filtros['personal_id'] ?? null" />
 --}}
-@props(['prefijo', 'opciones', 'etiqueta' => 'Personal'])
+@props(['prefijo', 'opciones', 'etiqueta' => 'Personal', 'requerido' => true, 'valorInicial' => null])
 
 <div data-selector-personal data-prefijo="{{ $prefijo }}" data-opciones="{{ json_encode($opciones) }}">
-    <label for="{{ $prefijo }}_personal_nombre" class="form-label">{{ $etiqueta }} <span class="text-danger">*</span></label>
+    <label for="{{ $prefijo }}_personal_nombre" class="form-label">{{ $etiqueta }} @if ($requerido)<span class="text-danger">*</span>@endif</label>
     <div class="position-relative">
         <input type="text" class="form-control" id="{{ $prefijo }}_personal_nombre"
-               autocomplete="off" data-bloquear-al-editar required placeholder="Nombre o DNI...">
+               autocomplete="off" data-bloquear-al-editar @if ($requerido) required @endif placeholder="Nombre o DNI...">
         <div class="lista-sugerencias d-none" id="{{ $prefijo }}_sugerencias_personal"></div>
     </div>
     <div class="form-text">Escriba al menos 2 letras o el DNI para buscar.</div>
 
-    <input type="hidden" id="{{ $prefijo }}_personal_id" name="personal_id" value="{{ old('personal_id') }}"
+    <input type="hidden" id="{{ $prefijo }}_personal_id" name="personal_id" value="{{ old('personal_id', $valorInicial) }}"
            class="@error('personal_id') is-invalid @enderror" data-bloquear-al-editar>
     @error('personal_id')
         <div class="invalid-feedback">{{ $message }}</div>
@@ -85,6 +89,11 @@
                 const opcion = opciones.find((item) => String(item.id) === inputId.value);
                 inputNombre.value = opcion ? etiqueta(opcion) : '';
             });
+
+            /** Si la página ya carga con un valor (por ejemplo, un filtro activo), muestra su nombre. */
+            if (inputId.value) {
+                inputId.dispatchEvent(new Event('change'));
+            }
         });
     </script>
 @endPushOnce
