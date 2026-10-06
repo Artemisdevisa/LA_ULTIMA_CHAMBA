@@ -134,8 +134,7 @@ class PersonalController extends Controller
             'licencia' => [
                 Rule::requiredIf($esConductor),
                 'nullable',
-                'string',
-                'max:20',
+                'regex:/^[A-Z]\d{8}$/',
                 Rule::unique('personal', 'licencia')->ignore($personal?->id),
             ],
             'licencia_clase' => [

@@ -41,7 +41,6 @@ class ContratoController extends Controller
             'periodo_prueba_meses' => ['nullable', 'integer', 'min:1', 'max:6'],
         ]);
         $datos = $this->sinFechaDeTerminoSiNoEsTemporal($datos);
-        $datos['activo'] = $request->boolean('activo');
         $this->validarPeriodo($datos['personal_id'], $datos['tipo'], $datos['fecha_inicio'], $datos['fecha_termino']);
 
         Contrato::create($datos);
@@ -61,7 +60,6 @@ class ContratoController extends Controller
             'salario' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
             'periodo_prueba_meses' => ['nullable', 'integer', 'min:1', 'max:6'],
         ]);
-        $datos['activo'] = $request->boolean('activo');
         $this->validarPeriodo($contrato->personal_id, $datos['tipo'], $datos['fecha_inicio'], $datos['fecha_termino'] ?? null, $contrato->id);
 
         $contrato->update($datos);
@@ -118,6 +116,7 @@ class ContratoController extends Controller
     private function validarPeriodo(int $personalId, string $tipo, string $inicio, ?string $termino, ?int $contratoId = null): void
     {
         if ($tipo === Contrato::TIPO_EVENTUAL) {
+            // le suma a tu fecha actual 3 meses asi de simple
             $maximo = Carbon::parse($inicio)->addMonthsNoOverflow(Contrato::MESES_MAXIMOS_EVENTUAL);
 
             if ($termino > $maximo->toDateString()) {

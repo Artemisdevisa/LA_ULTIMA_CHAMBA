@@ -141,13 +141,6 @@
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
             </div>
-            <div class="col-12">
-                <div class="form-check form-switch">
-                    <input class="form-check-input" type="checkbox" role="switch" id="contrato_activo"
-                           name="activo" value="1" data-defecto="1">
-                    <label class="form-check-label" for="contrato_activo">¿Contrato activo?</label>
-                </div>
-            </div>
         </div>
     </x-modal-crear-editar>
 
