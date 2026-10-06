@@ -50,6 +50,7 @@ class VehiculoController extends Controller
             'modelos' => Modelo::with('marca')->orderBy('nombre')->get(),
             'colores' => ColorVehiculo::orderBy('nombre')->get(),
             'tipos' => TipoVehiculo::orderBy('nombre')->get(),
+            'siguienteCodigo' => $this->siguienteCodigo(),
         ]);
     }
 
@@ -58,7 +59,10 @@ class VehiculoController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        Vehiculo::create($this->datosValidados($request));
+        $datos = $this->datosValidados($request);
+        $datos['codigo'] = $this->siguienteCodigo();
+
+        Vehiculo::create($datos);
 
         return redirect()
             ->route('panel.vehiculos.listado')
@@ -107,6 +111,14 @@ class VehiculoController extends Controller
     }
 
     /**
+     * Código correlativo según el último id: 7 => VEH-0008.
+     */
+    private function siguienteCodigo(): string
+    {
+        return 'VEH-'.str_pad((Vehiculo::max('id') ?? 0) + 1, 4, '0', STR_PAD_LEFT);
+    }
+
+    /**
      * Reglas compartidas por el registro y la edición.
      *
      * @return array<string, mixed>
@@ -114,6 +126,7 @@ class VehiculoController extends Controller
     private function datosValidados(Request $request, ?Vehiculo $vehiculo = null): array
     {
         $placaUnica = 'unique:vehicle,placa'.($vehiculo ? ','.$vehiculo->id : '');
+        $nombreUnico = 'unique:vehicle,nombre'.($vehiculo ? ','.$vehiculo->id : '');
 
         // La placa se guarda en mayúsculas: abc123 => ABC123
         $request->merge(['placa' => strtoupper(trim((string) $request->input('placa')))]);
@@ -123,6 +136,7 @@ class VehiculoController extends Controller
 
         return $request->validate([
             'placa' => ['required', 'string', 'max:7', $placaFormato, $placaUnica],
+            'nombre' => ['required', 'string', 'max:100', $nombreUnico],
             'anio' => ['required', 'integer', 'min:1950', 'max:'.(date('Y') + 1)],
             'capacidad_ocupantes' => ['required', 'integer', 'min:1'],
             'capacidad_carga' => ['required', 'integer', 'min:0'],

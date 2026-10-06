@@ -33,6 +33,27 @@
         color: var(--color-muted);
     }
 
+    /* Cuadro con el mismo estilo que el de estado (.estado), en otros colores. */
+    .estado-azul {
+        background-color: #EFF6FF;
+        border-color: #BFDBFE;
+        color: #1D4ED8;
+    }
+
+    .estado-azul::before {
+        background-color: #3B82F6;
+    }
+
+    .estado-gris {
+        background-color: #F8FAFC;
+        border-color: var(--color-border);
+        color: var(--color-muted);
+    }
+
+    .estado-gris::before {
+        display: none;
+    }
+
     /* ---------- Tabla ---------- */
     .tabla-panel {
         --bs-table-hover-bg: var(--color-light-bg);

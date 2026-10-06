@@ -26,6 +26,8 @@ class VehiculoFactory extends Factory
         $this->asegurarCatalogos();
 
         return [
+            'nombre' => 'Unidad '.fake()->unique()->numberBetween(1, 9999),
+            'codigo' => strtoupper(fake()->unique()->bothify('VEH-####')),
             'placa' => strtoupper(fake()->unique()->bothify('???###')),
             'anio' => fake()->numberBetween(2015, (int) date('Y')),
             'capacidad_ocupantes' => fake()->numberBetween(2, 4),

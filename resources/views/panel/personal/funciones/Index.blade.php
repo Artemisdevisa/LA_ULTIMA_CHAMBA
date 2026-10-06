@@ -1,7 +1,7 @@
 @extends('layouts.panel')
 
 @section('title', 'Funciones - RECOLECTA')
-@section('greeting', 'Funciones')
+@section('greeting', 'Funciones o Tipo de personal')
 @section('role', 'Gestión de funciones del personal')
 
 @push('estilos')
@@ -37,6 +37,8 @@
                         <th scope="col">Descripción</th>
                         <th scope="col">Tipo</th>
                         <th scope="col">Personal</th>
+                        <th scope="col">Creación</th>
+                        <th scope="col">Actualización</th>
                         <th scope="col">Estado</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
@@ -50,13 +52,23 @@
 
                             <td>
                                 @if ($funcion->es_predefinida)
-                                    <span class="etiqueta etiqueta-azul">Predefinida</span>
+                                    <span class="estado estado-azul">Predefinida</span>
                                 @else
-                                    <span class="etiqueta etiqueta-gris">Personalizada</span>
+                                    <span class="estado estado-gris">Personalizada</span>
                                 @endif
                             </td>
 
                             <td>{{ $funcion->personal_count }}</td>
+
+                            <td class="text-center text-nowrap">
+                                <div class="fw-bold">{{ $funcion->created_at?->format('d/m/Y') }}</div>
+                                <small class="text-muted">{{ $funcion->created_at?->format('H:i') }}</small>
+                            </td>
+
+                            <td class="text-center text-nowrap">
+                                <div class="fw-bold">{{ $funcion->updated_at?->format('d/m/Y') }}</div>
+                                <small class="text-muted">{{ $funcion->updated_at?->format('H:i') }}</small>
+                            </td>
 
                             <td>
                                 <x-badge-estado :ruta="route('panel.personal.funciones.estado', $funcion)" :activo="$funcion->activo" />

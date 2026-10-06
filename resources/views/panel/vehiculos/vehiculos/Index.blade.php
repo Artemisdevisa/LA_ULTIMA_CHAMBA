@@ -140,6 +140,8 @@
                 <thead>
                     <tr>
                         <th scope="col">Imagen</th>
+                        <th scope="col">Nombre</th>
+                        <th scope="col">Código</th>
                         <th scope="col">Placa</th>
                         <th scope="col">Marca</th>
                         <th scope="col">Modelo</th>
@@ -162,6 +164,10 @@
                                     <span class="texto-suave"><i class="bi bi-image fs-4"></i></span>
                                 @endif
                             </td>
+
+                            <td class="fw-bold">{{ $vehiculo->nombre }}</td>
+
+                            <td class="fw-bold">{{ $vehiculo->codigo }}</td>
 
                             <td class="fw-bold">{{ $vehiculo->placa }}</td>
 
@@ -196,7 +202,7 @@
 
                                     <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-vehiculo"
                                             title="Editar" data-vehiculo="{{ json_encode($vehiculo->only([
-                                                'id', 'placa', 'anio', 'capacidad_ocupantes', 'capacidad_carga', 'capacidad_combustible', 'capacidad_compactacion',
+                                                'id', 'codigo', 'nombre', 'placa', 'anio', 'capacidad_ocupantes', 'capacidad_carga', 'capacidad_combustible', 'capacidad_compactacion',
                                                 'descripcion', 'modelo_id', 'color_id', 'tipo_vehiculo_id',
                                             ])) }}">
                                         <i class="bi bi-pencil"></i>
@@ -215,7 +221,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="text-center texto-suave py-4">
+                            <td colspan="11" class="text-center texto-suave py-4">
                                 @if (request('buscar') || request('tipo'))
                                     Ningún vehículo coincide con la búsqueda.
                                 @else
@@ -247,6 +253,7 @@
         const modalVehiculo = new bootstrap.Modal('#modalVehiculo');
         const formulario = document.getElementById('formularioVehiculo');
         const rutaListado = @json(route('panel.vehiculos.listado'));
+        const siguienteCodigo = @json($siguienteCodigo);
         const selectMarca = document.getElementById('marca_id');
         const selectModelo = document.getElementById('modelo_id');
 
@@ -279,6 +286,7 @@
             document.getElementById('metodoVehiculo').value = vehiculo ? 'PUT' : 'POST';
             document.getElementById('vehiculoId').value = vehiculo ? vehiculo.id : '';
             document.getElementById('tituloModalVehiculo').textContent = vehiculo ? 'Editar vehículo' : 'Nuevo vehículo';
+            document.getElementById('codigo').value = siguienteCodigo;
 
             if (vehiculo) {
                 for (const [campo, valor] of Object.entries(vehiculo)) {

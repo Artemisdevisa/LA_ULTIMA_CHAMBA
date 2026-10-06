@@ -18,6 +18,22 @@
                 <div class="row g-3">
 
                     <div class="col-6">
+                        <label for="codigo" class="form-label">Código</label>
+                        <input type="text" class="form-control bg-light" id="codigo" name="codigo"
+                               value="{{ old('codigo') }}" readonly>
+                    </div>
+
+                    <div class="col-6">
+                        <label for="nombre" class="form-label">Nombre</label>
+                        <input type="text" class="form-control @error('nombre') is-invalid @enderror"
+                               id="nombre" name="nombre" maxlength="100" value="{{ old('nombre') }}"
+                               placeholder="Nombre" style="text-transform: uppercase" required>
+                        @error('nombre')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
+
+                    <div class="col-6">
                         <label for="placa" class="form-label">Placa</label>
                         <input type="text" class="form-control @error('placa') is-invalid @enderror"
                                id="placa" name="placa" maxlength="7" value="{{ old('placa') }}"
