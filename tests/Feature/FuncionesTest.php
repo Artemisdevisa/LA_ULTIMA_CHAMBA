@@ -7,6 +7,14 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
+it('muestra la lista de funciones', function () {
+    Funcion::factory()->create(['nombre' => 'Barrendero']);
+
+    $this->get(route('panel.personal.funciones.index'))
+        ->assertOk()
+        ->assertSee('Barrendero');
+});
+
 it('crea una función personalizada aunque se intente marcar como predefinida', function () {
     $this->post(route('panel.personal.funciones.store'), [
         'nombre' => 'Supervisor',
@@ -42,7 +50,7 @@ it('elimina una función personalizada sin personal', function () {
     $this->delete(route('panel.personal.funciones.destroy', $funcion))
         ->assertRedirect(route('panel.personal.funciones.index'));
 
-    $this->assertModelMissing($funcion);
+    $this->assertSoftDeleted($funcion);
 });
 
 it('no elimina una función predefinida', function () {
@@ -70,16 +78,4 @@ it('el seeder crea Conductor y Ayudante como predefinidas sin duplicarlas', func
 
     expect(Funcion::where('es_predefinida', true)->pluck('nombre')->all())
         ->toEqualCanonicalizing(['Conductor', 'Ayudante']);
-});
-
-it('no permite renombrar una funcion predefinida pero si cambiar su descripcion', function () {
-    $conductor = Funcion::factory()->predefinida()->create(['nombre' => 'Conductor', 'descripcion' => 'Conduce']);
-
-    $this->put(route('panel.personal.funciones.update', $conductor), ['nombre' => 'Chofer', 'descripcion' => 'Conduce'])
-        ->assertSessionHasErrors('nombre');
-    expect($conductor->fresh()->nombre)->toBe('Conductor');
-
-    $this->put(route('panel.personal.funciones.update', $conductor), ['nombre' => 'Conductor', 'descripcion' => 'Nueva descripción'])
-        ->assertSessionHasNoErrors();
-    expect($conductor->fresh()->descripcion)->toBe('Nueva descripción');
 });

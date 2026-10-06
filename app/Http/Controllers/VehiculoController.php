@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\ColorVehiculo;
-use App\Models\Modelo;
 use App\Models\Marca;
+use App\Models\Modelo;
 use App\Models\TipoVehiculo;
 use App\Models\Vehiculo;
 use Illuminate\Http\RedirectResponse;
@@ -50,6 +50,7 @@ class VehiculoController extends Controller
             'modelos' => Modelo::with('marca')->orderBy('nombre')->get(),
             'colores' => ColorVehiculo::orderBy('nombre')->get(),
             'tipos' => TipoVehiculo::orderBy('nombre')->get(),
+            'siguienteCodigo' => $this->siguienteCodigo(),
         ]);
     }
 
@@ -58,7 +59,10 @@ class VehiculoController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        Vehiculo::create($this->datosValidados($request));
+        $datos = $this->datosValidados($request);
+        $datos['codigo'] = $this->siguienteCodigo();
+
+        Vehiculo::create($datos);
 
         return redirect()
             ->route('panel.vehiculos.listado')
@@ -92,12 +96,26 @@ class VehiculoController extends Controller
      */
     public function destroy(Vehiculo $vehiculo): RedirectResponse
     {
+        if ($vehiculo->programaciones()->exists()) {
+            return redirect()
+                ->route('panel.vehiculos.listado')
+                ->with('error', 'No se puede eliminar: el vehículo tiene programaciones.');
+        }
+
         Storage::disk('public')->delete($vehiculo->imagenes()->pluck('imagen')->all());
         $vehiculo->delete();
 
         return redirect()
             ->route('panel.vehiculos.listado')
             ->with('exito', 'Vehículo eliminado correctamente.');
+    }
+
+    /**
+     * Código correlativo según el último id: 7 => VEH-0008.
+     */
+    private function siguienteCodigo(): string
+    {
+        return 'VEH-'.str_pad((Vehiculo::max('id') ?? 0) + 1, 4, '0', STR_PAD_LEFT);
     }
 
     /**
@@ -108,8 +126,9 @@ class VehiculoController extends Controller
     private function datosValidados(Request $request, ?Vehiculo $vehiculo = null): array
     {
         $placaUnica = 'unique:vehicle,placa'.($vehiculo ? ','.$vehiculo->id : '');
+        $nombreUnico = 'unique:vehicle,nombre'.($vehiculo ? ','.$vehiculo->id : '');
 
-        // La placa se guarda en mayúsculas: abc-123 => ABC-123
+        // La placa se guarda en mayúsculas: abc123 => ABC123
         $request->merge(['placa' => strtoupper(trim((string) $request->input('placa')))]);
 
         // Formatos válidos: ABC123, A1B 123 y A1B 12C
@@ -117,6 +136,7 @@ class VehiculoController extends Controller
 
         return $request->validate([
             'placa' => ['required', 'string', 'max:7', $placaFormato, $placaUnica],
+            'nombre' => ['required', 'string', 'max:100', $nombreUnico],
             'anio' => ['required', 'integer', 'min:1950', 'max:'.(date('Y') + 1)],
             'capacidad_ocupantes' => ['required', 'integer', 'min:1'],
             'capacidad_carga' => ['required', 'integer', 'min:0'],

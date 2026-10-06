@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use App\Models\ColorVehiculo;
 use App\Models\Marca;
 use App\Models\Modelo;
-use App\Models\TipoVehiculo;
 use Illuminate\Database\Seeder;
 
 class CatalogoVehiculoSeeder extends Seeder
@@ -15,16 +14,6 @@ class CatalogoVehiculoSeeder extends Seeder
      */
     public function run(): void
     {
-        $tipos = [
-            ['nombre' => 'Compactador', 'descripcion' => 'Unidad con caja compactadora de residuos.'],
-            ['nombre' => 'Volquete', 'descripcion' => 'Unidad de tolva abierta para carga suelta.'],
-            ['nombre' => 'Recolector lateral', 'descripcion' => 'Unidad con brazo de carga lateral.'],
-        ];
-
-        foreach ($tipos as $tipo) {
-            TipoVehiculo::firstOrCreate(['nombre' => $tipo['nombre']], $tipo);
-        }
-
         $colores = [
             ['nombre' => 'Blanco', 'color_rgb' => '#FFFFFF', 'descripcion' => 'Color base de la flota.'],
             ['nombre' => 'Naranja', 'color_rgb' => '#F97316', 'descripcion' => 'Color de alta visibilidad.'],

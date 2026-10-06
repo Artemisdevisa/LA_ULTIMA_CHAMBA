@@ -13,10 +13,10 @@ return new class extends Migration
     {
         Schema::create('tipo_vehiculo', function (Blueprint $table) {
             $table->id();
-            $table->string('nombre')->unique();
-            $table->text('descripcion');
-            $table->boolean('estado')->default(true);
+            $table->string('nombre', 50)->unique();
+            $table->string('descripcion', 255)->nullable();
             $table->timestamps();
+            $table->boolean('estado')->default(true);
         });
     }
 

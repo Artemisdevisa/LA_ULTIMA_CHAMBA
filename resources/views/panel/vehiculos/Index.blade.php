@@ -58,7 +58,7 @@
             ['ruta' => 'panel.vehiculos.marcas',  'icono' => 'bi-award',      'titulo' => 'Marcas',    'descripcion' => 'Marcas registradas'],
             ['ruta' => 'panel.vehiculos.modelos', 'icono' => 'bi-card-list',  'titulo' => 'Modelos',   'descripcion' => 'Modelos por marca'],
             ['ruta' => 'panel.vehiculos.colores', 'icono' => 'bi-palette',    'titulo' => 'Colores',   'descripcion' => 'Colores disponibles'],
-            ['ruta' => 'panel.vehiculos.tipos',   'icono' => 'bi-diagram-3',  'titulo' => 'Tipos',     'descripcion' => 'Tipos de vehículo'],
+            ['ruta' => 'panel.vehiculos.tipos_vehiculos', 'icono' => 'bi-palette',    'titulo' => 'Tipos Vehiculos',   'descripcion' => 'Tipos de vehiculo disponibles'],
         ];
     @endphp
 

@@ -17,6 +17,8 @@ class Vehiculo extends Model
 
     protected $fillable = [
         'placa',
+        'nombre',
+        'codigo',
         'anio',
         'capacidad_ocupantes',
         'capacidad_carga',

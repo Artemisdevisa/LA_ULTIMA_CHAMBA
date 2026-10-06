@@ -10,7 +10,7 @@
             <input type="hidden" name="tipo_id" id="tipoId" value="{{ old('tipo_id') }}">
 
             <div class="modal-header">
-                <h5 class="modal-title fw-bold" id="tituloModalTipo">Nuevo tipo</h5>
+                <h5 class="modal-title fw-bold" id="tituloModalTipo">Nuevo tipo de vehículo</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
 
@@ -20,7 +20,7 @@
                     <div class="col-12">
                         <label for="nombre" class="form-label">Nombre</label>
                         <input type="text" class="form-control @error('nombre') is-invalid @enderror"
-                               id="nombre" name="nombre" maxlength="255" value="{{ old('nombre') }}" required>
+                               id="nombre" name="nombre" maxlength="50" value="{{ old('nombre') }}" required>
                         @error('nombre')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
@@ -29,7 +29,7 @@
                     <div class="col-12">
                         <label for="descripcion" class="form-label">Descripción</label>
                         <textarea class="form-control @error('descripcion') is-invalid @enderror"
-                                  id="descripcion" name="descripcion" rows="2" maxlength="255" required>{{ old('descripcion') }}</textarea>
+                                  id="descripcion" name="descripcion" rows="2" maxlength="255">{{ old('descripcion') }}</textarea>
                         @error('descripcion')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror

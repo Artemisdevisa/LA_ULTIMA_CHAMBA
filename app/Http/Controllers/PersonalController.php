@@ -115,7 +115,7 @@ class PersonalController extends Controller
 
     public function destroy(Personal $personal): RedirectResponse
     {
-        $this->eliminarImagen($personal);
+        // Es un borrado lógico: se puede restaurar, así que conserva la foto.
         $personal->delete();
 
         return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal eliminado correctamente.');
@@ -162,8 +162,7 @@ class PersonalController extends Controller
             'licencia' => [
                 Rule::requiredIf($esConductor),
                 'nullable',
-                'string',
-                'max:20',
+                'regex:/^[A-Z]\d{8}$/',
                 Rule::unique('personal', 'licencia')->ignore($personal?->id),
             ],
             'licencia_clase' => [

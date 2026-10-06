@@ -37,6 +37,11 @@
             })
                 .then((respuesta) => respuesta.json())
                 .then((datos) => {
+                    // Si el servidor rechazó el cambio (por ejemplo, error de validación), se muestra su mensaje.
+                    if (datos.activo === undefined) {
+                        Swal.fire({ icon: 'error', title: 'No se pudo cambiar el estado.', text: datos.message ?? '' });
+                        return;
+                    }
                     etiqueta.textContent = datos.activo ? etiqueta.dataset.textoActivo : etiqueta.dataset.textoInactivo;
                     etiqueta.classList.toggle('estado-activo', datos.activo);
                     etiqueta.classList.toggle('estado-inactivo', !datos.activo);

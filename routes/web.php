@@ -58,12 +58,11 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::put('/colores/{color}', [ColorVehiculoController::class, 'update'])->name('colores.update');
         Route::delete('/colores/{color}', [ColorVehiculoController::class, 'destroy'])->name('colores.destroy');
 
-        //
-        Route::get('/tipos', [TipoVehiculoController::class, 'index'])->name('tipos');
-        Route::post('/tipos', [TipoVehiculoController::class, 'store'])->name('tipos.store');
-        Route::put('/tipos/{tipo}', [TipoVehiculoController::class, 'update'])->name('tipos.update');
-        Route::delete('/tipos/{tipo}', [TipoVehiculoController::class, 'destroy'])->name('tipos.destroy');
-        Route::patch('/tipos/{tipo}/estado', [TipoVehiculoController::class, 'cambiarEstado'])->name('tipos.estado');
+        Route::get('/tipos_vehiculos', [TipoVehiculoController::class, 'index'])->name('tipos_vehiculos');
+        Route::post('/tipos_vehiculos', [TipoVehiculoController::class, 'store'])->name('tipos_vehiculos.store');
+        Route::put('/tipos_vehiculos/{tipo}', [TipoVehiculoController::class, 'update'])->name('tipos_vehiculos.update');
+        Route::delete('/tipos_vehiculos/{tipo}', [TipoVehiculoController::class, 'destroy'])->name('tipos_vehiculos.destroy');
+        Route::patch('/tipos_vehiculos/{tipo}/estado', [TipoVehiculoController::class, 'cambiarEstado'])->name('tipos_vehiculos.estado');
     });
 
     Route::prefix('personal')->name('personal.')->group(function () {

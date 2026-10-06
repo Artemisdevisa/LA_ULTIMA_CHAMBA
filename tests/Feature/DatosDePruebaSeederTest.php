@@ -7,8 +7,11 @@ use App\Models\Personal;
 use App\Models\Vacacion;
 use Database\Seeders\DatosDePruebaSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
+
+afterEach(fn () => Carbon::setTestNow());
 
 it('se puede ejecutar varias veces sin duplicar registros', function () {
     $this->seed(DatosDePruebaSeeder::class);
@@ -65,7 +68,8 @@ it('los contratos eventuales tienen fecha de término y no terminan antes de emp
     }
 });
 
-it('cada asistencia cae dentro de un contrato vigente y solo las faltas no tienen hora', function () {
+it('cada asistencia cae dentro de un contrato vigente y solo las ausencias no tienen hora', function () {
+    Carbon::setTestNow('2026-10-15 12:00:00');
     $this->seed(DatosDePruebaSeeder::class);
 
     foreach (Asistencia::with('personal.contratos')->get() as $asistencia) {
@@ -75,7 +79,7 @@ it('cada asistencia cae dentro de un contrato vigente y solo las faltas no tiene
         );
 
         expect($vigente)->toBeTrue()
-            ->and($asistencia->hora_marcado === null)->toBe($asistencia->estado === 'falta');
+            ->and($asistencia->hora_marcado === null)->toBe($asistencia->estado === 'ausente');
     }
 });
 

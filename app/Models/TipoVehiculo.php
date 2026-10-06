@@ -11,9 +11,6 @@ class TipoVehiculo extends Model
 
     protected $fillable = ['nombre', 'descripcion', 'estado'];
 
-    /**
-     * @return array<string, string>
-     */
     protected function casts(): array
     {
         return [

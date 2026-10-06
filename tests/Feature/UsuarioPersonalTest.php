@@ -3,31 +3,34 @@
 use App\Models\Personal;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 
 uses(RefreshDatabase::class);
 
-it('una cuenta puede existir sin estar ligada a ningún personal (administrador o vecino)', function () {
-    $usuario = User::factory()->create(['personal_id' => null]);
+it('el personal con contraseña se autentica con sus propias credenciales', function () {
+    $persona = Personal::factory()->create(['email' => 'conductor@example.com', 'password' => 'secreto123']);
 
-    expect($usuario->personal_id)->toBeNull()
-        ->and($usuario->personal)->toBeNull();
+    expect(Auth::attempt(['email' => 'conductor@example.com', 'password' => 'secreto123']))->toBeTrue()
+        ->and(Auth::user()->is($persona))->toBeTrue();
 });
 
-it('vincula la cuenta con su ficha de personal en los dos sentidos', function () {
-    $persona = Personal::factory()->create();
-    $usuario = User::factory()->create(['personal_id' => $persona->id]);
+it('el personal sin contraseña no puede autenticarse', function () {
+    Personal::factory()->create(['email' => 'sincuenta@example.com', 'password' => null]);
 
-    expect($usuario->personal->is($persona))->toBeTrue()
-        ->and($persona->usuario->is($usuario))->toBeTrue();
+    expect(Auth::attempt(['email' => 'sincuenta@example.com', 'password' => 'cualquiera']))->toBeFalse();
 });
 
-it('al eliminar al personal, su cuenta no se borra: queda desactivada', function () {
-    $persona = Personal::factory()->create();
-    $usuario = User::factory()->create(['personal_id' => $persona->id]);
+it('al eliminar al personal, ya no puede iniciar sesión', function () {
+    $persona = Personal::factory()->create(['email' => 'borrado@example.com', 'password' => 'secreto123']);
+    $persona->delete();
 
-    $this->delete(route('panel.personal.listado.destroy', $persona));
+    expect(Auth::attempt(['email' => 'borrado@example.com', 'password' => 'secreto123']))->toBeFalse();
+});
 
-    expect(User::find($usuario->id))->not->toBeNull()
-        ->and($usuario->fresh()->activo)->toBeFalse()
-        ->and($usuario->fresh()->personal->is($persona))->toBeTrue();
+it('el personal y los ciudadanos tienen cuentas independientes, cada quien en su tabla', function () {
+    Personal::factory()->create(['email' => 'duena@example.com', 'password' => 'secreto123']);
+    User::factory()->create(['email' => 'duena@example.com']);
+
+    expect(Personal::count())->toBe(1)
+        ->and(User::count())->toBe(1);
 });

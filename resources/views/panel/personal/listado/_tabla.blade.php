@@ -26,7 +26,7 @@
                             </div>
                         </td>
                         <td>{{ $persona->dni }}</td>
-                        <td><span class="etiqueta etiqueta-azul">{{ $persona->funcion->nombre }}</span></td>
+                        <td><span class="estado estado-azul">{{ $persona->funcion->nombre }}</span></td>
                         <td class="texto-suave">{{ $persona->email }}</td>
                         <td>
                             <x-badge-estado :ruta="route('panel.personal.listado.estado', $persona)" :activo="$persona->activo" />

@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
+beforeEach(fn () => Storage::fake('public'));
+
 /**
  * @return array<string, mixed>
  */
@@ -20,8 +22,11 @@ function datosDePersonal(array $cambios = []): array
         'apellido_materno' => 'Soto',
         'dni' => '12345678',
         'email' => 'juan@example.com',
+        'direccion' => 'Av. Principal 123, Ciudad',
         'fecha_nacimiento' => '1990-05-10',
         'funcion_id' => Funcion::factory()->create()->id,
+        'activo' => '1',
+        'imagen' => UploadedFile::fake()->image('foto.jpg'),
     ], $cambios);
 }
 

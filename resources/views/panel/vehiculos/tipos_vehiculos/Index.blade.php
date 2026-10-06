@@ -1,8 +1,8 @@
 @extends('layouts.panel')
 
-@section('title', 'Tipos - RECOLECTA')
-@section('greeting', 'Tipos')
-@section('role', 'Gestión de tipos de vehículo')
+@section('title', 'Tipos de vehículo - RECOLECTA')
+@section('greeting', 'Tipos de vehículo')
+@section('role', 'Gestión de tipos de la flota vehicular')
 
 @push('estilos')
     <style>
@@ -64,7 +64,7 @@
 
     {{-- ============ BARRA DE ACCIONES ============ --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
-        <form method="GET" action="{{ route('panel.vehiculos.tipos') }}" class="row g-2 align-items-center">
+        <form method="GET" action="{{ route('panel.vehiculos.tipos_vehiculos') }}" class="row g-2 align-items-center">
 
             <div class="col-12 col-lg-4">
                 <div class="input-group">
@@ -77,7 +77,7 @@
             </div>
             @if (request('buscar'))
                 <div class="col-auto">
-                    <a href="{{ route('panel.vehiculos.tipos') }}" class="btn btn-outline-neutro">
+                    <a href="{{ route('panel.vehiculos.tipos_vehiculos') }}" class="btn btn-outline-neutro">
                         Limpiar
                     </a>
                 </div>
@@ -113,7 +113,6 @@
                     <tr>
                         <th scope="col">Nombre</th>
                         <th scope="col">Descripción</th>
-                        <th scope="col" class="text-center">Estado</th>
                         <th scope="col" class="text-center">Creación</th>
                         <th scope="col" class="text-center">Actualización</th>
                         <th scope="col" class="text-end">Acciones</th>
@@ -128,7 +127,7 @@
 
                             <td class="text-center">
                                 {{-- Clic en la etiqueta: invierte el estado. --}}
-                                <form method="POST" action="{{ route('panel.vehiculos.tipos.estado', $tipo) }}">
+                                <form method="POST" action="{{ route('panel.vehiculos.tipos_vehiculos.estado', $tipo) }}">
                                     @csrf
                                     @method('PATCH')
                                     <button type="submit" title="Clic para cambiar el estado"
@@ -157,7 +156,7 @@
                                         <i class="bi bi-pencil"></i>
                                     </button>
 
-                                    <form method="POST" action="{{ route('panel.vehiculos.tipos.destroy', $tipo) }}">
+                                    <form method="POST" action="{{ route('panel.vehiculos.tipos_vehiculos.destroy', $tipo) }}">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-sm btn-outline-rojo btn-eliminar-tipo"
@@ -170,11 +169,11 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center texto-suave py-4">
+                            <td colspan="5" class="text-center texto-suave py-4">
                                 @if (request('buscar'))
-                                    Ningún tipo coincide con la búsqueda.
+                                    Ningún tipo de vehículo coincide con la búsqueda.
                                 @else
-                                    Aún no hay tipos registrados.
+                                    Aún no hay tipos de vehículo registrados.
                                 @endif
                             </td>
                         </tr>
@@ -190,7 +189,7 @@
     </div>
 
 
-    @include('panel.vehiculos.tipos._Modal')
+    @include('panel.vehiculos.tipos_vehiculos._Modal')
 
 @endsection
 
@@ -198,7 +197,7 @@
     <script>
         const modalTipo = new bootstrap.Modal('#modalTipo');
         const formulario = document.getElementById('formularioTipo');
-        const rutaListado = @json(route('panel.vehiculos.tipos'));
+        const rutaListado = @json(route('panel.vehiculos.tipos_vehiculos'));
 
         /** Prepara el modal: sin datos registra, con datos edita. */
         function abrirModalTipo(tipo = null) {
@@ -206,13 +205,13 @@
             formulario.action = tipo ? `${rutaListado}/${tipo.id}` : rutaListado;
             document.getElementById('metodoTipo').value = tipo ? 'PUT' : 'POST';
             document.getElementById('tipoId').value = tipo ? tipo.id : '';
-            document.getElementById('tituloModalTipo').textContent = tipo ? 'Editar tipo' : 'Nuevo tipo';
+            document.getElementById('tituloModalTipo').textContent = tipo ? 'Editar tipo de vehículo' : 'Nuevo tipo de vehículo';
 
             if (tipo) {
                 for (const [campo, valor] of Object.entries(tipo)) {
                     const control = formulario.elements[campo];
                     if (control) {
-                        control.value = typeof valor === 'boolean' ? Number(valor) : valor;
+                        control.value = valor ?? '';
                     }
                 }
             }
@@ -232,7 +231,7 @@
                 evento.preventDefault();
 
                 Swal.fire({
-                    title: '¿Eliminar tipo?',
+                    title: '¿Eliminar tipo de vehículo?',
                     text: `Se eliminará el tipo ${boton.dataset.tipo}. Esta acción no se puede deshacer.`,
                     icon: 'warning',
                     showCancelButton: true,
@@ -268,7 +267,7 @@
             const idEnEdicion = document.getElementById('tipoId').value;
             formulario.action = idEnEdicion ? `${rutaListado}/${idEnEdicion}` : rutaListado;
             document.getElementById('metodoTipo').value = idEnEdicion ? 'PUT' : 'POST';
-            document.getElementById('tituloModalTipo').textContent = idEnEdicion ? 'Editar tipo' : 'Nuevo tipo';
+            document.getElementById('tituloModalTipo').textContent = idEnEdicion ? 'Editar tipo de vehículo' : 'Nuevo tipo de vehículo';
             modalTipo.show();
         @endif
     </script>

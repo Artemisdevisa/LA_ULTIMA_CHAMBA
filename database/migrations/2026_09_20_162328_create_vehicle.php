@@ -13,18 +13,19 @@ return new class extends Migration
     {
         Schema::create('vehicle', function (Blueprint $table) {
             $table->id();
-            $table->string('código', 20)->unique();
+            $table->string('codigo', 20)->unique();
+            $table->string('nombre', 100)->unique();
             $table->string('placa', 7)->unique();
             $table->year('anio');
             $table->integer('capacidad_ocupantes');
             $table->integer('capacidad_carga');
             $table->text('descripcion');
             $table->boolean('estado')->default(true);
-            #   
+            //
             $table->foreignId('modelo_id')->constrained('modelos')->onDelete('cascade');
             $table->foreignId('color_id')->constrained('color_vehicle')->onDelete('cascade');
             $table->foreignId('tipo_vehiculo_id')->constrained('tipo_vehiculo')->onDelete('cascade');
-            #
+            //
             $table->timestamps();
         });
     }

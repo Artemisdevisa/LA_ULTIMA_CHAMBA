@@ -30,7 +30,8 @@
             <table class="table table-hover tabla-panel align-middle">
                 <thead>
                     <tr>
-                        <th scope="col">Personal</th>
+                        <th scope="col">DNI</th>
+                        <th scope="col">Empleado</th>
                         <th scope="col">Función</th>
                         <th scope="col">Tipo</th>
                         <th scope="col">Inicio</th>
@@ -43,6 +44,7 @@
                 <tbody>
                     @forelse ($contratos as $contrato)
                         <tr>
+                            <td class="fw-bold">{{ $contrato->personal->dni}}</td>
                             <td class="fw-bold">{{ $contrato->personal->nombre_completo}}</td>
                             <td><span class="etiqueta etiqueta-azul">{{ $contrato->personal->funcion->nombre }}</span></td>
                             <td>{{ \App\Models\Contrato::etiquetaTipo($contrato->tipo) }}</td>
@@ -74,7 +76,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="text-center texto-suave py-4">No hay contratos registrados.</td>
+                            <td colspan="9" class="text-center texto-suave py-4">No hay contratos registrados.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -118,9 +120,10 @@
                 @enderror
             </div>
             <div class="col-12 col-md-6" id="grupo_fecha_termino">
-                <label for="contrato_fecha_termino" class="form-label">Fecha de término <span class="text-danger">*</span> <span class="texto-suave fw-normal">(solo temporal, máximo 3 meses)</span></label>
+                <label for="contrato_fecha_termino" class="form-label">Fecha de término <span class="text-danger" id="asterisco_fecha_termino">*</span></label>
                 <input type="date" class="form-control @error('fecha_termino') is-invalid @enderror"
                     id="contrato_fecha_termino" name="fecha_termino" value="{{ old('fecha_termino') }}">
+                <div class="form-text">Temporal: obligatoria, máximo 3 meses. Nombrado o permanente: se pone al editar, cuando la persona deja de trabajar.</div>
                 @error('fecha_termino')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
@@ -141,6 +144,7 @@
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
             </div>
+
             <div class="col-12">
                 <div class="form-check form-switch">
                     <input class="form-check-input" type="checkbox" role="switch" id="contrato_activo"
@@ -172,20 +176,24 @@
     <script>
         const selectTipoContrato = document.getElementById('contrato_tipo');
         const campoFechaTermino = document.getElementById('contrato_fecha_termino');
+        const modalContrato = document.getElementById('modalContrato');
 
-        /** Solo el contrato temporal tiene fecha de término: en los demás queda deshabilitada y vacía. */
         function mostrarFechaTerminoSiEsTemporal() {
             const esTemporal = selectTipoContrato.value === 'eventual';
+            const editando = modalContrato.querySelector('[name="registro_id"]').value !== '';
+            const habilitada = esTemporal || editando;
 
-            campoFechaTermino.disabled = !esTemporal;
+            campoFechaTermino.disabled = !habilitada;
             campoFechaTermino.required = esTemporal;
+            document.getElementById('asterisco_fecha_termino').classList.toggle('d-none', !esTemporal);
 
-            if (!esTemporal) {
+            if (!habilitada) {
                 campoFechaTermino.value = '';
             }
         }
 
         selectTipoContrato.addEventListener('change', mostrarFechaTerminoSiEsTemporal);
+        modalContrato.addEventListener('show.bs.modal', mostrarFechaTerminoSiEsTemporal);
         mostrarFechaTerminoSiEsTemporal();
     </script>
 @endpush

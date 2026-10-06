@@ -2,7 +2,9 @@
 
 use App\Models\Asistencia;
 use App\Models\Contrato;
+use App\Models\Funcion;
 use App\Models\Personal;
+use App\Models\Turno;
 use App\Models\Vacacion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -17,6 +19,7 @@ it('registra un contrato permanente sin fecha de término', function () {
         'personal_id' => $personal->id,
         'tipo' => 'permanente',
         'fecha_inicio' => '2026-01-01',
+        'salario' => 1500,
     ])->assertRedirect(route('panel.personal.contratos.index'));
 
     $this->assertDatabaseHas('contratos', ['personal_id' => $personal->id, 'tipo' => 'permanente']);
@@ -29,21 +32,22 @@ it('exige fecha de término en los contratos eventuales', function () {
         'personal_id' => $personal->id,
         'tipo' => 'eventual',
         'fecha_inicio' => '2026-01-01',
+        'salario' => 1500,
     ])->assertSessionHasErrors('fecha_termino');
 });
 
-it('limita los contratos eventuales a 2 meses', function () {
+it('limita los contratos eventuales a 3 meses', function () {
     $personal = Personal::factory()->create();
-    $datos = ['personal_id' => $personal->id, 'tipo' => 'eventual', 'fecha_inicio' => '2026-01-15'];
+    $datos = ['personal_id' => $personal->id, 'tipo' => 'eventual', 'fecha_inicio' => '2026-01-15', 'salario' => 1500, 'activo' => '1'];
 
-    $this->post(route('panel.personal.contratos.store'), $datos + ['fecha_termino' => '2026-03-16'])
+    $this->post(route('panel.personal.contratos.store'), $datos + ['fecha_termino' => '2026-04-16'])
         ->assertSessionHasErrors('fecha_termino');
 
-    $this->post(route('panel.personal.contratos.store'), $datos + ['fecha_termino' => '2026-03-15'])
+    $this->post(route('panel.personal.contratos.store'), $datos + ['fecha_termino' => '2026-04-15'])
         ->assertSessionHasNoErrors();
 
-    $this->post(route('panel.personal.contratos.store'), ['tipo' => 'permanente', 'personal_id' => $personal->id, 'fecha_inicio' => '2026-01-15', 'fecha_termino' => '2030-01-15'])
-        ->assertSessionHasNoErrors();
+    $this->post(route('panel.personal.contratos.store'), ['tipo' => 'permanente', 'personal_id' => $personal->id, 'fecha_inicio' => '2026-01-15', 'fecha_termino' => '2030-01-15', 'salario' => 1500])
+        ->assertSessionHasErrors('fecha_inicio');
 });
 
 it('rechaza tipos de contrato desconocidos y términos anteriores al inicio', function () {
@@ -55,6 +59,51 @@ it('rechaza tipos de contrato desconocidos y términos anteriores al inicio', fu
         'fecha_inicio' => '2026-05-01',
         'fecha_termino' => '2026-04-01',
     ])->assertSessionHasErrors(['tipo', 'fecha_termino']);
+});
+
+it('no permite dos contratos que se crucen para la misma persona', function () {
+    $personal = Personal::factory()->create();
+    Contrato::create(['personal_id' => $personal->id, 'tipo' => 'permanente', 'fecha_inicio' => '2026-01-01']);
+
+    $this->post(route('panel.personal.contratos.store'), [
+        'personal_id' => $personal->id,
+        'tipo' => 'nombrado',
+        'fecha_inicio' => '2026-06-01',
+        'fecha_termino' => '2026-06-30',
+        'salario' => 1500,
+    ])->assertSessionHasErrors('fecha_inicio');
+});
+
+it('al editar un contrato no se choca consigo mismo', function () {
+    $personal = Personal::factory()->create();
+    $contrato = Contrato::create(['personal_id' => $personal->id, 'tipo' => 'permanente', 'fecha_inicio' => '2026-01-01']);
+
+    $this->put(route('panel.personal.contratos.update', $contrato), [
+        'tipo' => 'permanente',
+        'fecha_inicio' => '2026-01-01',
+        'salario' => 1500,
+    ])->assertSessionHasNoErrors();
+});
+
+it('espera 2 meses despues de un contrato eventual antes de volver a contratar', function () {
+    $personal = Personal::factory()->create();
+    Contrato::create(['personal_id' => $personal->id, 'tipo' => 'eventual', 'fecha_inicio' => '2026-01-01', 'fecha_termino' => '2026-02-01']);
+
+    $this->post(route('panel.personal.contratos.store'), [
+        'personal_id' => $personal->id,
+        'tipo' => 'eventual',
+        'fecha_inicio' => '2026-03-15',
+        'fecha_termino' => '2026-04-15',
+        'salario' => 1500,
+    ])->assertSessionHasErrors('fecha_inicio');
+
+    $this->post(route('panel.personal.contratos.store'), [
+        'personal_id' => $personal->id,
+        'tipo' => 'eventual',
+        'fecha_inicio' => '2026-04-01',
+        'fecha_termino' => '2026-05-01',
+        'salario' => 1500,
+    ])->assertSessionHasNoErrors();
 });
 
 // ---------------------------------------------------------------- Vacaciones
@@ -211,6 +260,26 @@ it('al editar un periodo no cuenta sus propios días como si ya estuvieran usado
     expect($vacacion->fresh()->dias_programados)->toBe(20);
 });
 
+it('el buscador de vacaciones filtra por el nombre de la persona', function () {
+    Vacacion::factory()->for(Personal::factory()->create(['nombres' => 'Ana', 'apellido_paterno' => 'Torres']))->create();
+    Vacacion::factory()->for(Personal::factory()->create(['nombres' => 'Luis', 'apellido_paterno' => 'Rojas']))->create();
+
+    $this->get(route('panel.personal.vacaciones.index', ['q' => 'Torres']))
+        ->assertSee('Torres')
+        ->assertDontSee('Rojas');
+});
+
+it('el buscador en vivo de vacaciones responde solo la tabla', function () {
+    Vacacion::factory()->for(Personal::factory()->create(['nombres' => 'Ana', 'apellido_paterno' => 'Torres']))->create();
+    Vacacion::factory()->for(Personal::factory()->create(['nombres' => 'Luis', 'apellido_paterno' => 'Rojas']))->create();
+
+    $this->get(route('panel.personal.vacaciones.index', ['q' => 'Torres']), ['X-Requested-With' => 'XMLHttpRequest'])
+        ->assertOk()
+        ->assertSee('Torres')
+        ->assertDontSee('Rojas')
+        ->assertDontSee('Nuevas Vacaciones');
+});
+
 it('permite actualizar vacaciones sin cambiar el año', function () {
     $vacacion = Vacacion::factory()->create();
     Contrato::factory()->for($vacacion->personal)->create(['fecha_inicio' => '2000-01-01']);
@@ -226,22 +295,40 @@ it('permite actualizar vacaciones sin cambiar el año', function () {
 
 // ---------------------------------------------------------------- Asistencias
 
-it('registra asistencias y no permite dos el mismo día para la misma persona', function () {
+it('alterna entrada y salida durante el dia, y asigna el turno segun la hora', function () {
+    Turno::create(['nombre' => 'Mañana', 'hora_inicio' => '06:00:00', 'hora_fin' => '14:00:00']);
     $personal = Personal::factory()->create();
-    $datos = [
-        'personal_id' => $personal->id,
-        'fecha' => '2026-09-21',
-        'hora_marcado' => '07:05',
-        'estado' => 'tardanza',
-    ];
 
-    $this->post(route('panel.personal.asistencias.store'), $datos)->assertSessionHasNoErrors();
-    $this->post(route('panel.personal.asistencias.store'), $datos)->assertSessionHasErrors('fecha');
+    foreach (['06:30', '12:00', '13:00'] as $hora) {
+        $this->post(route('panel.personal.asistencias.store'), [
+            'personal_id' => $personal->id,
+            'fecha' => '2026-09-21',
+            'hora_marcado' => $hora,
+            'estado' => 'presente',
+        ])->assertSessionHasNoErrors();
+    }
 
-    expect(Asistencia::count())->toBe(1);
+    $marcas = Asistencia::where('personal_id', $personal->id)->orderBy('hora_marcado')->get();
+
+    expect($marcas->pluck('tipo')->all())->toBe(['entrada', 'salida', 'entrada'])
+        ->and($marcas->first()->turno->nombre)->toBe('Mañana');
 });
 
-it('exige la hora de marcado salvo que la persona haya faltado', function () {
+it('rechaza una hora que no pertenece a ningun turno', function () {
+    Turno::create(['nombre' => 'Mañana', 'hora_inicio' => '06:00:00', 'hora_fin' => '14:00:00']);
+    $personal = Personal::factory()->create();
+
+    $this->post(route('panel.personal.asistencias.store'), [
+        'personal_id' => $personal->id,
+        'fecha' => '2026-09-21',
+        'hora_marcado' => '15:00',
+        'estado' => 'presente',
+    ])->assertSessionHasErrors('hora_marcado');
+
+    expect(Asistencia::count())->toBe(0);
+});
+
+it('exige la hora de marcado salvo que la persona este ausente, y el ausente no lleva tipo ni hora', function () {
     $personal = Personal::factory()->create();
 
     $this->post(route('panel.personal.asistencias.store'), [
@@ -253,8 +340,18 @@ it('exige la hora de marcado salvo que la persona haya faltado', function () {
     $this->post(route('panel.personal.asistencias.store'), [
         'personal_id' => $personal->id,
         'fecha' => '2026-09-22',
-        'estado' => 'falta',
+        'estado' => 'ausente',
+        'notas' => 'Llamó avisando',
     ])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('asistencias', [
+        'personal_id' => $personal->id,
+        'fecha' => '2026-09-22',
+        'estado' => 'ausente',
+        'hora_marcado' => null,
+        'tipo' => null,
+        'notas' => 'Llamó avisando',
+    ]);
 });
 
 it('filtra las asistencias por persona y rango de fechas', function () {
@@ -301,4 +398,135 @@ it('ofrece en vacaciones al personal con derecho y al de las filas mostradas, no
 
     expect($ofrecidos)->toContain($conDerecho->id, $yaNoTieneDerecho->id)
         ->not->toContain($sinContrato->id);
+});
+
+it('exige el salario del contrato y acepta el periodo de prueba como opcional', function () {
+    $personal = Personal::factory()->create();
+    $datos = ['personal_id' => $personal->id, 'tipo' => 'permanente', 'fecha_inicio' => '2026-01-01'];
+
+    $this->post(route('panel.personal.contratos.store'), $datos)
+        ->assertSessionHasErrors('salario');
+
+    $this->post(route('panel.personal.contratos.store'), $datos + ['salario' => 1500, 'periodo_prueba_meses' => 3])
+        ->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('contratos', ['personal_id' => $personal->id, 'salario' => 1500, 'periodo_prueba_meses' => 3]);
+});
+
+it('un conductor con contrato nombrado aparece disponible para programar rutas', function () {
+    $conductor = Personal::factory()->create([
+        'nombres' => 'Nombrado',
+        'apellido_paterno' => 'Disponible',
+        'funcion_id' => Funcion::firstOrCreate(['nombre' => 'Conductor'])->id,
+    ]);
+    Contrato::create(['personal_id' => $conductor->id, 'tipo' => 'nombrado', 'fecha_inicio' => '2020-01-01', 'salario' => 1500]);
+
+    $this->actingAs(Personal::factory()->create());
+
+    $this->get(route('panel.programaciones.index'))
+        ->assertOk()
+        ->assertSee('Nombrado');
+});
+
+it('la espera de 2 meses solo aplica a un nuevo contrato eventual, no a nombrados o permanentes', function () {
+    $personal = Personal::factory()->create();
+    Contrato::create(['personal_id' => $personal->id, 'tipo' => 'eventual', 'fecha_inicio' => '2026-01-01', 'fecha_termino' => '2026-02-01', 'salario' => 1500]);
+
+    $this->post(route('panel.personal.contratos.store'), [
+        'personal_id' => $personal->id,
+        'tipo' => 'nombrado',
+        'fecha_inicio' => '2026-02-15',
+        'salario' => 1500,
+    ])->assertSessionHasNoErrors();
+
+    $this->post(route('panel.personal.contratos.store'), [
+        'personal_id' => $personal->id,
+        'tipo' => 'eventual',
+        'fecha_inicio' => '2026-03-01',
+        'fecha_termino' => '2026-04-01',
+        'salario' => 1500,
+    ])->assertSessionHasErrors('fecha_inicio');
+});
+
+it('un contrato permanente o nombrado no guarda fecha de término aunque llegue', function () {
+    $personal = Personal::factory()->create();
+
+    $this->post(route('panel.personal.contratos.store'), [
+        'personal_id' => $personal->id,
+        'tipo' => 'nombrado',
+        'fecha_inicio' => '2026-01-01',
+        'fecha_termino' => '2027-01-01',
+        'salario' => 1500,
+    ])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('contratos', ['personal_id' => $personal->id, 'tipo' => 'nombrado', 'fecha_termino' => null]);
+});
+
+it('guarda el switch de contrato activo y un contrato inactivo no bloquea fechas', function () {
+    $personal = Personal::factory()->create();
+    Contrato::create(['personal_id' => $personal->id, 'tipo' => 'permanente', 'fecha_inicio' => '2026-01-01', 'salario' => 1500, 'activo' => false]);
+
+    $this->post(route('panel.personal.contratos.store'), [
+        'personal_id' => $personal->id,
+        'tipo' => 'nombrado',
+        'fecha_inicio' => '2026-06-01',
+        'salario' => 1500,
+        'activo' => '1',
+    ])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('contratos', ['personal_id' => $personal->id, 'tipo' => 'nombrado', 'activo' => true]);
+});
+
+it('el badge de contrato alterna el estado activo', function () {
+    $personal = Personal::factory()->create();
+    $contrato = Contrato::create(['personal_id' => $personal->id, 'tipo' => 'permanente', 'fecha_inicio' => '2026-01-01', 'salario' => 1500]);
+
+    $this->actingAs(Personal::factory()->create())
+        ->patchJson(route('panel.personal.contratos.estado', $contrato))
+        ->assertOk()
+        ->assertJson(['activo' => false]);
+
+    expect($contrato->fresh()->activo)->toBeFalse();
+});
+
+it('marca tardanza cuando la entrada llega mas de 10 minutos despues del inicio del turno', function () {
+    Turno::create(['nombre' => 'Mañana', 'hora_inicio' => '07:00:00', 'hora_fin' => '15:00:00']);
+    $personal = Personal::factory()->create();
+
+    $this->post(route('panel.personal.asistencias.store'), [
+        'personal_id' => $personal->id, 'fecha' => '2026-09-21', 'hora_marcado' => '07:25', 'estado' => 'presente',
+    ])->assertSessionHasNoErrors();
+
+    $this->post(route('panel.personal.asistencias.store'), [
+        'personal_id' => $personal->id, 'fecha' => '2026-09-22', 'hora_marcado' => '07:08', 'estado' => 'presente',
+    ])->assertSessionHasNoErrors();
+
+    expect(Asistencia::where('fecha', '2026-09-21')->first()->estado)->toBe('tardanza')
+        ->and(Asistencia::where('fecha', '2026-09-22')->first()->estado)->toBe('presente');
+});
+
+it('el turno de noche cruza la medianoche', function () {
+    Turno::create(['nombre' => 'Mañana', 'hora_inicio' => '07:00:00', 'hora_fin' => '15:00:00']);
+    $noche = Turno::create(['nombre' => 'Noche', 'hora_inicio' => '23:00:00', 'hora_fin' => '07:00:00']);
+    $personal = Personal::factory()->create();
+
+    $this->post(route('panel.personal.asistencias.store'), [
+        'personal_id' => $personal->id, 'fecha' => '2026-09-21', 'hora_marcado' => '02:00', 'estado' => 'presente',
+    ])->assertSessionHasNoErrors();
+
+    expect(Asistencia::first()->turno_id)->toBe($noche->id);
+});
+
+it('el resumen de asistencia devuelve datos de la persona, sus registros y el tipo sugerido', function () {
+    Turno::create(['nombre' => 'Mañana', 'hora_inicio' => '07:00:00', 'hora_fin' => '15:00:00']);
+    $personal = Personal::factory()->create(['telefono' => '987654321']);
+    Asistencia::create(['personal_id' => $personal->id, 'fecha' => '2026-09-21', 'hora_marcado' => '07:00:00', 'tipo' => 'entrada', 'estado' => 'presente']);
+
+    $this->actingAs(Personal::factory()->create())
+        ->getJson(route('panel.personal.asistencias.resumen', ['personal_id' => $personal->id, 'fecha' => '2026-09-21', 'hora_marcado' => '12:00']))
+        ->assertOk()
+        ->assertJsonPath('telefono', '987654321')
+        ->assertJsonPath('turno', 'Mañana')
+        ->assertJsonPath('tipo', 'Salida')
+        ->assertJsonCount(1, 'registros');
 });

@@ -37,7 +37,6 @@ function crearEntidadesBase(): array
         'fecha_termino' => null,
     ]);
 
-
     $vehiculo = Vehiculo::factory()->create(['estado' => true]);
     $turno = Turno::create(['nombre' => 'Mañana', 'hora_inicio' => '07:00:00', 'hora_fin' => '15:00:00']);
     $zona = Distrito::factory()->create();
@@ -83,7 +82,7 @@ it('filtra conductores y ayudantes contratados y por su funcion', function () {
     $personalOtro = Personal::factory()->create(['funcion_id' => $funcionOtro->id]);
     Contrato::factory()->create(['personal_id' => $personalOtro->id, 'tipo' => Contrato::TIPO_PERMANENTE]);
 
-    // Personal con función Conductor pero contrato NOMBRADO (debe excluirse de las opciones)
+    // Personal con función Conductor y contrato NOMBRADO (cualquier contrato lo hace disponible)
     $conductorNombrado = Personal::factory()->create(['funcion_id' => $base['funcionConductor']->id]);
     Contrato::factory()->create(['personal_id' => $conductorNombrado->id, 'tipo' => Contrato::TIPO_NOMBRADO]);
 
@@ -94,7 +93,7 @@ it('filtra conductores y ayudantes contratados y por su funcion', function () {
 
     expect($conductores->pluck('id'))->toContain($base['conductor']->id)
         ->and($conductores->pluck('id'))->not->toContain($personalOtro->id)
-        ->and($conductores->pluck('id'))->not->toContain($conductorNombrado->id)
+        ->and($conductores->pluck('id'))->toContain($conductorNombrado->id)
         ->and($ayudantes->pluck('id'))->toContain($base['ayudante']->id)
         ->and($ayudantes->pluck('id'))->not->toContain($personalOtro->id);
 });
