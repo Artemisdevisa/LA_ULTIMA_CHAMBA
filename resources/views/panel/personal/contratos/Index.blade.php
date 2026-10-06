@@ -115,9 +115,10 @@
                 @enderror
             </div>
             <div class="col-12 col-md-6" id="grupo_fecha_termino">
-                <label for="contrato_fecha_termino" class="form-label">Fecha de término <span class="text-danger">*</span> <span class="texto-suave fw-normal">(solo temporal, máximo 3 meses)</span></label>
+                <label for="contrato_fecha_termino" class="form-label">Fecha de término <span class="text-danger" id="asterisco_fecha_termino">*</span></label>
                 <input type="date" class="form-control @error('fecha_termino') is-invalid @enderror"
                     id="contrato_fecha_termino" name="fecha_termino" value="{{ old('fecha_termino') }}">
+                <div class="form-text">Temporal: obligatoria, máximo 3 meses. Nombrado o permanente: se pone al editar, cuando la persona deja de trabajar.</div>
                 @error('fecha_termino')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
@@ -168,20 +169,24 @@
     <script>
         const selectTipoContrato = document.getElementById('contrato_tipo');
         const campoFechaTermino = document.getElementById('contrato_fecha_termino');
+        const modalContrato = document.getElementById('modalContrato');
 
-        /** Solo el contrato temporal tiene fecha de término: en los demás queda deshabilitada y vacía. */
         function mostrarFechaTerminoSiEsTemporal() {
             const esTemporal = selectTipoContrato.value === 'eventual';
+            const editando = modalContrato.querySelector('[name="registro_id"]').value !== '';
+            const habilitada = esTemporal || editando;
 
-            campoFechaTermino.disabled = !esTemporal;
+            campoFechaTermino.disabled = !habilitada;
             campoFechaTermino.required = esTemporal;
+            document.getElementById('asterisco_fecha_termino').classList.toggle('d-none', !esTemporal);
 
-            if (!esTemporal) {
+            if (!habilitada) {
                 campoFechaTermino.value = '';
             }
         }
 
         selectTipoContrato.addEventListener('change', mostrarFechaTerminoSiEsTemporal);
+        modalContrato.addEventListener('show.bs.modal', mostrarFechaTerminoSiEsTemporal);
         mostrarFechaTerminoSiEsTemporal();
     </script>
 @endpush
