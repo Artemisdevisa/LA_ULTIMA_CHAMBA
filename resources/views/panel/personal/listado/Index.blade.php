@@ -112,7 +112,6 @@
                     @foreach ($funciones as $funcion)
                         <option value="{{ $funcion->id }}"
                                 @if ($funcion->nombre === 'Conductor') data-conductor @endif
-                                data-requiere-cuenta="{{ $funcion->requiere_cuenta ? 1 : 0 }}"
                                 @selected((string) old('funcion_id') === (string) $funcion->id)>
                             {{ $funcion->nombre }}
                         </option>
@@ -135,7 +134,7 @@
                 @enderror
             </div>
 
-            <div class="col-12 col-md-4" id="grupo_password">
+            <div class="col-12 col-md-4">
                 <label for="persona_password" class="form-label">Contraseña <span class="text-danger">*</span></label>
                 <input type="password" class="form-control @error('password') is-invalid @enderror"
                        id="persona_password" name="password" minlength="6" autocomplete="new-password">
@@ -319,20 +318,6 @@
             camposDeLicencia.forEach((campo) => { campo.required = esConductor; });
         }
 
-        const grupoPassword = document.getElementById('grupo_password');
-        const campoPassword = document.getElementById('persona_password');
-
-        /** La contraseña solo se pide si la función elegida requiere cuenta de acceso. */
-        function mostrarPasswordSiRequiereCuenta() {
-            const opcion = selectFuncion.selectedOptions[0];
-            const requiereCuenta = Boolean(opcion) && opcion.dataset.requiereCuenta === '1';
-
-            grupoPassword.classList.toggle('d-none', !requiereCuenta);
-            if (!requiereCuenta) {
-                campoPassword.value = '';
-            }
-        }
-
         /** Qué vehículos permite cada licencia, por "clase-categoría": { 'A-I': '...', 'A-IIa': '...', 'B-I': '...' }. */
         const descripciones = @json(\App\Models\Personal::DESCRIPCIONES_DE_LICENCIA);
         const descripcionLicencia = document.getElementById('descripcion_licencia');
@@ -366,11 +351,9 @@
         }
 
         selectFuncion.addEventListener('change', mostrarLicenciaSiEsConductor);
-        selectFuncion.addEventListener('change', mostrarPasswordSiRequiereCuenta);
         selectClase.addEventListener('change', filtrarCategoriasPorClase);
         selectCategoria.addEventListener('change', mostrarDescripcionDeLaCategoria);
         mostrarLicenciaSiEsConductor();
-        mostrarPasswordSiRequiereCuenta();
         filtrarCategoriasPorClase();
 
         const inputImagen = document.getElementById('persona_imagen');

@@ -28,6 +28,11 @@ Route::view('/login', 'Login')->name('login');
 Route::post('/login', [AuthController::class, 'store'])->name('login.store');
 Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
 
+Route::view('/marcar-asistencia', 'MarcarAsistencia')->name('marcar-asistencia');
+Route::post('/marcar-asistencia', [AsistenciaController::class, 'marcar'])
+    ->middleware('throttle:10,1')
+    ->name('marcar-asistencia.store');
+
 Route::prefix('panel')->name('panel.')->group(function () {
     Route::view('/', 'PanelAdministracion')->name('dashboard');
 

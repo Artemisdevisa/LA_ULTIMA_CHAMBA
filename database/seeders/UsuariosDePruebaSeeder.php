@@ -33,8 +33,8 @@ class UsuariosDePruebaSeeder extends Seeder
             'activo' => true,
         ]);
 
-        // Conductores y ayudantes también tienen cuenta, para la app.
-        Personal::whereHas('funcion', fn ($consulta) => $consulta->where('acceso_app', true))
+        // Todo el personal tiene contraseña: la usa para marcar su asistencia (y la app, si le corresponde).
+        Personal::where('dni', '!=', '00000000')
             ->get()
             ->each(fn (Personal $persona) => $persona->update(['password' => 'Personal123!']));
 

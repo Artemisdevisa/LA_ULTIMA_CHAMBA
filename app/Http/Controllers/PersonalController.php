@@ -57,7 +57,7 @@ class PersonalController extends Controller
     public function update(Request $request, Personal $personal): RedirectResponse|JsonResponse
     {
         $datos = $request->validate($this->reglas($request, $personal));
-        $datos = $this->conContrasena($datos, $personal);
+        $datos = $this->conContrasena($datos);
 
         if ($request->hasFile('imagen')) {
             $this->eliminarImagen($personal);
@@ -76,21 +76,15 @@ class PersonalController extends Controller
     }
 
     /**
-     * Si la función no requiere cuenta, la persona se queda sin contraseña (no puede iniciar
-     * sesión). Si la requiere y no mandaron una nueva al editar, se conserva la que ya tenía.
+     * Todo el personal tiene contraseña (la usa para marcar su asistencia). Si al editar no
+     * mandaron una nueva, se conserva la que ya tenía.
      *
      * @param  array<string, mixed>  $datos
      * @return array<string, mixed>
      */
-    private function conContrasena(array $datos, ?Personal $personal = null): array
+    private function conContrasena(array $datos): array
     {
-        if (! $this->requiereCuenta($datos['funcion_id'])) {
-            $datos['password'] = null;
-
-            return $datos;
-        }
-
-        if ($datos['password'] === null) {
+        if (($datos['password'] ?? null) === null) {
             unset($datos['password']);
         }
 
@@ -144,15 +138,9 @@ class PersonalController extends Controller
         return Funcion::whereKey($funcionId)->where('nombre', 'Conductor')->exists();
     }
 
-    private function requiereCuenta(mixed $funcionId): bool
-    {
-        return Funcion::whereKey($funcionId)->value('requiere_cuenta') ?? false;
-    }
-
     private function reglas(Request $request, ?Personal $personal = null): array
     {
         $esConductor = $this->esConductor($request->input('funcion_id'));
-        $requiereCuenta = $this->requiereCuenta($request->input('funcion_id'));
 
         return [
             'nombres' => 'required|string|max:150',
@@ -189,7 +177,7 @@ class PersonalController extends Controller
             'fecha_nacimiento' => 'required|date|before_or_equal:'.now()->subYears(18)->toDateString(),
             'funcion_id' => 'required|exists:funciones,id',
             'activo' => 'required|boolean',
-            'password' => [Rule::requiredIf($requiereCuenta && $personal?->password === null), 'nullable', 'string', 'min:6'],
+            'password' => [Rule::requiredIf($personal?->password === null), 'nullable', 'string', 'min:6'],
             'imagen' => [Rule::requiredIf($personal === null), 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];
     }

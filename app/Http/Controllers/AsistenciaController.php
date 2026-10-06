@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -66,6 +67,50 @@ class AsistenciaController extends Controller
         $asistencia->delete();
 
         return redirect()->route('panel.personal.asistencias.index')->with('exito', 'Asistencia eliminada correctamente.');
+    }
+
+    /**
+     * El propio personal marca su asistencia con DNI y contraseña. La fecha y la hora
+     * las pone el servidor, así nadie puede marcar con otra hora.
+     */
+    public function marcar(Request $request): RedirectResponse
+    {
+        $datos = $request->validate([
+            'dni' => ['required', 'digits:8'],
+            'password' => ['required', 'string'],
+        ]);
+
+        $persona = Personal::where('dni', $datos['dni'])->first();
+
+        if (! $persona || ! $persona->password || ! Hash::check($datos['password'], $persona->password)) {
+            return back()->withErrors(['dni' => 'DNI o contraseña incorrectos.'])->onlyInput('dni');
+        }
+
+        $ahora = now();
+
+        if (! $persona->activo) {
+            return back()->withErrors(['dni' => 'Tu cuenta está inactiva. Comunícate con el administrador.'])->onlyInput('dni');
+        }
+
+        if (! Personal::conContratoVigente($ahora->toDateString())->whereKey($persona->id)->exists()) {
+            return back()->withErrors(['dni' => 'No tienes un contrato vigente. Comunícate con el administrador.'])->onlyInput('dni');
+        }
+
+        $asistencia = Asistencia::create($this->conMarcado([
+            'fecha' => $ahora->toDateString(),
+            'hora_marcado' => $ahora->format('H:i'),
+            'estado' => 'presente',
+            'personal_id' => $persona->id,
+        ], $persona->id));
+
+        return back()->with('marcado', [
+            'nombre' => $persona->nombre_completo,
+            'tipo' => $asistencia->tipo,
+            'hora' => $ahora->format('H:i'),
+            'fecha' => $ahora->format('d/m/Y'),
+            'turno' => $asistencia->turno->nombre,
+            'estado' => $asistencia->estado,
+        ]);
     }
 
     /**

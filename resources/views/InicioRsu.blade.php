@@ -76,6 +76,34 @@
             background-color: var(--color-primary);
         }
 
+        /* ---------- Banda "Marca tu asistencia" ---------- */
+        .banda-asistencia {
+            background-image: linear-gradient(120deg, var(--color-dark) 0%, #14532D 60%, var(--color-primary) 100%);
+            color: var(--color-white);
+            border-radius: 1.25rem;
+        }
+
+        .banda-asistencia .icono-asistencia {
+            width: 64px;
+            height: 64px;
+            border-radius: 1rem;
+            background-color: rgba(255, 255, 255, .12);
+            border: 1px solid rgba(255, 255, 255, .25);
+            font-size: 2rem;
+        }
+
+        .banda-asistencia .btn-blanco {
+            background-color: var(--color-white);
+            color: var(--color-dark);
+            font-weight: 600;
+        }
+
+        .banda-asistencia .btn-blanco:hover,
+        .banda-asistencia .btn-blanco:focus {
+            background-color: var(--color-primary-soft);
+            color: var(--color-dark);
+        }
+
         /* ---------- Navbar ---------- */
         .navbar-rsu {
             background-color: rgba(255, 255, 255, .92);
@@ -453,6 +481,24 @@
                         </li>
                     </ul>
                 </div>
+            </div>
+        </div>
+    </section>
+
+    {{-- ============ MARCA TU ASISTENCIA (personal) ============ --}}
+    <section class="pb-5 fondo-blanco">
+        <div class="container">
+            <div class="banda-asistencia p-4 p-md-5 d-flex flex-column flex-md-row align-items-md-center gap-4">
+                <div class="icono-asistencia d-flex align-items-center justify-content-center flex-shrink-0">
+                    <i class="bi bi-fingerprint"></i>
+                </div>
+                <div class="flex-grow-1">
+                    <h2 class="h3 fw-bold mb-1" style="letter-spacing: -.02em;">¿Eres parte del personal? Marca tu asistencia</h2>
+                    <p class="mb-0" style="color: #CBD5E1;">Registra tu entrada o salida con tu DNI y tu contraseña. La hora la toma el sistema.</p>
+                </div>
+                <a href="{{ route('marcar-asistencia') }}" class="btn btn-blanco btn-lg px-4 text-nowrap">
+                    Marcar asistencia <i class="bi bi-arrow-right ms-1"></i>
+                </a>
             </div>
         </div>
     </section>
