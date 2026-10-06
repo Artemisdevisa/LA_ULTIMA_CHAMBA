@@ -37,15 +37,14 @@
     <div class="tarjeta shadow-sm p-3 mb-4">
         <form method="GET" action="{{ route('panel.personal.asistencias.index') }}" class="row g-2 align-items-end">
             <div class="col-12 col-lg-4">
-                <label for="filtro_personal" class="form-label small fw-semibold mb-1">Personal</label>
-                <select name="personal_id" id="filtro_personal" class="form-select">
-                    <option value="">Todos</option>
-                    @foreach ($personal as $persona)
-                        <option value="{{ $persona->id }}" @selected((string) ($filtros['personal_id'] ?? '') === (string) $persona->id)>
-                            {{ $persona->nombre_completo }}
-                        </option>
-                    @endforeach
-                </select>
+                <label for="buscar" class="form-label small fw-semibold mb-1">Buscar</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-white">
+                        <i class="bi bi-search texto-suave"></i>
+                    </span>
+                    <input type="text" class="form-control border-start-0 ps-0" name="buscar" id="buscar"
+                           value="{{ request('buscar') }}" placeholder="Buscar por nombre o DNI">
+                </div>
             </div>
 
             <div class="col-6 col-lg-2">

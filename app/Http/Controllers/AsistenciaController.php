@@ -16,20 +16,35 @@ class AsistenciaController extends Controller
 {
     public function index(Request $request): View
     {
+        $buscar = trim((string) $request->input('buscar'));
         $filtros = $request->validate([
-            'personal_id' => 'nullable|exists:personal,id',
             'desde' => 'nullable|date',
             'hasta' => 'nullable|date|after_or_equal:desde',
         ]);
+        
+        $consulta = Asistencia::with(['personal', 'turno']);
 
-        $asistencias = Asistencia::with(['personal', 'turno'])
-            ->when($filtros['personal_id'] ?? null, fn ($consulta, $id) => $consulta->where('personal_id', $id))
-            ->when($filtros['desde'] ?? null, fn ($consulta, $desde) => $consulta->whereDate('fecha', '>=', $desde))
-            ->when($filtros['hasta'] ?? null, fn ($consulta, $hasta) => $consulta->whereDate('fecha', '<=', $hasta))
-            ->orderByDesc('fecha')
-            ->orderByDesc('hora_marcado')
-            ->paginate(15)
-            ->withQueryString();
+        if ($buscar !== '') {
+            $consulta->whereHas('personal', function ($personal) use ($buscar) {
+                $personal->where('nombres', 'like', "%{$buscar}%")
+                    ->orWhere('apellido_paterno', 'like', "%{$buscar}%")
+                    ->orWhere('apellido_materno', 'like', "%{$buscar}%")
+                    ->orWhere('dni', 'like', "%{$buscar}%");
+            });
+        }
+
+        // ... and fecha >= 
+        if (! empty($filtros['desde'])) {
+            $consulta->whereDate('fecha', '>=', $filtros['desde']);
+        }
+
+        // ... and fecha <= hasta
+        if (! empty($filtros['hasta'])) {
+            $consulta->whereDate('fecha', '<=', $filtros['hasta']);
+        }
+
+        // ... order by fecha desc, hora_marcado desc limit 15  (aquí se ejecuta)
+        $asistencias = $consulta->orderByDesc('fecha')->orderByDesc('hora_marcado')->paginate(15)->withQueryString();
 
         return view('panel.personal.asistencias.Index', [
             'asistencias' => $asistencias,
