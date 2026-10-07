@@ -41,6 +41,8 @@ class AsistenciaController extends Controller
             'asistencias' => $asistencias,
             'personal' => Personal::ordenado()->get(),
             'filtros' => $filtros,
+            'turnos' => Turno::orderBy('hora_inicio')->get(['id', 'nombre', 'hora_inicio', 'hora_fin']),
+            'toleranciaTardanza' => Asistencia::MINUTOS_DE_TOLERANCIA,
         ]);
     }
 
@@ -114,7 +116,8 @@ class AsistenciaController extends Controller
     }
 
     /**
-     * El turno se toma de la hora marcada y el tipo (entrada o salida) alterna según las marcas del día.
+     * El tipo alterna según las marcas del día y el turno sale de la hora, salvo que el administrador
+     * lo ajuste. Una salida cierra la última entrada, así que toma su turno aunque se marque en otra hora.
      *
      * @param  array<string, mixed>  $datos
      * @return array<string, mixed>
@@ -122,32 +125,18 @@ class AsistenciaController extends Controller
     private function conMarcado(array $datos, int $personalId, ?Asistencia $actual = null): array
     {
         $marcasDelDia = $this->marcasDelDia($personalId, $datos['fecha'], $actual);
-
-        // Un ausente es el único registro del día: no puede tener marcaciones ni otro ausente.
-        if ($datos['estado'] === 'ausente') {
-            if ($marcasDelDia->isNotEmpty()) {
-                throw ValidationException::withMessages(['estado' => 'Esta persona ya tiene registros ese día; no puede quedar como ausente.']);
-            }
-
-            $datos['hora_marcado'] = null;
-            $datos['tipo'] = null;
-            $datos['turno_id'] = null;
-
-            return $datos;
-        }
-
-        if ($marcasDelDia->where('estado', 'ausente')->isNotEmpty()) {
-            throw ValidationException::withMessages(['estado' => 'Esta persona está registrada como ausente ese día.']);
-        }
-
         $hora = $datos['hora_marcado'].':00';
-        $turno = Turno::all()->first(fn (Turno $turno) => $turno->contieneHora($hora));
+        $tipo = $datos['tipo'] ?? $this->tipoSiguiente($marcasDelDia);
+        $turno = $this->turnoDeLaMarca($datos, $tipo, $marcasDelDia, $hora);
 
         if (! $turno) {
             throw ValidationException::withMessages(['hora_marcado' => 'Esta hora no pertenece a ningún turno.']);
         }
 
-        $tipo = $this->tipoSiguiente($marcasDelDia);
+        if ($marcasDelDia->where('turno_id', $turno->id)->where('estado', 'ausente')->isNotEmpty()) {
+            throw ValidationException::withMessages(['estado' => 'Esta persona está registrada como ausente en este turno.']);
+        }
+
         $llegoTarde = $tipo === Asistencia::TIPO_ENTRADA && $turno->minutosDesdeInicio($hora) > Asistencia::MINUTOS_DE_TOLERANCIA;
 
         $datos['estado'] = $llegoTarde ? 'tardanza' : 'presente';
@@ -157,19 +146,43 @@ class AsistenciaController extends Controller
         return $datos;
     }
 
+    /**
+     * Prioridad: el turno que eligió el administrador; si es una salida, el de su última entrada;
+     * si no, el turno que contiene la hora.
+     *
+     * @param  array<string, mixed>  $datos
+     */
+    private function turnoDeLaMarca(array $datos, string $tipo, Collection $marcasDelDia, ?string $hora): ?Turno
+    {
+        if (! empty($datos['turno_id'])) {
+            return Turno::find($datos['turno_id']);
+        }
+
+        $ultimaEntrada = $marcasDelDia->where('tipo', Asistencia::TIPO_ENTRADA)->sortBy('hora_marcado')->last();
+
+        if ($tipo === Asistencia::TIPO_SALIDA && $ultimaEntrada?->turno_id) {
+            return Turno::find($ultimaEntrada->turno_id);
+        }
+
+        return $hora ? Turno::all()->first(fn (Turno $turno) => $turno->contieneHora($hora)) : null;
+    }
+
     public function resumen(Request $request): JsonResponse
     {
         $datos = $request->validate([
             'personal_id' => ['required', 'exists:personal,id'],
             'fecha' => ['required', 'date'],
             'hora_marcado' => ['nullable', 'date_format:H:i'],
+            'turno_id' => ['nullable', 'exists:turnos,id'],
+            'tipo' => ['nullable', Rule::in([Asistencia::TIPO_ENTRADA, Asistencia::TIPO_SALIDA])],
         ]);
 
         $persona = Personal::with('funcion')->findOrFail($datos['personal_id']);
         $hora = isset($datos['hora_marcado']) ? $datos['hora_marcado'].':00' : null;
-        $turno = $hora ? Turno::all()->first(fn (Turno $turno) => $turno->contieneHora($hora)) : null;
 
         $marcasDelDia = $this->marcasDelDia($persona->id, $datos['fecha']);
+        $tipo = $datos['tipo'] ?? $this->tipoSiguiente($marcasDelDia);
+        $turno = $this->turnoDeLaMarca($datos, $tipo, $marcasDelDia, $hora);
 
         $registros = $marcasDelDia->sortBy('hora_marcado')
             ->map(fn (Asistencia $asistencia) => [
@@ -179,8 +192,6 @@ class AsistenciaController extends Controller
             ])
             ->values();
 
-        $tipo = $this->tipoSiguiente($marcasDelDia);
-
         return response()->json([
             'nombre' => $persona->nombre_completo,
             'dni' => $persona->dni,
@@ -189,6 +200,7 @@ class AsistenciaController extends Controller
             'funcion' => $persona->funcion->nombre,
             'registros' => $registros,
             'turno' => $turno?->nombre ?? '—',
+            'turnoId' => $turno?->id,
             'tipo' => ucfirst($tipo),
             'aviso' => $tipo === Asistencia::TIPO_ENTRADA
                 ? 'Primer registro del turno: debe ser ENTRADA'
@@ -231,6 +243,8 @@ class AsistenciaController extends Controller
             'hora_marcado' => ['nullable', 'required_if:estado,presente', 'date_format:H:i'],
             'estado' => ['required', Rule::in(Asistencia::ESTADOS_MANUALES)],
             'notas' => ['nullable', 'string', 'max:500'],
+            'turno_id' => ['nullable', 'exists:turnos,id'],
+            'tipo' => ['nullable', Rule::in([Asistencia::TIPO_ENTRADA, Asistencia::TIPO_SALIDA])],
         ];
     }
 }

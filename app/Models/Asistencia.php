@@ -17,7 +17,7 @@ class Asistencia extends Model
     public const ESTADOS = ['presente', 'tardanza', 'ausente'];
 
     /** @var list<string> */
-    public const ESTADOS_MANUALES = ['presente', 'ausente'];
+    public const ESTADOS_MANUALES = ['presente'];
 
     public const MINUTOS_DE_TOLERANCIA = 10;
 

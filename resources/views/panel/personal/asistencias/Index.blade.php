@@ -30,7 +30,7 @@
         <form method="GET" action="{{ route('panel.personal.asistencias.index') }}" id="formulario_filtros_asistencia" class="row g-2 align-items-end">
             <div class="col-12 col-lg-4">
                 @php($opcionesPersonalFiltro = $personal->map(fn ($persona) => ['id' => $persona->id, 'nombre' => $persona->nombre_completo, 'dni' => $persona->dni])->values()->all())
-                <x-selector-personal prefijo="filtro" :opciones="$opcionesPersonalFiltro" etiqueta="Personal" :requerido="false"
+                <x-selector-personal prefijo="filtro" :opciones="$opcionesPersonalFiltro" etiqueta="Personal" :requerido="false" :ayuda="false"
                                       :valor-inicial="$filtros['personal_id'] ?? null" />
             </div>
 
@@ -94,30 +94,33 @@
             </div>
 
             <div class="col-12 col-md-4">
-                <label for="asistencia_turno_visible" class="form-label">Turno</label>
-                <input type="text" class="form-control" id="asistencia_turno_visible" value="—" disabled>
-                <div class="form-text">Se asigna según la hora.</div>
-            </div>
-
-            <div class="col-12 col-md-6">
-                <label for="asistencia_tipo_visible" class="form-label">Tipo</label>
-                <input type="text" class="form-control" id="asistencia_tipo_visible" value="—" disabled>
-                <div class="form-text">Se asigna solo: la primera marca del turno es entrada y la siguiente salida.</div>
-            </div>
-
-            <div class="col-12 col-md-6">
-                <label for="asistencia_estado" class="form-label">Estado <span class="text-danger">*</span></label>
-                <select class="form-select @error('estado') is-invalid @enderror"
-                        id="asistencia_estado" name="estado" required>
-                    <option value="">Seleccione...</option>
-                    @foreach (\App\Models\Asistencia::ESTADOS_MANUALES as $estado)
-                        <option value="{{ $estado }}" @selected(old('estado') === $estado)>{{ ucfirst($estado) }}</option>
+                <label for="asistencia_turno_id" class="form-label">Turno</label>
+                <select class="form-select" id="asistencia_turno_id" name="turno_id">
+                    <option value="">Automático</option>
+                    @foreach ($turnos as $turno)
+                        <option value="{{ $turno->id }}" @selected(old('turno_id') == $turno->id)>{{ $turno->nombre }} ({{ substr($turno->hora_inicio, 0, 5) }} a {{ substr($turno->hora_fin, 0, 5) }})</option>
                     @endforeach
-                    <option value="tardanza" disabled>Tardanza (automática)</option>
                 </select>
-                <div class="form-text">Si está ausente, la hora se deja vacía. La tardanza se marca sola si llega más de 10 minutos tarde.</div>
+                <div class="form-text" id="ayuda_turno">Automático: se toma de la hora o de la entrada abierta.</div>
+            </div>
+
+            <div class="col-12 col-md-6">
+                <label for="asistencia_tipo" class="form-label">Tipo</label>
+                <select class="form-select" id="asistencia_tipo" name="tipo">
+                    <option value="">Automático</option>
+                    <option value="entrada" @selected(old('tipo') === 'entrada')>Entrada</option>
+                    <option value="salida" @selected(old('tipo') === 'salida')>Salida</option>
+                </select>
+                <div class="form-text" id="ayuda_tipo">Automático: la primera marca del día es entrada y la siguiente salida.</div>
+            </div>
+
+            <div class="col-12 col-md-6">
+                <label for="asistencia_estado_visible" class="form-label">Estado <span class="text-danger">*</span></label>
+                <input type="text" class="form-control" id="asistencia_estado_visible" value="—" disabled>
+                <input type="hidden" name="estado" id="asistencia_estado" value="presente" data-defecto="presente">
+                <div class="form-text" id="texto_estado_calculado">Escribe la hora para ver cómo se registrará.</div>
                 @error('estado')
-                    <div class="invalid-feedback">{{ $message }}</div>
+                    <div class="invalid-feedback d-block">{{ $message }}</div>
                 @enderror
             </div>
 
@@ -162,6 +165,8 @@
 
 @endsection
 
+@php($turnosParaJs = $turnos->map(fn ($turno) => ['id' => $turno->id, 'nombre' => $turno->nombre, 'inicio' => substr($turno->hora_inicio, 0, 5), 'fin' => substr($turno->hora_fin, 0, 5)])->values()->all())
+
 @push('scripts')
     <script>
         const RUTA_RESUMEN_ASISTENCIA = "{{ route('panel.personal.asistencias.resumen') }}";
@@ -169,9 +174,12 @@
         const inputFechaAsistencia = document.getElementById('asistencia_fecha');
         const inputHoraAsistencia = document.getElementById('asistencia_hora_marcado');
         const tarjetaResumen = document.getElementById('resumen_asistencia');
-        const campoTurnoVisible = document.getElementById('asistencia_turno_visible');
-        const campoTipoVisible = document.getElementById('asistencia_tipo_visible');
+        const selectTurnoAsistencia = document.getElementById('asistencia_turno_id');
+        const selectTipoAsistencia = document.getElementById('asistencia_tipo');
+        const ayudaTurno = document.getElementById('ayuda_turno');
+        const ayudaTipo = document.getElementById('ayuda_tipo');
         let solicitudResumen = 0;
+        let tipoCalculado = null;
 
         function pintarResumen(datos) {
             tarjetaResumen.querySelector('[data-resumen="nombre"]').textContent = datos.nombre;
@@ -193,9 +201,11 @@
                 lista.appendChild(item);
             });
 
-            campoTurnoVisible.value = datos.turno;
-            campoTipoVisible.value = datos.tipo;
+            tipoCalculado = datos.tipo;
+            ayudaTurno.textContent = selectTurnoAsistencia.value ? 'Turno elegido a mano.' : `Automático: ${datos.turno}.`;
+            ayudaTipo.textContent = selectTipoAsistencia.value ? 'Tipo elegido a mano.' : `Automático: ${datos.tipo}.`;
             tarjetaResumen.classList.remove('d-none');
+            actualizarTurnoYEstado();
         }
 
         async function actualizarResumen() {
@@ -203,14 +213,20 @@
 
             if (!selectorPersonalAsistencia.value || !inputFechaAsistencia.value) {
                 tarjetaResumen.classList.add('d-none');
-                campoTurnoVisible.value = '—';
-                campoTipoVisible.value = '—';
+                tipoCalculado = null;
+                actualizarTurnoYEstado();
                 return;
             }
 
             const parametros = new URLSearchParams({ personal_id: selectorPersonalAsistencia.value, fecha: inputFechaAsistencia.value });
             if (inputHoraAsistencia.value) {
                 parametros.set('hora_marcado', inputHoraAsistencia.value);
+            }
+            if (selectTurnoAsistencia.value) {
+                parametros.set('turno_id', selectTurnoAsistencia.value);
+            }
+            if (selectTipoAsistencia.value) {
+                parametros.set('tipo', selectTipoAsistencia.value);
             }
 
             const respuesta = await fetch(`${RUTA_RESUMEN_ASISTENCIA}?${parametros}`, { headers: { Accept: 'application/json' } });
@@ -222,6 +238,65 @@
         selectorPersonalAsistencia.addEventListener('change', actualizarResumen);
         inputFechaAsistencia.addEventListener('change', actualizarResumen);
         inputHoraAsistencia.addEventListener('change', actualizarResumen);
+        selectTurnoAsistencia.addEventListener('change', actualizarResumen);
+        selectTipoAsistencia.addEventListener('change', actualizarResumen);
+
+        /** Turnos y tolerancia que usa el servidor, para mostrar en vivo el turno y el estado. */
+        const turnosAsistencia = @json($turnosParaJs);
+        const toleranciaAsistencia = {{ $toleranciaTardanza }};
+        const selectEstadoAsistencia = document.getElementById('asistencia_estado');
+        const textoEstadoCalculado = document.getElementById('texto_estado_calculado');
+
+        function aMinutos(hora) {
+            const [horas, minutos] = hora.split(':').map(Number);
+            return horas * 60 + minutos;
+        }
+
+        function turnoDeLaHora(hora) {
+            const minutos = aMinutos(hora);
+
+            return turnosAsistencia.find((turno) => {
+                const inicio = aMinutos(turno.inicio);
+                const fin = aMinutos(turno.fin);
+
+                return inicio <= fin ? minutos >= inicio && minutos < fin : minutos >= inicio || minutos < fin;
+            });
+        }
+
+        const campoEstadoVisible = document.getElementById('asistencia_estado_visible');
+
+        function actualizarTurnoYEstado() {
+            // Al editar, el modal puede traer "tardanza": el estado lo calcula el servidor, aquí solo se muestra.
+            selectEstadoAsistencia.value = 'presente';
+
+            const hora = inputHoraAsistencia.value;
+            const turnoElegido = turnosAsistencia.find((turno) => String(turno.id) === selectTurnoAsistencia.value);
+            const turno = turnoElegido ?? (hora ? turnoDeLaHora(hora) : null);
+
+            if (!turno || !hora || !tipoCalculado) {
+                campoEstadoVisible.value = '—';
+                textoEstadoCalculado.textContent = 'Escribe la hora para ver cómo se registrará.';
+                return;
+            }
+
+            if (tipoCalculado !== 'Entrada') {
+                campoEstadoVisible.value = 'Presente';
+                textoEstadoCalculado.textContent = 'Es una salida: se registrará como Presente.';
+                return;
+            }
+
+            const minutosTarde = (aMinutos(hora) - aMinutos(turno.inicio) + 1440) % 1440;
+            const tarde = minutosTarde > toleranciaAsistencia;
+            campoEstadoVisible.value = tarde ? 'Tardanza' : 'Presente';
+            textoEstadoCalculado.textContent = tarde
+                ? `Llega ${minutosTarde} min después del inicio del turno (la tolerancia es de ${toleranciaAsistencia} min).`
+                : 'Llega dentro de la tolerancia.';
+        }
+
+        inputHoraAsistencia.addEventListener('input', actualizarTurnoYEstado);
+        inputHoraAsistencia.addEventListener('change', actualizarTurnoYEstado);
+        selectEstadoAsistencia.addEventListener('change', actualizarTurnoYEstado);
+        document.getElementById('modalAsistencia').addEventListener('show.bs.modal', actualizarTurnoYEstado);
 
         /** Filtros de la tabla: se mandan por fetch, sin recargar la página. */
         const formularioFiltros = document.getElementById('formulario_filtros_asistencia');

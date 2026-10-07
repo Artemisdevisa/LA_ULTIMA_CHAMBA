@@ -40,8 +40,6 @@
                         <th scope="col">Creación</th>
                         <th scope="col">Actualización</th>
                         <th scope="col">Estado</th>
-                        <th scope="col">Creada</th>
-                        <th scope="col">Actualizada</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
@@ -75,10 +73,6 @@
                             <td>
                                 <x-badge-estado :ruta="route('panel.personal.funciones.estado', $funcion)" :activo="$funcion->activo" />
                             </td>
-
-                            <td class="texto-suave">{{ $funcion->created_at->format('d/m/Y') }}</td>
-
-                            <td class="texto-suave">{{ $funcion->updated_at->format('d/m/Y') }}</td>
 
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">

@@ -14,7 +14,7 @@
         <x-selector-personal prefijo="vacacion" :opciones="$opciones" />
         <x-selector-personal prefijo="filtro" :opciones="$opciones" :requerido="false" :valor-inicial="$filtros['personal_id'] ?? null" />
 --}}
-@props(['prefijo', 'opciones', 'etiqueta' => 'Personal', 'requerido' => true, 'valorInicial' => null])
+@props(['prefijo', 'opciones', 'etiqueta' => 'Personal', 'requerido' => true, 'valorInicial' => null, 'ayuda' => true])
 
 <div data-selector-personal data-prefijo="{{ $prefijo }}" data-opciones="{{ json_encode($opciones) }}">
     <label for="{{ $prefijo }}_personal_nombre" class="form-label">{{ $etiqueta }} @if ($requerido)<span class="text-danger">*</span>@endif</label>
@@ -23,7 +23,9 @@
                autocomplete="off" data-bloquear-al-editar @if ($requerido) required @endif placeholder="Nombre o DNI...">
         <div class="lista-sugerencias d-none" id="{{ $prefijo }}_sugerencias_personal"></div>
     </div>
-    <div class="form-text">Escriba al menos 2 letras o el DNI para buscar.</div>
+    @if ($ayuda)
+        <div class="form-text">Escriba al menos 2 letras o el DNI para buscar.</div>
+    @endif
 
     <input type="hidden" id="{{ $prefijo }}_personal_id" name="personal_id" value="{{ old('personal_id', $valorInicial) }}"
            class="@error('personal_id') is-invalid @enderror" data-bloquear-al-editar>

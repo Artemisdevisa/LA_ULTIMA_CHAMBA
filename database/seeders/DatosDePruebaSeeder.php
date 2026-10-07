@@ -68,7 +68,7 @@ class DatosDePruebaSeeder extends Seeder
 
     public function run(): void
     {
-        $this->call(FuncionSeeder::class);
+        $this->call([FuncionSeeder::class, TurnoSeeder::class]);
 
         $funciones = $this->crearFunciones();
 
@@ -86,6 +86,8 @@ class DatosDePruebaSeeder extends Seeder
                 'licencia' => $licencia ? 'Q'.$dni : null,
                 'licencia_clase' => $licencia[0] ?? null,
                 'licencia_categoria' => $licencia[1] ?? null,
+                'telefono' => '9'.$dni,
+                'activo' => true,
             ]);
 
             $this->crearContrato($persona, $tipo, $this->fecha($inicio, inicioDeMes: true), $termino ? $this->fecha($termino, inicioDeMes: false) : null);
@@ -120,14 +122,15 @@ class DatosDePruebaSeeder extends Seeder
     }
 
     /**
-     * Carlos ya tuvo un contrato eventual el mes pasado, y este mes se lo renovaron.
+     * Carlos tuvo un contrato eventual hace 3 meses. Como deben pasar 2 meses tras un temporal para volver
+     * a firmar otro, su contrato actual (este mes) es válido.
      */
     private function renovacionDeCarlos(): void
     {
         $carlos = Personal::where('dni', '70000007')->firstOrFail();
-        $mesPasado = CarbonImmutable::today()->subMonthNoOverflow();
+        $anterior = CarbonImmutable::today()->subMonthsNoOverflow(3);
 
-        $this->crearContrato($carlos, Contrato::TIPO_EVENTUAL, $mesPasado->startOfMonth()->toDateString(), $mesPasado->endOfMonth()->toDateString());
+        $this->crearContrato($carlos, Contrato::TIPO_EVENTUAL, $anterior->startOfMonth()->toDateString(), $anterior->endOfMonth()->toDateString());
     }
 
     private function crearVacaciones(): void
@@ -150,29 +153,33 @@ class DatosDePruebaSeeder extends Seeder
     }
 
     /**
-     * Asistencia de los últimos 4 días hábiles: casi todos presentes (con su entrada y turno) y algunos ausentes.
+     * Asistencia de los últimos 4 días hábiles, en el turno de la mañana: casi todos con su entrada
+     * (presente o tardanza, según la tolerancia) y algunos ausentes ligados a ese turno.
      * Es determinista (sin azar) para que el resultado sea siempre el mismo.
      */
     private function crearAsistencias(Personal $persona, int $indice): void
     {
+        $turnoManana = Turno::where('nombre', 'Mañana')->firstOrFail();
+
         foreach ($this->ultimosDiasHabiles(4) as $posicion => $dia) {
             $ausente = ($indice * 3 + $posicion + 4) % 11 === 0;
 
             if ($ausente) {
                 Asistencia::updateOrCreate(
-                    ['personal_id' => $persona->id, 'fecha' => $dia->toDateString(), 'tipo' => null],
-                    ['hora_marcado' => null, 'estado' => 'ausente', 'turno_id' => null],
+                    ['personal_id' => $persona->id, 'fecha' => $dia->toDateString(), 'turno_id' => $turnoManana->id],
+                    ['tipo' => null, 'hora_marcado' => null, 'estado' => 'ausente'],
                 );
 
                 continue;
             }
 
-            $hora = sprintf('07:%02d:00', ($indice * 7 + $posicion * 3) % 25);
-            $turno = Turno::all()->first(fn (Turno $turno) => $turno->contieneHora($hora));
+            $minutosTarde = ($indice * 7 + $posicion * 3) % 25;
+            $hora = sprintf('07:%02d:00', $minutosTarde);
+            $tardanza = $minutosTarde > Asistencia::MINUTOS_DE_TOLERANCIA;
 
             Asistencia::updateOrCreate(
                 ['personal_id' => $persona->id, 'fecha' => $dia->toDateString(), 'tipo' => Asistencia::TIPO_ENTRADA],
-                ['hora_marcado' => $hora, 'estado' => 'presente', 'turno_id' => $turno?->id],
+                ['hora_marcado' => $hora, 'estado' => $tardanza ? 'tardanza' : 'presente', 'turno_id' => $turnoManana->id],
             );
         }
     }
