@@ -59,7 +59,17 @@
             </div>
 
             <div class="col-12 col-md-6">
-                <label for="vacacion_fecha_inicio" class="form-label">Inicio <span class="text-danger">*</span></label>
+                <label for="vacacion_dias_solicitados" class="form-label">Días solicitados <span class="text-danger">*</span></label>
+                <input type="number" min="1" max="{{ \App\Models\Vacacion::MAXIMO_DIAS_POR_ANIO }}"
+                       class="form-control @error('dias_solicitados') is-invalid @enderror"
+                       id="vacacion_dias_solicitados" name="dias_solicitados" value="{{ old('dias_solicitados') }}" required>
+                @error('dias_solicitados')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <div class="col-12 col-md-6">
+                <label for="vacacion_fecha_inicio" class="form-label">Fecha de inicio <span class="text-danger">*</span></label>
                 <input type="date" class="form-control @error('fecha_inicio') is-invalid @enderror"
                        id="vacacion_fecha_inicio" name="fecha_inicio" value="{{ old('fecha_inicio') }}" required>
                 @error('fecha_inicio')
@@ -68,19 +78,36 @@
             </div>
 
             <div class="col-12 col-md-6">
-                <label for="vacacion_fecha_fin" class="form-label">Fin <span class="text-danger">*</span></label>
-                <input type="date" class="form-control @error('fecha_fin') is-invalid @enderror"
-                       id="vacacion_fecha_fin" name="fecha_fin" value="{{ old('fecha_fin') }}" required>
-                @error('fecha_fin')
+                <label for="vacacion_fecha_fin" class="form-label">Fecha de fin</label>
+                <input type="date" class="form-control" id="vacacion_fecha_fin" value="" disabled>
+                <div class="form-text">Se calcula sola: inicio + días solicitados.</div>
+            </div>
+
+            <div class="col-12 col-md-6">
+                <div class="alert alert-light border mb-0 py-2 h-100 d-flex align-items-center" id="resumen_dias">
+                    Elige los días y el inicio: el fin y el saldo se calculan solos (máximo 30 por año).
+                </div>
+            </div>
+
+            <div class="col-12">
+                <label for="vacacion_notas" class="form-label">Notas <span class="texto-suave fw-normal">(opcional)</span></label>
+                <textarea class="form-control @error('notas') is-invalid @enderror"
+                          id="vacacion_notas" name="notas" rows="3" maxlength="500"
+                          placeholder="Observaciones o comentarios sobre la solicitud...">{{ old('notas') }}</textarea>
+                @error('notas')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
             </div>
 
             <div class="col-12">
-                <div class="alert alert-light border mb-0 py-2" id="resumen_dias">
-                    Elige el inicio y el fin: los días programados y pendientes se calculan solos (máximo 30 por año).
+                <div class="alert alert-warning py-2 mb-0">
+                    <strong>Importante:</strong>
+                    <ul class="mb-0 ps-3">
+                        <li>Solo personal <strong>nombrado</strong> y con <strong>contrato permanente</strong> puede solicitar vacaciones.</li>
+                        <li>No se pueden solicitar vacaciones en fechas que coincidan con otras solicitudes aprobadas o pendientes.</li>
+                        <li>Las solicitudes pendientes pueden ser editadas o eliminadas; las ya aprobadas o rechazadas quedan como constancia.</li>
+                    </ul>
                 </div>
-                <p class="small texto-suave mt-2 mb-0">Durante ese periodo la persona no se podrá programar en Programación.</p>
             </div>
         </div>
 
@@ -91,9 +118,11 @@
         <div class="row g-3">
             <x-detalle-campo etiqueta="Personal" campo="personal" ancho="col-12" />
             <x-detalle-campo etiqueta="Año" campo="anio" />
+            <x-detalle-campo etiqueta="Estado" campo="estado" />
+            <x-detalle-campo etiqueta="Fecha de solicitud" campo="solicitud" />
             <x-detalle-campo etiqueta="Periodo" campo="periodo" />
-            <x-detalle-campo etiqueta="Días programados" campo="programados" />
-            <x-detalle-campo etiqueta="Días pendientes" campo="pendientes" />
+            <x-detalle-campo etiqueta="Días solicitados" campo="programados" />
+            <x-detalle-campo etiqueta="Saldo del año tras esta solicitud" campo="pendientes" />
         </div>
     </x-modal-detalle>
 
@@ -105,12 +134,13 @@
         const USO_ANUAL = @json($usoAnual);
         const inputInicio = document.getElementById('vacacion_fecha_inicio');
         const inputFin = document.getElementById('vacacion_fecha_fin');
+        const inputDias = document.getElementById('vacacion_dias_solicitados');
         const selectPersonal = document.getElementById('vacacion_personal_id');
         const inputAnio = document.getElementById('vacacion_anio');
         const resumenDias = document.getElementById('resumen_dias');
         const textoInicial = resumenDias.textContent;
 
-        /** Solo aplica al crear: al editar no sabemos cuántos de esos días ya usados son del propio registro. */
+        /** Solo aplica al crear: al editar no sabemos cuántos de esos días ya aprobados son del propio registro. */
         function diasYaUsados() {
             const formulario = inputInicio.form;
             const editando = formulario.elements['registro_id'].value !== '';
@@ -123,27 +153,32 @@
         }
 
         function calcularResumenDeDias() {
-            if (!inputInicio.value || !inputFin.value) {
+            const dias = parseInt(inputDias.value, 10);
+
+            if (!inputInicio.value || !dias || dias < 1) {
+                inputFin.value = '';
                 resumenDias.textContent = textoInicial;
                 return;
             }
 
-            const dias = Math.round((new Date(inputFin.value) - new Date(inputInicio.value)) / 86400000) + 1;
+            const fin = new Date(`${inputInicio.value}T00:00:00`);
+            fin.setDate(fin.getDate() + dias - 1);
+            inputFin.value = fin.toISOString().slice(0, 10);
+
             const usados = diasYaUsados();
 
-            if (dias < 1) {
-                resumenDias.textContent = 'El fin no puede ser anterior al inicio.';
-            } else if (usados !== null && usados + dias > MAXIMO_DIAS) {
-                resumenDias.textContent = `Esta persona ya tiene ${usados} de ${MAXIMO_DIAS} días usados ese año; este periodo de ${dias} días se pasaría del máximo.`;
+            if (usados !== null && usados + dias > MAXIMO_DIAS) {
+                resumenDias.textContent = `Esta persona ya tiene ${usados} de ${MAXIMO_DIAS} días aprobados ese año; esta solicitud de ${dias} días se pasaría del máximo.`;
             } else if (usados === null) {
-                resumenDias.textContent = `Días de este periodo: ${dias}.`;
+                resumenDias.textContent = `Termina el ${inputFin.value}.`;
             } else {
-                resumenDias.textContent = `Días de este periodo: ${dias} · Quedarían ${MAXIMO_DIAS - usados - dias} pendientes ese año.`;
+                resumenDias.textContent = `Termina el ${inputFin.value} · Quedarían ${MAXIMO_DIAS - usados - dias} días si se aprueba.`;
             }
         }
 
         inputInicio.addEventListener('change', calcularResumenDeDias);
-        inputFin.addEventListener('change', calcularResumenDeDias);
+        inputDias.addEventListener('input', calcularResumenDeDias);
+        inputDias.addEventListener('change', calcularResumenDeDias);
         selectPersonal.addEventListener('change', calcularResumenDeDias);
         inputAnio.addEventListener('change', calcularResumenDeDias);
         calcularResumenDeDias();

@@ -487,15 +487,21 @@
                 body: new FormData(formularioPersonal),
             })
                 .then(async (respuesta) => {
-                    const cuerpo = await respuesta.json();
+                    // Si el servidor no responde JSON (por ejemplo una página de error), no se rompe el parseo.
+                    const cuerpo = await respuesta.json().catch(() => null);
 
                     if (respuesta.status === 422) {
-                        mostrarErroresDeValidacion(formularioPersonal, cuerpo.errors ?? {});
+                        mostrarErroresDeValidacion(formularioPersonal, cuerpo?.errors ?? {});
+
+                        if (!cuerpo) {
+                            throw new Error('Revisa los campos marcados en rojo.');
+                        }
+
                         return null;
                     }
 
                     if (!respuesta.ok) {
-                        throw new Error('No se pudo guardar. Intenta de nuevo.');
+                        throw new Error(cuerpo?.message ?? 'No se pudo guardar. Intenta de nuevo.');
                     }
 
                     return cuerpo;

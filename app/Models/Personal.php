@@ -152,7 +152,7 @@ class Personal extends Authenticatable
         $hasta ??= $desde;
 
         return $consulta->whereDoesntHave('vacaciones', function (Builder $vacaciones) use ($desde, $hasta) {
-            $vacaciones->where('fecha_inicio', '<=', $hasta)->where('fecha_fin', '>=', $desde);
+            $vacaciones->aprobadas()->where('fecha_inicio', '<=', $hasta)->where('fecha_fin', '>=', $desde);
         });
     }
 

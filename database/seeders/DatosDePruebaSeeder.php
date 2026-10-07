@@ -143,6 +143,8 @@ class DatosDePruebaSeeder extends Seeder
             Vacacion::updateOrCreate(
                 ['personal_id' => $persona->id, 'anio' => $anio],
                 [
+                    'estado' => Vacacion::ESTADO_APROBADO,
+                    'fecha_solicitud' => $inicio->subDays(15)->toDateString(),
                     'dias_programados' => $dias,
                     'dias_pendientes' => Vacacion::MAXIMO_DIAS_POR_ANIO - $dias,
                     'fecha_inicio' => $inicio->toDateString(),

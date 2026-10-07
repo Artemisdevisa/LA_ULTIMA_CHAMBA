@@ -8,6 +8,7 @@ use App\Models\Vacacion;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -36,7 +37,8 @@ class VacacionController extends Controller
             $consulta->conDerechoAVacaciones()->orWhereIn('id', $vacaciones->pluck('personal_id'));
         })->ordenado()->get();
 
-        $usoAnual = Vacacion::selectRaw('personal_id, anio, SUM(dias_programados) as total')
+        $usoAnual = Vacacion::aprobadas()
+            ->selectRaw('personal_id, anio, SUM(dias_programados) as total')
             ->groupBy('personal_id', 'anio')
             ->get()
             ->groupBy('personal_id')
@@ -63,17 +65,22 @@ class VacacionController extends Controller
         ];
 
         $datos = $request->validate($reglas);
+        $datos['estado'] = Vacacion::ESTADO_PENDIENTE;
+        $datos['fecha_solicitud'] = now()->toDateString();
 
         Vacacion::create($this->conDias($datos, $datos['personal_id'], null));
 
-        return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Vacaciones registradas correctamente.');
+        return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Solicitud de vacaciones registrada. Queda pendiente de aprobación.');
     }
 
     /**
-     * Update the specified resource in storage.
+     * Update the specified resource in storage. Solo mientras esté pendiente: una vez resuelta,
+     * la solicitud queda como constancia de lo que se decidió.
      */
     public function update(Request $request, Vacacion $vacacion): RedirectResponse
     {
+        $this->exigirPendiente($vacacion);
+
         $reglas = $this->reglas($request, $vacacion->personal_id, $vacacion);
 
         $datos = $request->validate($reglas);
@@ -84,41 +91,87 @@ class VacacionController extends Controller
     }
 
     /**
+     * Aprueba la solicitud: recién aquí se resta del saldo anual.
+     */
+    public function aprobar(Vacacion $vacacion): RedirectResponse
+    {
+        $this->exigirPendiente($vacacion);
+
+        $usados = $this->diasYaUsados($vacacion->personal_id, $vacacion->anio, $vacacion->id);
+
+        if ($usados + $vacacion->dias_programados > Vacacion::MAXIMO_DIAS_POR_ANIO) {
+            $disponibles = max(Vacacion::MAXIMO_DIAS_POR_ANIO - $usados, 0);
+
+            return back()->withErrors(['estado' => "Ya se aprobaron {$usados} de ".Vacacion::MAXIMO_DIAS_POR_ANIO." días de {$vacacion->anio} para esta persona (quedan {$disponibles})."]);
+        }
+
+        $vacacion->update([
+            'estado' => Vacacion::ESTADO_APROBADO,
+            'dias_pendientes' => Vacacion::MAXIMO_DIAS_POR_ANIO - $usados - $vacacion->dias_programados,
+        ]);
+
+        return back()->with('exito', 'Vacaciones aprobadas correctamente.');
+    }
+
+    /**
+     * Rechaza la solicitud: no resta nada del saldo anual.
+     */
+    public function rechazar(Vacacion $vacacion): RedirectResponse
+    {
+        $this->exigirPendiente($vacacion);
+
+        $vacacion->update(['estado' => Vacacion::ESTADO_RECHAZADO]);
+
+        return back()->with('exito', 'Vacaciones rechazadas correctamente.');
+    }
+
+    /**
      * Remove the specified resource from storage.
      */
     public function destroy(Vacacion $vacacion): RedirectResponse
     {
+        $this->exigirPendiente($vacacion);
+
         $vacacion->delete();
 
         return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Vacaciones eliminadas correctamente.');
     }
 
+    private function exigirPendiente(Vacacion $vacacion): void
+    {
+        if ($vacacion->estado !== Vacacion::ESTADO_PENDIENTE) {
+            abort(409, 'Esta solicitud ya fue '.$vacacion->estado.' y no se puede modificar.');
+        }
+    }
+
     /**
+     * La fecha de fin no la escribe nadie: sale de sumarle a la fecha de inicio los días solicitados.
+     *
      * @param  array<string, mixed>  $datos
      * @return array<string, mixed>
      */
     private function conDias(array $datos, mixed $personalId, ?int $ignorarId): array
     {
-        $dias = $this->diasDelPeriodo($datos['fecha_inicio'], $datos['fecha_fin']);
+        $dias = $datos['dias_solicitados'];
+        unset($datos['dias_solicitados']);
+
         $usadosAntes = $this->diasYaUsados($personalId, $datos['anio'], $ignorarId);
 
         return $datos + [
+            'fecha_fin' => Carbon::parse($datos['fecha_inicio'])->addDays($dias - 1)->toDateString(),
             'dias_programados' => $dias,
             'dias_pendientes' => Vacacion::MAXIMO_DIAS_POR_ANIO - $usadosAntes - $dias,
         ];
     }
 
-    private function diasDelPeriodo(mixed $inicio, mixed $fin): int
-    {
-        return (int) round((strtotime((string) $fin) - strtotime((string) $inicio)) / 86400) + 1;
-    }
-
     /**
-     * Suma los días ya registrados para esa persona en ese año, sin contar el periodo que se está editando.
+     * Suma los días ya aprobados para esa persona en ese año, sin contar el periodo que se está editando.
+     * Las solicitudes pendientes o rechazadas no descuentan del saldo.
      */
     private function diasYaUsados(mixed $personalId, mixed $anio, ?int $ignorarId = null): int
     {
-        return (int) Vacacion::where('personal_id', $personalId)
+        return (int) Vacacion::aprobadas()
+            ->where('personal_id', $personalId)
             ->where('anio', $anio)
             ->when($ignorarId, fn ($consulta, $id) => $consulta->where('id', '!=', $id))
             ->sum('dias_programados');
@@ -135,32 +188,35 @@ class VacacionController extends Controller
         return [
             'anio' => ['required', 'integer', 'min:2000', 'max:'.((int) now()->year + 1)],
             'fecha_inicio' => ['required', 'date', "after_or_equal:{$anio}-01-01", "before_or_equal:{$anio}-12-31"],
-            'fecha_fin' => [
+            'dias_solicitados' => [
                 'required',
-                'date',
-                'after_or_equal:fecha_inicio',
+                'integer',
+                'min:1',
+                'max:'.$maximo,
                 function (string $atributo, mixed $valor, Closure $fallar) use ($request, $personalId, $anio, $maximo, $vacacion) {
                     $inicio = $request->input('fecha_inicio');
 
-                    if (! strtotime((string) $inicio) || ! strtotime((string) $valor)) {
+                    if (! strtotime((string) $inicio)) {
                         return;
                     }
 
-                    $dias = $this->diasDelPeriodo($inicio, $valor);
+                    $fin = Carbon::parse($inicio)->addDays(((int) $valor) - 1)->toDateString();
                     $usados = $this->diasYaUsados($personalId, $anio, $vacacion?->id);
 
-                    if ($usados + $dias > $maximo) {
+                    if ($usados + $valor > $maximo) {
                         $disponibles = max($maximo - $usados, 0);
-                        $fallar("Ya se registraron {$usados} de {$maximo} días de {$anio} para esta persona (quedan {$disponibles}). Ese saldo recién se renueva el próximo año.");
+                        $fallar("Ya se aprobaron {$usados} de {$maximo} días de {$anio} para esta persona (quedan {$disponibles}). Ese saldo recién se renueva el próximo año.");
                     }
 
-                    if (! Personal::whereKey($personalId)->conContratoVigente($inicio, $valor, Contrato::TIPOS_CON_VACACIONES)->exists()) {
+                    if (! Personal::whereKey($personalId)->conContratoVigente($inicio, $fin, Contrato::TIPOS_CON_VACACIONES)->exists()) {
                         $fallar('Las vacaciones deben estar dentro del periodo de un contrato nombrado o permanente de la persona.');
                     }
 
+                    // Una solicitud rechazada libera el periodo; una pendiente o aprobada no se puede repetir.
                     $seCruza = Vacacion::where('personal_id', $personalId)
+                        ->where('estado', '!=', Vacacion::ESTADO_RECHAZADO)
                         ->when($vacacion, fn ($consulta) => $consulta->where('id', '!=', $vacacion->id))
-                        ->where('fecha_inicio', '<=', $valor)
+                        ->where('fecha_inicio', '<=', $fin)
                         ->where('fecha_fin', '>=', $inicio)
                         ->exists();
 
@@ -169,6 +225,7 @@ class VacacionController extends Controller
                     }
                 },
             ],
+            'notas' => ['nullable', 'string', 'max:500'],
         ];
     }
 }

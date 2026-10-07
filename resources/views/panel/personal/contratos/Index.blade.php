@@ -151,6 +151,7 @@
                            name="activo" value="1" data-defecto="1">
                     <label class="form-check-label" for="contrato_activo">¿Contrato activo?</label>
                 </div>
+                <div class="form-text">Solo los contratos activos se revisan contra los demás (espera, duración y cruce de fechas). Un contrato inactivo se guarda sin esa revisión.</div>
             </div>
         </div>
     </x-modal-crear-editar>

@@ -77,6 +77,7 @@ class MarcarAusentes extends Command
             ->where('activo', true)
             ->conContratoVigente($fecha)
             ->whereDoesntHave('vacaciones', fn ($consulta) => $consulta
+                ->aprobadas()
                 ->where('fecha_inicio', '<=', $fecha)
                 ->where('fecha_fin', '>=', $fecha))
             ->get();

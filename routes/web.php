@@ -92,6 +92,8 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::resource('vacaciones', VacacionController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['vacaciones' => 'vacacion']);
+        Route::patch('/vacaciones/{vacacion}/aprobar', [VacacionController::class, 'aprobar'])->name('vacaciones.aprobar');
+        Route::patch('/vacaciones/{vacacion}/rechazar', [VacacionController::class, 'rechazar'])->name('vacaciones.rechazar');
 
         Route::get('/asistencias/resumen', [AsistenciaController::class, 'resumen'])->name('asistencias.resumen');
         Route::resource('asistencias', AsistenciaController::class)

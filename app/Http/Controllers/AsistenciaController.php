@@ -24,6 +24,11 @@ class AsistenciaController extends Controller
             'hasta' => 'nullable|date|after_or_equal:desde',
         ]);
 
+        // Sin filtros en la URL se muestra el día de hoy; si el usuario limpia las fechas, se ven todas.
+        if (! $request->has(['desde', 'hasta'])) {
+            $filtros['desde'] = $filtros['hasta'] = now()->toDateString();
+        }
+
         $asistencias = Asistencia::with(['personal', 'turno'])
             ->when($filtros['personal_id'] ?? null, fn ($consulta, $id) => $consulta->where('personal_id', $id))
             ->when($filtros['desde'] ?? null, fn ($consulta, $desde) => $consulta->whereDate('fecha', '>=', $desde))

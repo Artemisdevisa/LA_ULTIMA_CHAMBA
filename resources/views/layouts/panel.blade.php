@@ -171,6 +171,17 @@
             color: var(--color-white);
         }
 
+        .btn-outline-verde {
+            background-color: transparent;
+            border: 1px solid var(--color-primary);
+            color: var(--color-primary);
+        }
+
+        .btn-outline-verde:hover {
+            background-color: var(--color-primary);
+            color: var(--color-white);
+        }
+
         .btn-outline-neutro {
             background-color: transparent;
             border: 1px solid var(--color-border);

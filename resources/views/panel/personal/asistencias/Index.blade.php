@@ -320,7 +320,10 @@
             formularioFiltros.reset();
             document.getElementById('filtro_personal_id').value = '';
             document.getElementById('filtro_personal_nombre').value = '';
-            recargarAsistencias(formularioFiltros.action);
+            document.getElementById('desde').value = '';
+            document.getElementById('hasta').value = '';
+            // Se envían las fechas vacías para que se vean todas (sin ellas, el listado volvería a mostrar hoy).
+            recargarAsistencias(`${formularioFiltros.action}?${new URLSearchParams(new FormData(formularioFiltros))}`);
         });
     </script>
 @endpush

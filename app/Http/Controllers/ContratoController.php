@@ -42,7 +42,7 @@ class ContratoController extends Controller
         ]);
         $datos = $this->sinFechaDeTerminoSiNoEsTemporal($datos);
         $datos['activo'] = $request->boolean('activo');
-        $this->validarPeriodo($datos['personal_id'], $datos['tipo'], $datos['fecha_inicio'], $datos['fecha_termino']);
+        $this->validarPeriodo($datos['personal_id'], $datos['tipo'], $datos['fecha_inicio'], $datos['fecha_termino'], $datos['activo']);
 
         Contrato::create($datos);
 
@@ -62,7 +62,7 @@ class ContratoController extends Controller
             'periodo_prueba_meses' => ['nullable', 'integer', 'min:1', 'max:6'],
         ]);
         $datos['activo'] = $request->boolean('activo');
-        $this->validarPeriodo($contrato->personal_id, $datos['tipo'], $datos['fecha_inicio'], $datos['fecha_termino'] ?? null, $contrato->id);
+        $this->validarPeriodo($contrato->personal_id, $datos['tipo'], $datos['fecha_inicio'], $datos['fecha_termino'] ?? null, $datos['activo'], $contrato->id);
 
         $contrato->update($datos);
 
@@ -81,10 +81,8 @@ class ContratoController extends Controller
 
     public function cambiarEstado(Request $request, Contrato $contrato): RedirectResponse|JsonResponse
     {
-        // Al activarlo vuelve a contar, así que no debe cruzarse con otro contrato activo.
-        if (! $contrato->activo) {
-            $this->validarPeriodo($contrato->personal_id, $contrato->tipo, $contrato->fecha_inicio->toDateString(), $contrato->fecha_termino?->toDateString(), $contrato->id);
-        }
+        // Al activarlo vuelve a contar, así que se valida como si se acabara de guardar activo.
+        $this->validarPeriodo($contrato->personal_id, $contrato->tipo, $contrato->fecha_inicio->toDateString(), $contrato->fecha_termino?->toDateString(), ! $contrato->activo, $contrato->id);
 
         $contrato->update(['activo' => ! $contrato->activo]);
 
@@ -115,10 +113,48 @@ class ContratoController extends Controller
      * Revisa las fechas contra los demás contratos activos de la persona.
      * Las fechas son texto "Y-m-d", así que se pueden comparar directamente con < y >.
      */
-    private function validarPeriodo(int $personalId, string $tipo, string $inicio, ?string $termino, ?int $contratoId = null): void
+    /**
+     * Orden de las revisiones (la primera que falla corta el proceso):
+     *  1. Activo: si el contrato no está activo, no se revisa nada.
+     *  2. Espera de 2 meses tras un temporal anterior (solo temporales).
+     *  3. Duración máxima de 3 meses (solo temporales).
+     *  4. Cruce de fechas con otros contratos activos.
+     */
+    private function validarPeriodo(int $personalId, string $tipo, string $inicio, ?string $termino, bool $activo, ?int $contratoId = null): void
     {
+        // Un contrato inactivo no cuenta para nadie: no hay nada que validar contra los demás.
+        if (! $activo) {
+            return;
+        }
+
+        $consulta = Contrato::where('personal_id', $personalId)->where('activo', true);
+
+        if ($contratoId) {
+            $consulta->where('id', '!=', $contratoId);
+        }
+
+        $otros = $consulta->get();
+
+        // Tras un contrato temporal hay que esperar unos meses para firmar otro temporal.
         if ($tipo === Contrato::TIPO_EVENTUAL) {
-            // le suma a tu fecha actual 3 meses asi de simple
+            foreach ($otros->where('tipo', Contrato::TIPO_EVENTUAL)->whereNotNull('fecha_termino') as $otro) {
+                if ($otro->fecha_termino->toDateString() >= $inicio) {
+                    continue;
+                }
+
+                $puedeDesde = $otro->fecha_termino->copy()->addMonthsNoOverflow(Contrato::MESES_DE_ESPERA_TRAS_EVENTUAL);
+
+                if ($inicio < $puedeDesde->toDateString()) {
+                    throw ValidationException::withMessages([
+                        'fecha_inicio' => 'Su contrato temporal terminó el '.$otro->fecha_termino->format('d/m/Y')
+                            .'. Puede volver a contratarse desde el '.$puedeDesde->format('d/m/Y').'.',
+                    ]);
+                }
+            }
+        }
+
+        // Un temporal no puede durar más de lo permitido.
+        if ($tipo === Contrato::TIPO_EVENTUAL) {
             $maximo = Carbon::parse($inicio)->addMonthsNoOverflow(Contrato::MESES_MAXIMOS_EVENTUAL);
 
             if ($termino > $maximo->toDateString()) {
@@ -128,13 +164,8 @@ class ContratoController extends Controller
             }
         }
 
-        $consulta = Contrato::where('personal_id', $personalId)->where('activo', true);
-
-        if ($contratoId) {
-            $consulta->where('id', '!=', $contratoId);
-        }
-
-        foreach ($consulta->get() as $otro) {
+        // Por último, no puede cruzarse con otro contrato activo.
+        foreach ($otros as $otro) {
             $otroInicio = $otro->fecha_inicio->toDateString();
             $otroTermino = $otro->fecha_termino?->toDateString();
 
@@ -148,18 +179,6 @@ class ContratoController extends Controller
                         .' del '.$otro->fecha_inicio->format('d/m/Y')
                         .' al '.($otro->fecha_termino?->format('d/m/Y') ?? 'indefinido').'.',
                 ]);
-            }
-
-            // Tras un contrato temporal hay que esperar unos meses para firmar otro temporal.
-            if ($tipo === Contrato::TIPO_EVENTUAL && $otro->tipo === Contrato::TIPO_EVENTUAL && $otroTermino !== null && $otroTermino < $inicio) {
-                $puedeDesde = $otro->fecha_termino->copy()->addMonthsNoOverflow(Contrato::MESES_DE_ESPERA_TRAS_EVENTUAL);
-
-                if ($inicio < $puedeDesde->toDateString()) {
-                    throw ValidationException::withMessages([
-                        'fecha_inicio' => 'Su contrato temporal terminó el '.$otro->fecha_termino->format('d/m/Y')
-                            .'. Puede volver a contratarse desde el '.$puedeDesde->format('d/m/Y').'.',
-                    ]);
-                }
             }
         }
     }
