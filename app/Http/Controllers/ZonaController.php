@@ -31,6 +31,7 @@ class ZonaController extends Controller
             'busqueda' => $busqueda,
             'distritos' => Distrito::deChiclayo()->orderBy('nombre')->get(),
             'estadoSeleccionado' => $request->boolean('estado'),
+            'perimetrosExistentes' => $this->perimetrosExistentes(),
         ]);
     }
 
@@ -103,6 +104,26 @@ class ZonaController extends Controller
         $zona->delete();
 
         return redirect()->route('panel.zonas.zonas-servicio.index')->with('exito', 'Zona eliminada correctamente.');
+    }
+
+    /**
+     * Perímetros de todas las zonas (sin paginar ni filtrar) para pintarlos
+     * como referencia en el mapa del modal.
+     *
+     * @return array<int, array{id: int, nombre: string, puntos: array<int, array{float, float}>}>
+     */
+    private function perimetrosExistentes(): array
+    {
+        return Zona::with(['coordenadas' => fn ($query) => $query->orderBy('orden_punto')])
+            ->get()
+            ->map(fn (Zona $zona) => [
+                'id' => $zona->id,
+                'nombre' => $zona->nombre,
+                'puntos' => $zona->coordenadas
+                    ->map(fn ($punto) => [(float) $punto->latitud, (float) $punto->longitud])
+                    ->all(),
+            ])
+            ->all();
     }
 
     /**

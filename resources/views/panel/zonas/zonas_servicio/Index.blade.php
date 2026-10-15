@@ -287,6 +287,9 @@
 
                 let mapa = null;
                 const capaPerimetro = L.layerGroup();
+                const capaExistentes = L.layerGroup();
+                const perimetrosExistentes = @json($perimetrosExistentes);
+                let zonaEditadaId = null;
                 let puntosGuardados = []; // [[lat, lng], ...] confirmados con «Guardar perímetro»
                 let puntos = [];          // puntos en pantalla mientras se edita
                 let editando = false;
@@ -334,6 +337,22 @@
                             }),
                         }).addTo(capaPerimetro);
                     });
+                }
+
+                /** Pinta en gris las demás zonas como referencia; no intercepta los clics del mapa. */
+                function dibujarExistentes() {
+                    capaExistentes.clearLayers();
+                    perimetrosExistentes
+                        .filter((zona) => zona.id !== zonaEditadaId && zona.puntos.length >= MINIMO_PUNTOS)
+                        .forEach((zona) => {
+                            L.polygon(zona.puntos, {
+                                color: '#6B7280',
+                                weight: 2,
+                                dashArray: '6 4',
+                                fillOpacity: .15,
+                                interactive: false,
+                            }).bindTooltip(zona.nombre, { sticky: true }).addTo(capaExistentes);
+                        });
                 }
 
                 function actualizarControles() {
@@ -398,6 +417,7 @@
                         maxZoom: 19,
                         attribution: '&copy; OpenStreetMap',
                     }).addTo(mapa);
+                    capaExistentes.addTo(mapa);
                     capaPerimetro.addTo(mapa);
 
                     mapa.on('click', (evento) => {
@@ -460,8 +480,10 @@
                     } else {
                         puntosGuardados = [];
                     }
+                    zonaEditadaId = registroPendiente?.id ?? null;
                     registroPendiente = null;
                     reabiertoPorError = false;
+                    dibujarExistentes();
 
                     editando = false;
                     agregando = false;
