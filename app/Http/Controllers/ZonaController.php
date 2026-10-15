@@ -46,6 +46,7 @@ class ZonaController extends Controller
                 'distrito_id' => $datos['distrito_id'],
                 'nombre' => $datos['nombre'],
                 'descripcion' => $datos['descripcion'] ?? null,
+                'residuos_promedio_kg' => $datos['residuos_promedio_kg'] ?? null,
                 'estado' => $datos['estado'] ?? true,
                 'area' => $this->calcularAreaKm2($datos['coordenadas']),
             ]);
@@ -68,6 +69,7 @@ class ZonaController extends Controller
                 'distrito_id' => $datos['distrito_id'],
                 'nombre' => $datos['nombre'],
                 'descripcion' => $datos['descripcion'] ?? null,
+                'residuos_promedio_kg' => $datos['residuos_promedio_kg'] ?? null,
                 'estado' => $datos['estado'] ?? $zona->estado,
                 'area' => $this->calcularAreaKm2($datos['coordenadas']),
             ]);
@@ -114,6 +116,7 @@ class ZonaController extends Controller
             'distrito_id' => ['required', 'exists:distritos,id'],
             'nombre' => ['required', 'string', 'max:100'],
             'descripcion' => ['nullable', 'string', 'max:255'],
+            'residuos_promedio_kg' => ['nullable', 'numeric', 'min:0', 'max:100000', 'decimal:0,2'],
             'estado' => ['sometimes', 'boolean'],
             'coordenadas' => ['required', 'array', 'min:3'],
             'coordenadas.*.lat' => ['required', 'numeric', 'between:-90,90'],

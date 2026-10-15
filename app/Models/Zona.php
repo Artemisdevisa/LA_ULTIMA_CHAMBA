@@ -22,6 +22,7 @@ class Zona extends Model
         'nombre',
         'area',
         'descripcion',
+        'residuos_promedio_kg',
         'estado',
     ];
 
@@ -32,6 +33,7 @@ class Zona extends Model
     {
         return [
             'area' => 'float',
+            'residuos_promedio_kg' => 'float',
             'estado' => 'boolean',
             'creado_en' => 'datetime',
             'actualizado_en' => 'datetime',

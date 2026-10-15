@@ -206,6 +206,18 @@
                     @enderror
                 </div>
 
+                <div class="mb-3">
+                    <label for="zona_residuos_promedio_kg" class="form-label">
+                        Residuos promedio (kg) <span class="texto-suave fw-normal">(opcional)</span>
+                    </label>
+                    <input type="number" class="form-control @error('residuos_promedio_kg') is-invalid @enderror"
+                           id="zona_residuos_promedio_kg" name="residuos_promedio_kg"
+                           min="0" max="999999.99" step="0.01" value="{{ old('residuos_promedio_kg') }}">
+                    @error('residuos_promedio_kg')
+                        <div class="invalid-feedback">{{ $message }}</div>
+                    @enderror
+                </div>
+
                 <div class="mb-0">
                     <label for="zona_area" class="form-label">Área calculada</label>
                     <input type="text" class="form-control" id="zona_area" value="—" readonly tabindex="-1">
