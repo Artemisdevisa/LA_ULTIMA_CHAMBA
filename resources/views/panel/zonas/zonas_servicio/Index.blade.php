@@ -54,6 +54,10 @@
                 <i class="bi bi-arrow-left me-1"></i> Volver
             </a>
 
+            <button type="button" class="btn btn-outline-neutro" data-bs-toggle="modal" data-bs-target="#modalMapaZonas">
+                <i class="bi bi-map me-1"></i> Ver Mapa
+            </button>
+
             <button type="button" class="btn btn-verde" data-crear="modalZona">
                 <i class="bi bi-plus-lg me-1"></i> Nueva Zona
             </button>
@@ -74,9 +78,33 @@
                 </div>
             </div>
 
-            <div class="col-6 col-lg-3">
+            <div class="col-6 col-lg-2">
+                <select class="form-select" name="departamento_id"
+                        onchange="this.form.provincia_id.value = ''; this.form.distrito_id.value = ''; this.form.submit()">
+                    <option value="" disabled @selected(! request('departamento_id'))>Departamento</option>
+                    @foreach ($departamentos as $departamento)
+                        <option value="{{ $departamento->id }}" @selected(request('departamento_id') == $departamento->id)>
+                            {{ $departamento->nombre }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="col-6 col-lg-2">
+                <select class="form-select" name="provincia_id"
+                        onchange="this.form.distrito_id.value = ''; this.form.submit()">
+                    <option value="" disabled @selected(! request('provincia_id'))>Provincia</option>
+                    @foreach ($provincias->when(request('departamento_id'), fn ($lista, $id) => $lista->where('departamento_id', (int) $id)) as $provincia)
+                        <option value="{{ $provincia->id }}" @selected(request('provincia_id') == $provincia->id)>
+                            {{ $provincia->nombre }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="col-6 col-lg-2">
                 <select class="form-select" name="distrito_id" onchange="this.form.submit()">
-                    <option value="">Todos los distritos</option>
+                    <option value="" disabled @selected(! request('distrito_id'))>Distrito</option>
                     @foreach ($distritos as $distrito)
                         <option value="{{ $distrito->id }}" @selected(request('distrito_id') == $distrito->id)>
                             {{ $distrito->nombre }}
@@ -87,19 +115,17 @@
 
             <div class="col-6 col-lg-2">
                 <select class="form-select" name="estado" onchange="this.form.submit()">
-                    <option value="">Estado</option>
+                    <option value="" disabled @selected(! request()->filled('estado'))>Estado</option>
                     <option value="1" @selected(request('estado') === '1')>Activa</option>
                     <option value="0" @selected(request('estado') === '0')>Inactiva</option>
                 </select>
             </div>
 
-            @if ($busqueda !== '' || request('distrito_id') || request()->filled('estado'))
-                <div class="col-auto">
-                    <a href="{{ route('panel.zonas.zonas-servicio.index') }}" class="btn btn-outline-neutro">
-                        Limpiar
-                    </a>
-                </div>
-            @endif
+            <div class="col-auto">
+                <a href="{{ route('panel.zonas.zonas-servicio.index') }}" class="btn btn-outline-neutro">
+                    Limpiar
+                </a>
+            </div>
 
         </form>
     </div>
@@ -111,9 +137,13 @@
                 <thead>
                     <tr>
                         <th scope="col">Nombre</th>
+                        <th scope="col">Departamento</th>
+                        <th scope="col">Provincia</th>
                         <th scope="col">Distrito</th>
+                        <th scope="col" class="text-center">Cant. Coordenadas</th>
                         <th scope="col">Área</th>
                         <th scope="col" class="text-center">Estado</th>
+                        <th scope="col">Fecha de creación</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
@@ -122,7 +152,13 @@
                         <tr>
                             <td class="fw-bold">{{ $zona->nombre }}</td>
 
+                            <td>{{ $zona->distrito->provincia->departamento->nombre ?? '—' }}</td>
+
+                            <td>{{ $zona->distrito->provincia->nombre ?? '—' }}</td>
+
                             <td>{{ $zona->distrito->nombre }}</td>
+
+                            <td class="text-center">{{ $zona->coordenadas_count }}</td>
 
                             <td>{{ number_format($zona->area, 2) }} km²</td>
 
@@ -131,6 +167,8 @@
                                                 :activo="$zona->estado"
                                                 texto-activo="Activa" texto-inactivo="Inactiva" />
                             </td>
+
+                            <td>{{ $zona->creado_en?->format('d/m/Y') ?? '—' }}</td>
 
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
@@ -142,8 +180,8 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="text-center texto-suave py-4">
-                                @if ($busqueda !== '' || request('distrito_id') || request()->filled('estado'))
+                            <td colspan="9" class="text-center texto-suave py-4">
+                                @if ($busqueda !== '' || request('departamento_id') || request('provincia_id') || request('distrito_id') || request()->filled('estado'))
                                     Ninguna zona coincide con el filtro.
                                 @else
                                     Aún no hay zonas registradas.
@@ -279,8 +317,43 @@
 
     </x-modal-crear-editar>
 
+    {{-- ============ MODAL: MAPA GENERAL DE ZONAS ============ --}}
+    <div class="modal fade" id="modalMapaZonas" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Mapa de zonas</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-12 col-lg-9">
+                            <div id="mapaGeneralZonas" class="mapa-zona rounded border"></div>
+                        </div>
+
+                        <div class="col-12 col-lg-3">
+                            <p class="small texto-suave mb-2">
+                                {{ count($perimetrosExistentes) }} {{ count($perimetrosExistentes) === 1 ? 'zona' : 'zonas' }}.
+                                Selecciona una para ubicarla; las inactivas se ven en gris.
+                            </p>
+                            <div class="list-group overflow-auto" id="listaZonasMapa" style="max-height: 370px;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-neutro" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     @push('scripts')
         <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+        <script>
+            const perimetrosExistentes = @json($perimetrosExistentes);
+        </script>
         <script>
             (() => {
                 const modal = document.getElementById('modalZona');
@@ -311,7 +384,6 @@
                 let mapa = null;
                 const capaPerimetro = L.layerGroup();
                 const capaExistentes = L.layerGroup();
-                const perimetrosExistentes = @json($perimetrosExistentes);
                 let zonaEditadaId = null;
                 let puntosGuardados = []; // [[lat, lng], ...] confirmados con «Guardar perímetro»
                 let puntos = [];          // puntos en pantalla mientras se edita
@@ -407,7 +479,7 @@
                                 dashArray: '6 4',
                                 fillOpacity: .15,
                                 interactive: false,
-                            }).bindTooltip(zona.nombre, { sticky: true }).addTo(capaExistentes);
+                            }).bindTooltip(Object.assign(document.createElement('span'), { textContent: zona.nombre }), { sticky: true }).addTo(capaExistentes);
                         });
                 }
 
@@ -555,6 +627,103 @@
                         mapa.fitBounds(L.latLngBounds(puntos), { padding: [30, 30] });
                     } else {
                         mapa.setView(CENTRO_CHICLAYO, 13);
+                    }
+                });
+            })();
+        </script>
+
+        {{-- Mapa general: todas las zonas, con una lista lateral para ubicarlas. --}}
+        <script>
+            (() => {
+                const modalMapa = document.getElementById('modalMapaZonas');
+                const elementoMapa = document.getElementById('mapaGeneralZonas');
+                const lista = document.getElementById('listaZonasMapa');
+
+                const CENTRO_CHICLAYO = [-6.7714, -79.8409];
+                const COLORES = ['#16A34A', '#2563EB', '#D97706', '#9333EA', '#DC2626', '#0891B2', '#DB2777', '#65A30D'];
+
+                let mapa = null;
+                const limites = L.featureGroup();
+
+                function texto(etiqueta, valor) {
+                    const linea = document.createElement('div');
+                    const negrita = document.createElement('strong');
+                    negrita.textContent = `${etiqueta}: `;
+                    linea.append(negrita, valor);
+                    return linea;
+                }
+
+                function crearPopup(zona) {
+                    const contenido = document.createElement('div');
+                    const titulo = document.createElement('div');
+                    titulo.className = 'fw-bold mb-1';
+                    titulo.textContent = zona.nombre;
+                    contenido.append(
+                        titulo,
+                        texto('Distrito', zona.distrito ?? '—'),
+                        texto('Área', `${zona.area.toFixed(2)} km²`),
+                        texto('Estado', zona.estado ? 'Activa' : 'Inactiva'),
+                    );
+                    return contenido;
+                }
+
+                function iniciarMapa() {
+                    mapa = L.map(elementoMapa).setView(CENTRO_CHICLAYO, 12);
+                    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        maxZoom: 19,
+                        attribution: '&copy; OpenStreetMap',
+                    }).addTo(mapa);
+                    limites.addTo(mapa);
+
+                    const zonasConPerimetro = perimetrosExistentes.filter((zona) => zona.puntos.length >= 3);
+
+                    if (zonasConPerimetro.length === 0) {
+                        lista.textContent = 'Aún no hay zonas con perímetro.';
+                        return;
+                    }
+
+                    zonasConPerimetro.forEach((zona, indice) => {
+                        const color = zona.estado ? COLORES[indice % COLORES.length] : '#6B7280';
+                        const poligono = L.polygon(zona.puntos, {
+                            color,
+                            weight: 2,
+                            fillOpacity: .25,
+                            dashArray: zona.estado ? null : '6 4',
+                        })
+                            .bindTooltip(Object.assign(document.createElement('span'), { textContent: zona.nombre }), { sticky: true })
+                            .bindPopup(crearPopup(zona))
+                            .addTo(limites);
+
+                        const item = document.createElement('button');
+                        item.type = 'button';
+                        item.className = 'list-group-item list-group-item-action d-flex align-items-center gap-2';
+
+                        const muestra = document.createElement('span');
+                        muestra.className = 'rounded-circle flex-shrink-0';
+                        muestra.style.cssText = `width: 12px; height: 12px; background-color: ${color};`;
+
+                        const nombre = document.createElement('span');
+                        nombre.className = 'small';
+                        nombre.textContent = zona.nombre;
+
+                        item.append(muestra, nombre);
+                        item.addEventListener('click', () => {
+                            mapa.fitBounds(poligono.getBounds(), { padding: [30, 30] });
+                            poligono.openPopup();
+                        });
+                        lista.appendChild(item);
+                    });
+                }
+
+                // El mapa solo mide bien cuando el modal ya es visible.
+                modalMapa.addEventListener('shown.bs.modal', () => {
+                    if (!mapa) {
+                        iniciarMapa();
+                    }
+                    mapa.invalidateSize();
+
+                    if (limites.getLayers().length > 0) {
+                        mapa.fitBounds(limites.getBounds(), { padding: [30, 30] });
                     }
                 });
             })();
