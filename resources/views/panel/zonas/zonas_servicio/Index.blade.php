@@ -171,7 +171,7 @@
             {{-- Columna del formulario --}}
             <div class="col-12 col-lg-5">
                 <div class="mb-3">
-                    <label for="zona_nombre" class="form-label">Nombre de la zona</label>
+                    <label for="zona_nombre" class="form-label">Nombre de la zona <span class="text-danger">*</span></label>
                     <input type="text" class="form-control @error('nombre') is-invalid @enderror"
                            id="zona_nombre" name="nombre" maxlength="100" value="{{ old('nombre') }}" required>
                     @error('nombre')
@@ -179,20 +179,35 @@
                     @enderror
                 </div>
 
-                <div class="mb-3">
-                    <label for="zona_distrito_id" class="form-label">Distrito</label>
-                    <select class="form-select @error('distrito_id') is-invalid @enderror"
-                            id="zona_distrito_id" name="distrito_id" required>
-                        <option value="">Seleccione...</option>
-                        @foreach ($distritos as $distrito)
-                            <option value="{{ $distrito->id }}" @selected((string) old('distrito_id') === (string) $distrito->id)>
-                                {{ $distrito->nombre }}
-                            </option>
-                        @endforeach
-                    </select>
-                    @error('distrito_id')
-                        <div class="invalid-feedback">{{ $message }}</div>
-                    @enderror
+                {{-- Ubicación en cascada: Departamento → Provincia → Distrito (cada uno se habilita al elegir el anterior). --}}
+                <div class="row g-3 mb-3">
+                    <div class="col-12 col-md-6">
+                        <label for="zona_departamento_id" class="form-label">Departamento <span class="text-danger">*</span></label>
+                        <select class="form-select" id="zona_departamento_id" name="departamento_id" required>
+                            <option value="">Seleccione...</option>
+                            @foreach ($departamentos as $departamento)
+                                <option value="{{ $departamento->id }}">{{ $departamento->nombre }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-md-6">
+                        <label for="zona_provincia_id" class="form-label">Provincia <span class="text-danger">*</span></label>
+                        <select class="form-select" id="zona_provincia_id" name="provincia_id" required disabled>
+                            <option value="">Seleccione...</option>
+                        </select>
+                    </div>
+
+                    <div class="col-12">
+                        <label for="zona_distrito_id" class="form-label">Distrito <span class="text-danger">*</span></label>
+                        <select class="form-select @error('distrito_id') is-invalid @enderror"
+                                id="zona_distrito_id" name="distrito_id" required disabled>
+                            <option value="">Seleccione...</option>
+                        </select>
+                        @error('distrito_id')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
                 </div>
 
                 <div class="mb-3">
@@ -206,22 +221,24 @@
                     @enderror
                 </div>
 
-                <div class="mb-3">
-                    <label for="zona_residuos_promedio_kg" class="form-label">
-                        Residuos promedio (kg) <span class="texto-suave fw-normal">(opcional)</span>
-                    </label>
-                    <input type="number" class="form-control @error('residuos_promedio_kg') is-invalid @enderror"
-                           id="zona_residuos_promedio_kg" name="residuos_promedio_kg"
-                           min="0" max="999999.99" step="0.01" value="{{ old('residuos_promedio_kg') }}">
-                    @error('residuos_promedio_kg')
-                        <div class="invalid-feedback">{{ $message }}</div>
-                    @enderror
-                </div>
+                <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                        <label for="zona_residuos_promedio_kg" class="form-label">
+                            Residuos prom. (kg) <span class="texto-suave fw-normal">(opcional)</span>
+                        </label>
+                        <input type="number" class="form-control @error('residuos_promedio_kg') is-invalid @enderror"
+                               id="zona_residuos_promedio_kg" name="residuos_promedio_kg"
+                               min="0" max="999999.99" step="0.01" value="{{ old('residuos_promedio_kg') }}">
+                        @error('residuos_promedio_kg')
+                            <div class="invalid-feedback">{{ $message }}</div>
+                        @enderror
+                    </div>
 
-                <div class="mb-0">
-                    <label for="zona_area" class="form-label">Área calculada</label>
-                    <input type="text" class="form-control" id="zona_area" value="—" readonly tabindex="-1">
-                    <div class="form-text">Solo lectura: se calcula al guardar el perímetro.</div>
+                    <div class="col-12 col-md-6">
+                        <label for="zona_area" class="form-label">Área calculada</label>
+                        <input type="text" class="form-control" id="zona_area" value="—" readonly tabindex="-1">
+                        <div class="form-text">Se calcula al guardar el perímetro.</div>
+                    </div>
                 </div>
             </div>
 
@@ -271,6 +288,9 @@
                 const elementoMapa = document.getElementById('mapaZona');
                 const contenedorCoordenadas = document.getElementById('zonaCoordenadas');
                 const campoArea = document.getElementById('zona_area');
+                const selectDepartamento = document.getElementById('zona_departamento_id');
+                const selectProvincia = document.getElementById('zona_provincia_id');
+                const selectDistrito = document.getElementById('zona_distrito_id');
                 const aviso = document.getElementById('zonaAviso');
                 const botonEditar = document.getElementById('zonaBtnEditar');
                 const botonAgregar = document.getElementById('zonaBtnAgregar');
@@ -282,6 +302,9 @@
 
                 // Puntos que el usuario había enviado si la validación del servidor falló.
                 const puntosAnteriores = @json(old('coordenadas', []));
+                const distritoAnterior = @json(old('distrito_id'));
+                const provincias = @json($provincias);
+                const distritosUbicacion = @json($distritosUbicacion);
                 let reabiertoPorError = modal.dataset.reabrir === '1';
                 let registroPendiente = null;
 
@@ -337,6 +360,39 @@
                             }),
                         }).addTo(capaPerimetro);
                     });
+                }
+
+                function llenarOpciones(select, elementos) {
+                    select.replaceChildren(new Option('Seleccione...', ''));
+                    elementos.forEach((elemento) => select.add(new Option(elemento.nombre, elemento.id)));
+                }
+
+                // Cascada: al elegir un departamento se habilita Provincia; al elegir provincia, Distrito.
+                selectDepartamento.addEventListener('change', () => {
+                    const departamentoId = Number(selectDepartamento.value);
+                    llenarOpciones(selectProvincia, provincias.filter((p) => Number(p.departamento_id) === departamentoId));
+                    selectProvincia.disabled = !departamentoId;
+                    selectProvincia.dispatchEvent(new Event('change'));
+                });
+
+                selectProvincia.addEventListener('change', () => {
+                    const provinciaId = Number(selectProvincia.value);
+                    llenarOpciones(selectDistrito, distritosUbicacion.filter((d) => Number(d.provincia_id) === provinciaId));
+                    selectDistrito.disabled = !provinciaId;
+                });
+
+                /** Al editar (o reabrir por error) deduce departamento y provincia a partir del distrito. */
+                function seleccionarUbicacion(distritoId) {
+                    const distrito = distritosUbicacion.find((d) => Number(d.id) === Number(distritoId));
+                    const provincia = distrito && provincias.find((p) => Number(p.id) === Number(distrito.provincia_id));
+                    if (!provincia) {
+                        return;
+                    }
+                    selectDepartamento.value = provincia.departamento_id;
+                    selectDepartamento.dispatchEvent(new Event('change'));
+                    selectProvincia.value = provincia.id;
+                    selectProvincia.dispatchEvent(new Event('change'));
+                    selectDistrito.value = distrito.id;
                 }
 
                 /** Pinta en gris las demás zonas como referencia; no intercepta los clics del mapa. */
@@ -481,6 +537,7 @@
                         puntosGuardados = [];
                     }
                     zonaEditadaId = registroPendiente?.id ?? null;
+                    seleccionarUbicacion(registroPendiente?.distrito_id ?? (reabiertoPorError ? distritoAnterior : null));
                     registroPendiente = null;
                     reabiertoPorError = false;
                     dibujarExistentes();

@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Departamento;
 use App\Models\Distrito;
+use App\Models\Provincia;
 use App\Models\Zona;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,6 +34,9 @@ class ZonaController extends Controller
             'distritos' => Distrito::deChiclayo()->orderBy('nombre')->get(),
             'estadoSeleccionado' => $request->boolean('estado'),
             'perimetrosExistentes' => $this->perimetrosExistentes(),
+            'departamentos' => Departamento::orderBy('nombre')->get(['id', 'nombre']),
+            'provincias' => Provincia::orderBy('nombre')->get(['id', 'nombre', 'departamento_id']),
+            'distritosUbicacion' => Distrito::orderBy('nombre')->get(['id', 'nombre', 'provincia_id']),
         ]);
     }
 
