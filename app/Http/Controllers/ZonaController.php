@@ -7,6 +7,7 @@ use App\Models\Distrito;
 use App\Models\Provincia;
 use App\Models\Zona;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,13 +46,45 @@ class ZonaController extends Controller
     }
 
     /**
+     * Display the specified resource with its perimeter coordinates.
+     */
+    public function show(Request $request, Zona $zona): JsonResponse|RedirectResponse
+    {
+        $zona->load(['distrito.provincia.departamento', 'coordenadas' => fn ($query) => $query->orderBy('orden_punto')]);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'id' => $zona->id,
+                'nombre' => $zona->nombre,
+                'distrito_id' => $zona->distrito_id,
+                'distrito' => $zona->distrito?->nombre,
+                'provincia' => $zona->distrito?->provincia?->nombre,
+                'departamento' => $zona->distrito?->provincia?->departamento?->nombre,
+                'descripcion' => $zona->descripcion,
+                'residuos_promedio_kg' => $zona->residuos_promedio_kg,
+                'area' => (float) $zona->area,
+                'estado' => (bool) $zona->estado,
+                'creado_en' => $zona->creado_en?->format('d/m/Y H:i'),
+                'coordenadas' => $zona->coordenadas->map(fn ($c) => [
+                    'id' => $c->id,
+                    'orden_punto' => $c->orden_punto,
+                    'lat' => (float) $c->latitud,
+                    'lng' => (float) $c->longitud,
+                ]),
+            ]);
+        }
+
+        return redirect()->route('panel.zonas.zonas-servicio.index');
+    }
+
+    /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $request->validate($this->reglas());
 
-        DB::transaction(function () use ($datos) {
+        $zona = DB::transaction(function () use ($datos) {
             $zona = Zona::create([
                 'distrito_id' => $datos['distrito_id'],
                 'nombre' => $datos['nombre'],
@@ -62,7 +95,16 @@ class ZonaController extends Controller
             ]);
 
             $zona->coordenadas()->createMany($this->puntosDesde($datos['coordenadas']));
+
+            return $zona;
         });
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'mensaje' => 'Zona registrada correctamente.',
+                'zona' => $zona,
+            ], 201);
+        }
 
         return redirect()->route('panel.zonas.zonas-servicio.index')->with('exito', 'Zona registrada correctamente.');
     }
@@ -70,7 +112,7 @@ class ZonaController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Zona $zona): RedirectResponse
+    public function update(Request $request, Zona $zona): RedirectResponse|JsonResponse
     {
         $datos = $request->validate($this->reglas());
 
@@ -90,15 +132,29 @@ class ZonaController extends Controller
             $zona->coordenadas()->createMany($this->puntosDesde($datos['coordenadas']));
         });
 
+        if ($request->wantsJson()) {
+            return response()->json([
+                'mensaje' => 'Zona actualizada correctamente.',
+                'zona' => $zona,
+            ]);
+        }
+
         return redirect()->route('panel.zonas.zonas-servicio.index')->with('exito', 'Zona actualizada correctamente.');
     }
 
     /**
      * Invierte el estado de la zona: Activa pasa a Inactiva y viceversa.
      */
-    public function cambiarEstado(Zona $zona): RedirectResponse
+    public function cambiarEstado(Request $request, Zona $zona): RedirectResponse|JsonResponse
     {
         $zona->update(['estado' => ! $zona->estado]);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'mensaje' => 'Estado actualizado correctamente.',
+                'estado' => (bool) $zona->estado,
+            ]);
+        }
 
         return back()->with('exito', 'Estado actualizado correctamente.');
     }
@@ -106,11 +162,17 @@ class ZonaController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Zona $zona): RedirectResponse
+    public function destroy(Request $request, Zona $zona): RedirectResponse|JsonResponse
     {
         // Las coordenadas se eliminan en cascada a nivel de base de datos
         // (foreignId('zona_id')->cascadeOnDelete() en la migración).
         $zona->delete();
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'mensaje' => 'Zona eliminada correctamente.',
+            ]);
+        }
 
         return redirect()->route('panel.zonas.zonas-servicio.index')->with('exito', 'Zona eliminada correctamente.');
     }

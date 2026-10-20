@@ -91,6 +91,7 @@
         <div class="row g-3">
             <x-detalle-campo etiqueta="Personal" campo="personal" ancho="col-12" />
             <x-detalle-campo etiqueta="Año" campo="anio" />
+            <x-detalle-campo etiqueta="Estado" campo="estado" />
             <x-detalle-campo etiqueta="Periodo" campo="periodo" />
             <x-detalle-campo etiqueta="Días programados" campo="programados" />
             <x-detalle-campo etiqueta="Días pendientes" campo="pendientes" />
@@ -147,5 +148,53 @@
         selectPersonal.addEventListener('change', calcularResumenDeDias);
         inputAnio.addEventListener('change', calcularResumenDeDias);
         calcularResumenDeDias();
+
+        // Confirmaciones SweetAlert2 para Aprobar y Rechazar vacaciones
+        document.addEventListener('click', (evento) => {
+            const btnAprobar = evento.target.closest('[data-aprobar-vacacion]');
+            if (btnAprobar) {
+                evento.preventDefault();
+                const form = btnAprobar.closest('form');
+                const persona = btnAprobar.dataset.persona || 'el empleado';
+                const dias = btnAprobar.dataset.dias || '';
+
+                Swal.fire({
+                    title: '¿Aprobar vacaciones?',
+                    text: `Se aprobará la solicitud de ${dias} días para ${persona} y se descontarán de su saldo disponible.`,
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonText: 'Sí, aprobar',
+                    cancelButtonText: 'Cancelar',
+                    confirmButtonColor: '#16A34A',
+                }).then((resultado) => {
+                    if (resultado.isConfirmed) {
+                        form.submit();
+                    }
+                });
+                return;
+            }
+
+            const btnRechazar = evento.target.closest('[data-rechazar-vacacion]');
+            if (btnRechazar) {
+                evento.preventDefault();
+                const form = btnRechazar.closest('form');
+                const persona = btnRechazar.dataset.persona || 'el empleado';
+
+                Swal.fire({
+                    title: '¿Rechazar vacaciones?',
+                    text: `La solicitud de ${persona} pasará a estado Rechazada sin descontar días.`,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: 'Sí, rechazar',
+                    cancelButtonText: 'Cancelar',
+                    confirmButtonColor: '#DC2626',
+                }).then((resultado) => {
+                    if (resultado.isConfirmed) {
+                        form.submit();
+                    }
+                });
+                return;
+            }
+        });
     </script>
 @endpush

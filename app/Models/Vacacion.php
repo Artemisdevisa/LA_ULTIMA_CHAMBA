@@ -14,9 +14,29 @@ class Vacacion extends Model
 
     public const MAXIMO_DIAS_POR_ANIO = 30;
 
+    public const ESTADO_PENDIENTE = 'Pendiente';
+
+    public const ESTADO_APROBADA = 'Aprobada';
+
+    public const ESTADO_RECHAZADA = 'Rechazada';
+
+    public const ESTADOS = [
+        self::ESTADO_PENDIENTE,
+        self::ESTADO_APROBADA,
+        self::ESTADO_RECHAZADA,
+    ];
+
     protected $table = 'vacaciones';
 
-    protected $fillable = ['personal_id', 'anio', 'dias_programados', 'dias_pendientes', 'fecha_inicio', 'fecha_fin'];
+    protected $fillable = [
+        'personal_id',
+        'anio',
+        'dias_programados',
+        'dias_pendientes',
+        'fecha_inicio',
+        'fecha_fin',
+        'estado',
+    ];
 
     protected function casts(): array
     {

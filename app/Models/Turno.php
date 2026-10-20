@@ -20,6 +20,7 @@ class Turno extends Model
         'nombre',
         'hora_inicio',
         'hora_fin',
+        'descripcion',
     ];
 
     /**

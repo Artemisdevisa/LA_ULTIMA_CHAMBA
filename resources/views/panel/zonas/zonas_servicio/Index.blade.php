@@ -171,7 +171,26 @@
                             <td>{{ $zona->creado_en?->format('d/m/Y') ?? '—' }}</td>
 
                             <td>
-                                <div class="d-flex gap-2 justify-content-end">
+                                <div class="d-flex gap-2 justify-content-end align-items-center">
+                                    <button type="button" class="btn btn-sm btn-outline-neutro btn-ver-detalle-zona"
+                                            title="Ver detalle de zona"
+                                            data-zona="{{ json_encode([
+                                                'id' => $zona->id,
+                                                'nombre' => $zona->nombre,
+                                                'departamento' => $zona->distrito->provincia->departamento->nombre ?? '—',
+                                                'provincia' => $zona->distrito->provincia->nombre ?? '—',
+                                                'distrito' => $zona->distrito->nombre ?? '—',
+                                                'area' => (float) $zona->area,
+                                                'descripcion' => $zona->descripcion ?? 'Sin descripción',
+                                                'residuos_promedio_kg' => $zona->residuos_promedio_kg !== null ? number_format($zona->residuos_promedio_kg, 2) : '—',
+                                                'coordenadas_count' => $zona->coordenadas_count,
+                                                'estado' => (bool) $zona->estado,
+                                                'creado_en' => $zona->creado_en?->format('d/m/Y') ?? '—',
+                                                'puntos' => $zona->coordenadas->map(fn ($c) => [(float) $c->latitud, (float) $c->longitud])->all(),
+                                            ]) }}">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+
                                     <x-boton-editar modal="modalZona" :registro="$zona" />
 
                                     <x-boton-eliminar :ruta="route('panel.zonas.zonas-servicio.destroy', $zona)" :nombre="$zona->nombre" />
@@ -309,6 +328,34 @@
                     @endif
                 </p>
 
+                {{-- Tabla temporal editable de coordenadas sincronizada con el mapa --}}
+                <div class="mt-3">
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <span class="small fw-bold text-dark">
+                            <i class="bi bi-geo-alt-fill text-success me-1"></i> Coordenadas del perímetro
+                        </span>
+                        <span class="badge bg-light text-dark border small" id="zonaContadorPuntos">0 puntos</span>
+                    </div>
+                    <div class="table-responsive border rounded" style="max-height: 160px; overflow-y: auto;">
+                        <table class="table table-sm table-hover align-middle mb-0 text-center" style="font-size: .8rem;">
+                            <thead class="table-light sticky-top">
+                                <tr>
+                                    <th style="width: 45px;">#</th>
+                                    <th>Latitud</th>
+                                    <th>Longitud</th>
+                                    <th style="width: 55px;">Quitar</th>
+                                </tr>
+                            </thead>
+                            <tbody id="zonaTablaPuntos">
+                                <tr>
+                                    <td colspan="4" class="text-muted py-2 small">Aún no hay puntos trazados.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="form-text small">Puedes quitar puntos específicos de la lista antes de guardar la zona.</div>
+                </div>
+
                 {{-- Puntos del perímetro ya guardados: son los que se envían al servidor. --}}
                 <div id="zonaCoordenadas"></div>
             </div>
@@ -316,6 +363,71 @@
         </div>
 
     </x-modal-crear-editar>
+
+    {{-- ============ MODAL: DETALLE DE ZONA (Polígono y Datos) ============ --}}
+    <div class="modal fade" id="modalDetalleZona" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold" id="detalleZonaTitulo">Detalle de la Zona</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-4">
+                        <div class="col-12 col-lg-5">
+                            <div class="tarjeta p-3 shadow-none border bg-light mb-3">
+                                <dl class="row mb-0">
+                                    <dt class="col-sm-4 texto-suave">Zona:</dt>
+                                    <dd class="col-sm-8 fw-bold" id="detZonaNombre">—</dd>
+
+                                    <dt class="col-sm-4 texto-suave">Ubicación:</dt>
+                                    <dd class="col-sm-8" id="detZonaUbicacion">—</dd>
+
+                                    <dt class="col-sm-4 texto-suave">Área:</dt>
+                                    <dd class="col-sm-8 fw-bold text-success" id="detZonaArea">—</dd>
+
+                                    <dt class="col-sm-4 texto-suave">Residuos prom.:</dt>
+                                    <dd class="col-sm-8" id="detZonaResiduos">—</dd>
+
+                                    <dt class="col-sm-4 texto-suave">Estado:</dt>
+                                    <dd class="col-sm-8" id="detZonaEstado">—</dd>
+
+                                    <dt class="col-sm-4 texto-suave">Coordenadas:</dt>
+                                    <dd class="col-sm-8" id="detZonaCantidadPuntos">—</dd>
+
+                                    <dt class="col-sm-4 texto-suave">Descripción:</dt>
+                                    <dd class="col-sm-8" id="detZonaDescripcion">—</dd>
+                                </dl>
+                            </div>
+
+                            <div class="border rounded p-2">
+                                <h6 class="small fw-bold text-dark mb-2">Vértices del Polígono</h6>
+                                <div class="table-responsive" style="max-height: 180px; overflow-y: auto;">
+                                    <table class="table table-sm table-striped mb-0 text-center" style="font-size: .75rem;">
+                                        <thead>
+                                            <tr>
+                                                <th>#</th>
+                                                <th>Latitud</th>
+                                                <th>Longitud</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="detZonaTablaPuntos"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-lg-7">
+                            <div id="mapaDetalleZona" class="mapa-zona rounded border" style="height: 420px;"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-neutro" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     {{-- ============ MODAL: MAPA GENERAL DE ZONAS ============ --}}
     <div class="modal fade" id="modalMapaZonas" tabindex="-1" aria-hidden="true">
@@ -369,6 +481,8 @@
                 const botonAgregar = document.getElementById('zonaBtnAgregar');
                 const botonDeshacer = document.getElementById('zonaBtnDeshacer');
                 const botonLimpiar = document.getElementById('zonaBtnLimpiar');
+                const tablaPuntosTbody = document.getElementById('zonaTablaPuntos');
+                const contadorPuntos = document.getElementById('zonaContadorPuntos');
 
                 const CENTRO_CHICLAYO = [-6.7714, -79.8409];
                 const MINIMO_PUNTOS = 3;
@@ -411,6 +525,62 @@
                 function mostrarAviso(texto) {
                     aviso.textContent = texto ?? '';
                     aviso.classList.toggle('d-none', !texto);
+                }
+
+                function actualizarTablaCoordenadas() {
+                    if (!tablaPuntosTbody || !contadorPuntos) {
+                        return;
+                    }
+
+                    contadorPuntos.textContent = `${puntos.length} ${puntos.length === 1 ? 'punto' : 'puntos'}`;
+                    tablaPuntosTbody.replaceChildren();
+
+                    if (puntos.length === 0) {
+                        const filaVacia = document.createElement('tr');
+                        filaVacia.innerHTML = '<td colspan="4" class="text-muted py-2 small">Aún no hay puntos trazados.</td>';
+                        tablaPuntosTbody.appendChild(filaVacia);
+                        return;
+                    }
+
+                    puntos.forEach(([lat, lng], indice) => {
+                        const fila = document.createElement('tr');
+
+                        const celdaNum = document.createElement('td');
+                        celdaNum.className = 'fw-bold text-dark';
+                        celdaNum.textContent = indice + 1;
+
+                        const celdaLat = document.createElement('td');
+                        celdaLat.textContent = Number(lat).toFixed(6);
+
+                        const celdaLng = document.createElement('td');
+                        celdaLng.textContent = Number(lng).toFixed(6);
+
+                        const celdaAccion = document.createElement('td');
+                        const btnQuitar = document.createElement('button');
+                        btnQuitar.type = 'button';
+                        btnQuitar.className = 'btn btn-outline-danger btn-sm py-0 px-1';
+                        btnQuitar.title = 'Quitar este punto';
+                        btnQuitar.innerHTML = '<i class="bi bi-trash"></i>';
+                        btnQuitar.addEventListener('click', () => {
+                            puntos.splice(indice, 1);
+                            puntosGuardados = puntos.map((p) => [...p]);
+                            dibujar();
+                            escribirCoordenadas();
+                            mostrarArea();
+                            actualizarControles();
+                            actualizarTablaCoordenadas();
+
+                            if (puntos.length < MINIMO_PUNTOS && puntos.length > 0) {
+                                mostrarAviso(`Marca al menos ${MINIMO_PUNTOS} puntos para formar un perímetro.`);
+                            } else {
+                                mostrarAviso('');
+                            }
+                        });
+                        celdaAccion.appendChild(btnQuitar);
+
+                        fila.append(celdaNum, celdaLat, celdaLng, celdaAccion);
+                        tablaPuntosTbody.appendChild(fila);
+                    });
                 }
 
                 function dibujar() {
@@ -534,6 +704,7 @@
                         mostrarAviso('');
                     }
                     actualizarControles();
+                    actualizarTablaCoordenadas();
                 }
 
                 function iniciarMapa() {
@@ -556,6 +727,7 @@
                         mostrarAviso('');
                         dibujar();
                         actualizarControles();
+                        actualizarTablaCoordenadas();
                     });
                 }
 
@@ -570,12 +742,14 @@
                     puntos.pop();
                     dibujar();
                     actualizarControles();
+                    actualizarTablaCoordenadas();
                 });
 
                 botonLimpiar.addEventListener('click', () => {
                     puntos = [];
                     dibujar();
                     actualizarControles();
+                    actualizarTablaCoordenadas();
                 });
 
                 formulario.addEventListener('submit', (evento) => {
@@ -622,9 +796,107 @@
                     mostrarArea();
                     dibujar();
                     actualizarControles();
+                    actualizarTablaCoordenadas();
 
                     if (puntos.length > 0) {
                         mapa.fitBounds(L.latLngBounds(puntos), { padding: [30, 30] });
+                    } else {
+                        mapa.setView(CENTRO_CHICLAYO, 13);
+                    }
+                });
+            })();
+        </script>
+
+        {{-- Modal de detalle de una zona individual (polígono cerrado y datos) --}}
+        <script>
+            (() => {
+                const modalDetalle = document.getElementById('modalDetalleZona');
+                const elementoMapa = document.getElementById('mapaDetalleZona');
+                const detNombre = document.getElementById('detZonaNombre');
+                const detUbicacion = document.getElementById('detZonaUbicacion');
+                const detArea = document.getElementById('detZonaArea');
+                const detResiduos = document.getElementById('detZonaResiduos');
+                const detEstado = document.getElementById('detZonaEstado');
+                const detCantidadPuntos = document.getElementById('detZonaCantidadPuntos');
+                const detDescripcion = document.getElementById('detZonaDescripcion');
+                const tablaPuntos = document.getElementById('detZonaTablaPuntos');
+                const tituloModal = document.getElementById('detalleZonaTitulo');
+
+                const CENTRO_CHICLAYO = [-6.7714, -79.8409];
+                let mapa = null;
+                let capaPoligono = null;
+                let zonaActual = null;
+
+                function iniciarMapa() {
+                    if (mapa) return;
+                    mapa = L.map(elementoMapa).setView(CENTRO_CHICLAYO, 13);
+                    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        maxZoom: 19,
+                        attribution: '&copy; OpenStreetMap',
+                    }).addTo(mapa);
+                    capaPoligono = L.featureGroup().addTo(mapa);
+                }
+
+                document.addEventListener('click', (evento) => {
+                    const boton = evento.target.closest('.btn-ver-detalle-zona');
+                    if (!boton) return;
+
+                    zonaActual = boton.dataset.zona ? JSON.parse(boton.dataset.zona) : null;
+                    if (!zonaActual) return;
+
+                    tituloModal.textContent = `Detalle de Zona: ${zonaActual.nombre}`;
+                    detNombre.textContent = zonaActual.nombre;
+                    detUbicacion.textContent = `${zonaActual.departamento} / ${zonaActual.provincia} / ${zonaActual.distrito}`;
+                    detArea.textContent = `${Number(zonaActual.area).toFixed(2)} km²`;
+                    detResiduos.textContent = zonaActual.residuos_promedio_kg !== '—' ? `${zonaActual.residuos_promedio_kg} kg` : 'No especificado';
+                    detEstado.innerHTML = zonaActual.estado
+                        ? '<span class="badge bg-success">Activa</span>'
+                        : '<span class="badge bg-secondary">Inactiva</span>';
+                    detCantidadPuntos.textContent = `${zonaActual.puntos.length} puntos registrados`;
+                    detDescripcion.textContent = zonaActual.descripcion || 'Sin descripción';
+
+                    // Llenar tabla de vértices
+                    tablaPuntos.replaceChildren();
+                    if (zonaActual.puntos.length === 0) {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = '<td colspan="3" class="text-muted py-2">Sin coordenadas</td>';
+                        tablaPuntos.appendChild(tr);
+                    } else {
+                        zonaActual.puntos.forEach((p, idx) => {
+                            const tr = document.createElement('tr');
+                            tr.innerHTML = `<td class="fw-bold">${idx + 1}</td><td>${Number(p[0]).toFixed(6)}</td><td>${Number(p[1]).toFixed(6)}</td>`;
+                            tablaPuntos.appendChild(tr);
+                        });
+                    }
+
+                    const bsModal = new bootstrap.Modal(modalDetalle);
+                    bsModal.show();
+                });
+
+                modalDetalle.addEventListener('shown.bs.modal', () => {
+                    iniciarMapa();
+                    mapa.invalidateSize();
+                    capaPoligono.clearLayers();
+
+                    if (zonaActual && zonaActual.puntos && zonaActual.puntos.length >= 3) {
+                        const poligono = L.polygon(zonaActual.puntos, {
+                            color: zonaActual.estado ? '#16A34A' : '#6B7280',
+                            weight: 3,
+                            fillOpacity: 0.3,
+                        }).addTo(capaPoligono);
+
+                        zonaActual.puntos.forEach((p, idx) => {
+                            L.marker(p, {
+                                interactive: false,
+                                icon: L.divIcon({
+                                    className: '',
+                                    html: `<div class="punto-perimetro">${idx + 1}</div>`,
+                                    iconSize: [24, 24],
+                                }),
+                            }).addTo(capaPoligono);
+                        });
+
+                        mapa.fitBounds(poligono.getBounds(), { padding: [30, 30] });
                     } else {
                         mapa.setView(CENTRO_CHICLAYO, 13);
                     }
@@ -728,6 +1000,29 @@
                 });
             })();
         </script>
+
+        @if (session('exito'))
+            <script>
+                document.addEventListener('DOMContentLoaded', () => {
+                    Swal.fire({
+                        icon: 'success',
+                        title: @json(session('exito')),
+                        timer: 2000,
+                        showConfirmButton: false,
+                    });
+                });
+            </script>
+        @endif
+        @if (session('error'))
+            <script>
+                document.addEventListener('DOMContentLoaded', () => {
+                    Swal.fire({
+                        icon: 'error',
+                        title: @json(session('error')),
+                    });
+                });
+            </script>
+        @endif
     @endpush
 
 @endsection

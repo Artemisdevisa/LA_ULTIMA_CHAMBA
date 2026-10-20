@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Turno;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -41,11 +42,18 @@ class TurnoController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $request->validate($this->reglas($request));
 
-        Turno::create($datos);
+        $turno = Turno::create($datos);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'mensaje' => 'Turno registrado correctamente.',
+                'turno' => $turno,
+            ], 201);
+        }
 
         return redirect()->route('panel.turnos.index')->with('exito', 'Turno registrado correctamente.');
     }
@@ -53,8 +61,12 @@ class TurnoController extends Controller
     /**
      * Display the specified resource.
      */
-    public function show(Turno $turno): RedirectResponse
+    public function show(Request $request, Turno $turno): RedirectResponse|JsonResponse
     {
+        if ($request->wantsJson()) {
+            return response()->json($turno);
+        }
+
         return redirect()->route('panel.turnos.index');
     }
 
@@ -69,11 +81,18 @@ class TurnoController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Turno $turno): RedirectResponse
+    public function update(Request $request, Turno $turno): RedirectResponse|JsonResponse
     {
         $datos = $request->validate($this->reglas($request, $turno));
 
         $turno->update($datos);
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'mensaje' => 'Turno actualizado correctamente.',
+                'turno' => $turno,
+            ]);
+        }
 
         return redirect()->route('panel.turnos.index')->with('exito', 'Turno actualizado correctamente.');
     }
@@ -81,13 +100,25 @@ class TurnoController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Turno $turno): RedirectResponse
+    public function destroy(Request $request, Turno $turno): RedirectResponse|JsonResponse
     {
         if ($turno->programaciones()->exists()) {
+            if ($request->wantsJson()) {
+                return response()->json([
+                    'error' => 'No se puede eliminar un turno que tiene programaciones asociadas.',
+                ], 422);
+            }
+
             return back()->with('error', 'No se puede eliminar un turno que tiene programaciones asociadas.');
         }
 
         $turno->delete();
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'mensaje' => 'Turno eliminado correctamente.',
+            ]);
+        }
 
         return redirect()->route('panel.turnos.index')->with('exito', 'Turno eliminado correctamente.');
     }
@@ -113,6 +144,11 @@ class TurnoController extends Controller
             'hora_fin' => [
                 'required',
                 $this->validadorHora(),
+            ],
+            'descripcion' => [
+                'nullable',
+                'string',
+                'max:255',
             ],
         ];
     }

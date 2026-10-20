@@ -26,6 +26,7 @@ function datosDePersonal(array $cambios = []): array
         'fecha_nacimiento' => '1990-05-10',
         'funcion_id' => Funcion::factory()->create()->id,
         'activo' => '1',
+        'password' => 'secret123',
         'imagen' => UploadedFile::fake()->image('foto.jpg'),
     ], $cambios);
 }
