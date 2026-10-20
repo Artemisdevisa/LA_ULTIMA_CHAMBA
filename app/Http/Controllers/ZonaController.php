@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Departamento;
 use App\Models\Distrito;
+use App\Models\Provincia;
 use App\Models\Zona;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,8 +21,11 @@ class ZonaController extends Controller
     {
         $busqueda = trim((string) $request->query('q'));
 
-        $zonas = Zona::with(['distrito', 'coordenadas' => fn ($query) => $query->orderBy('orden_punto')])
+        $zonas = Zona::with(['distrito.provincia.departamento', 'coordenadas' => fn ($query) => $query->orderBy('orden_punto')])
+            ->withCount('coordenadas')
             ->when($busqueda !== '', fn ($query) => $query->where('nombre', 'like', "%{$busqueda}%"))
+            ->when($request->integer('departamento_id'), fn ($query, int $id) => $query->whereHas('distrito.provincia', fn ($q) => $q->where('departamento_id', $id)))
+            ->when($request->integer('provincia_id'), fn ($query, int $id) => $query->whereHas('distrito', fn ($q) => $q->where('provincia_id', $id)))
             ->when($request->integer('distrito_id'), fn ($query, int $id) => $query->where('distrito_id', $id))
             ->when($request->filled('estado'), fn ($query) => $query->where('estado', $request->boolean('estado')))
             ->orderBy('nombre')
@@ -29,8 +35,12 @@ class ZonaController extends Controller
         return view('panel.zonas.zonas_servicio.Index', [
             'zonas' => $zonas,
             'busqueda' => $busqueda,
-            'distritos' => Distrito::deChiclayo()->orderBy('nombre')->get(),
+            'distritos' => $this->distritosParaFiltro($request),
             'estadoSeleccionado' => $request->boolean('estado'),
+            'perimetrosExistentes' => $this->perimetrosExistentes(),
+            'departamentos' => Departamento::orderBy('nombre')->get(['id', 'nombre']),
+            'provincias' => Provincia::orderBy('nombre')->get(['id', 'nombre', 'departamento_id']),
+            'distritosUbicacion' => Distrito::orderBy('nombre')->get(['id', 'nombre', 'provincia_id']),
         ]);
     }
 
@@ -46,6 +56,7 @@ class ZonaController extends Controller
                 'distrito_id' => $datos['distrito_id'],
                 'nombre' => $datos['nombre'],
                 'descripcion' => $datos['descripcion'] ?? null,
+                'residuos_promedio_kg' => $datos['residuos_promedio_kg'] ?? null,
                 'estado' => $datos['estado'] ?? true,
                 'area' => $this->calcularAreaKm2($datos['coordenadas']),
             ]);
@@ -68,6 +79,7 @@ class ZonaController extends Controller
                 'distrito_id' => $datos['distrito_id'],
                 'nombre' => $datos['nombre'],
                 'descripcion' => $datos['descripcion'] ?? null,
+                'residuos_promedio_kg' => $datos['residuos_promedio_kg'] ?? null,
                 'estado' => $datos['estado'] ?? $zona->estado,
                 'area' => $this->calcularAreaKm2($datos['coordenadas']),
             ]);
@@ -104,6 +116,47 @@ class ZonaController extends Controller
     }
 
     /**
+     * Distritos del filtro: los de la provincia o el departamento elegidos
+     * y, sin ninguno de los dos, todos.
+     *
+     * @return Collection<int, Distrito>
+     */
+    private function distritosParaFiltro(Request $request): Collection
+    {
+        return Distrito::query()
+            ->when($request->integer('provincia_id'), fn ($query, int $id) => $query->where('provincia_id', $id))
+            ->when(
+                $request->integer('departamento_id') && ! $request->integer('provincia_id'),
+                fn ($query) => $query->whereHas('provincia', fn ($q) => $q->where('departamento_id', $request->integer('departamento_id')))
+            )
+            ->orderBy('nombre')
+            ->get();
+    }
+
+    /**
+     * Perímetros de todas las zonas (sin paginar ni filtrar) para pintarlos
+     * como referencia en el mapa del modal y en el mapa general.
+     *
+     * @return array<int, array{id: int, nombre: string, distrito: ?string, area: float, estado: bool, puntos: array<int, array{float, float}>}>
+     */
+    private function perimetrosExistentes(): array
+    {
+        return Zona::with(['distrito', 'coordenadas' => fn ($query) => $query->orderBy('orden_punto')])
+            ->get()
+            ->map(fn (Zona $zona) => [
+                'id' => $zona->id,
+                'nombre' => $zona->nombre,
+                'distrito' => $zona->distrito?->nombre,
+                'area' => (float) $zona->area,
+                'estado' => (bool) $zona->estado,
+                'puntos' => $zona->coordenadas
+                    ->map(fn ($punto) => [(float) $punto->latitud, (float) $punto->longitud])
+                    ->all(),
+            ])
+            ->all();
+    }
+
+    /**
      * Reglas de validación para crear y actualizar zonas.
      *
      * @return array<string, array<int, mixed>>
@@ -114,6 +167,7 @@ class ZonaController extends Controller
             'distrito_id' => ['required', 'exists:distritos,id'],
             'nombre' => ['required', 'string', 'max:100'],
             'descripcion' => ['nullable', 'string', 'max:255'],
+            'residuos_promedio_kg' => ['nullable', 'numeric', 'min:0', 'max:100000', 'decimal:0,2'],
             'estado' => ['sometimes', 'boolean'],
             'coordenadas' => ['required', 'array', 'min:3'],
             'coordenadas.*.lat' => ['required', 'numeric', 'between:-90,90'],
