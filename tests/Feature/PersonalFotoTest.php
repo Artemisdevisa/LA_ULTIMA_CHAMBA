@@ -44,7 +44,7 @@ it('crea y edita personal por fetch (json), devolviendo mensaje de exito o error
         'nombres' => 'Marco', 'apellido_paterno' => 'Pardo', 'apellido_materno' => 'Leon',
         'dni' => '55667788', 'email' => 'marco@example.com', 'fecha_nacimiento' => '1990-01-01',
         'funcion_id' => $funcion->id, 'activo' => '1', 'direccion' => 'Av. Principal 123, Ciudad',
-        'imagen' => UploadedFile::fake()->image('foto.jpg'),
+        'password' => 'secret123', 'imagen' => UploadedFile::fake()->image('foto.jpg'),
     ];
 
     $this->actingAs(Personal::factory()->create())

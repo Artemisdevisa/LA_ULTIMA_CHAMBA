@@ -455,6 +455,16 @@
             });
         });
 
+        const modalPersonalEl = document.getElementById('modalPersonal');
+        const campoPassword = document.getElementById('persona_password');
+
+        if (modalPersonalEl && campoPassword) {
+            modalPersonalEl.addEventListener('show.bs.modal', () => {
+                const editando = Boolean(document.querySelector('#modalPersonal form')?.elements['registro_id']?.value);
+                campoPassword.required = !editando;
+            });
+        }
+
         /** Pinta en cada campo el primer error que mandó el servidor, sin recargar la página. */
         function mostrarErroresDeValidacion(formulario, errores) {
             formulario.querySelectorAll('.is-invalid').forEach((campo) => campo.classList.remove('is-invalid'));
@@ -466,11 +476,22 @@
                 }
 
                 control.classList.add('is-invalid');
-                const retroalimentacion = control.parentElement.querySelector('.invalid-feedback');
-                if (retroalimentacion) {
-                    retroalimentacion.textContent = mensajes[0];
+                let retroalimentacion = control.parentElement.querySelector('.invalid-feedback');
+                if (!retroalimentacion) {
+                    retroalimentacion = document.createElement('div');
+                    retroalimentacion.className = 'invalid-feedback';
+                    control.parentElement.appendChild(retroalimentacion);
                 }
+                retroalimentacion.textContent = mensajes[0];
             });
+
+            if (errores['imagen']) {
+                const errorImg = document.getElementById('error_imagen');
+                if (errorImg) {
+                    errorImg.textContent = errores['imagen'][0];
+                }
+                inputImagen.classList.add('is-invalid');
+            }
         }
 
         const formularioPersonal = document.querySelector('#modalPersonal form');

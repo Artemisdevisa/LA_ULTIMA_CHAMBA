@@ -32,7 +32,7 @@
                         <td><span class="estado {{ $etiquetasEstado[$vacacion->estado] ?? 'estado-gris' }}">{{ ucfirst($vacacion->estado) }}</span></td>
                         <td>{{ $vacacion->notas ?? '—' }}</td>
                         <td>
-                            <div class="d-flex gap-2 justify-content-end">
+                            <div class="d-flex gap-2 justify-content-end align-items-center">
                                 <x-boton-ver modal="modalVacacionVer" :registro="[
                                     'personal' => $vacacion->personal->nombre_completo,
                                     'anio' => $vacacion->anio,

@@ -117,7 +117,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
             ->parameters(['distritos' => 'distrito']);
 
         Route::resource('zonas-servicio', ZonaController::class)
-            ->only(['index', 'store', 'update', 'destroy'])
+            ->only(['index', 'show', 'store', 'update', 'destroy'])
             ->parameters(['zonas-servicio' => 'zona']);
         Route::patch('/zonas-servicio/{zona}/estado', [ZonaController::class, 'cambiarEstado'])->name('zonas-servicio.estado');
     });

@@ -6,6 +6,7 @@ use App\Models\Contrato;
 use App\Models\Personal;
 use App\Models\Vacacion;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -24,6 +25,7 @@ class VacacionController extends Controller
         $vacaciones = Vacacion::with('personal')
             ->when($busqueda !== '', fn ($consulta) => $consulta->whereHas('personal', fn ($p) => $p->buscar($busqueda)))
             ->orderByDesc('anio')
+            ->orderByDesc('id')
             ->paginate(10)
             ->withQueryString();
 
@@ -55,7 +57,7 @@ class VacacionController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $reglas = $this->reglas($request, $request->input('personal_id')) + [
             'personal_id' => [
@@ -68,7 +70,14 @@ class VacacionController extends Controller
         $datos['estado'] = Vacacion::ESTADO_PENDIENTE;
         $datos['fecha_solicitud'] = now()->toDateString();
 
-        Vacacion::create($this->conDias($datos, $datos['personal_id'], null));
+        $vacacion = Vacacion::create($this->conDias($datos, $datos['personal_id'], null));
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'mensaje' => 'Vacaciones registradas correctamente.',
+                'vacacion' => $vacacion,
+            ], 201);
+        }
 
         return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Solicitud de vacaciones registrada. Queda pendiente de aprobación.');
     }
@@ -77,7 +86,7 @@ class VacacionController extends Controller
      * Update the specified resource in storage. Solo mientras esté pendiente: una vez resuelta,
      * la solicitud queda como constancia de lo que se decidió.
      */
-    public function update(Request $request, Vacacion $vacacion): RedirectResponse
+    public function update(Request $request, Vacacion $vacacion): RedirectResponse|JsonResponse
     {
         $this->exigirPendiente($vacacion);
 
@@ -87,13 +96,20 @@ class VacacionController extends Controller
 
         $vacacion->update($this->conDias($datos, $vacacion->personal_id, $vacacion->id));
 
+        if ($request->wantsJson()) {
+            return response()->json([
+                'mensaje' => 'Vacaciones actualizadas correctamente.',
+                'vacacion' => $vacacion,
+            ]);
+        }
+
         return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Vacaciones actualizadas correctamente.');
     }
 
     /**
      * Aprueba la solicitud: recién aquí se resta del saldo anual.
      */
-    public function aprobar(Vacacion $vacacion): RedirectResponse
+    public function aprobar(Request $request, Vacacion $vacacion): RedirectResponse|JsonResponse
     {
         $this->exigirPendiente($vacacion);
 
@@ -101,8 +117,13 @@ class VacacionController extends Controller
 
         if ($usados + $vacacion->dias_programados > Vacacion::MAXIMO_DIAS_POR_ANIO) {
             $disponibles = max(Vacacion::MAXIMO_DIAS_POR_ANIO - $usados, 0);
+            $mensaje = "Ya se aprobaron {$usados} de ".Vacacion::MAXIMO_DIAS_POR_ANIO." días de {$vacacion->anio} para esta persona (quedan {$disponibles}).";
 
-            return back()->withErrors(['estado' => "Ya se aprobaron {$usados} de ".Vacacion::MAXIMO_DIAS_POR_ANIO." días de {$vacacion->anio} para esta persona (quedan {$disponibles})."]);
+            if ($request->wantsJson()) {
+                return response()->json(['error' => $mensaje], 422);
+            }
+
+            return back()->withErrors(['estado' => $mensaje]);
         }
 
         $vacacion->update([
@@ -110,17 +131,25 @@ class VacacionController extends Controller
             'dias_pendientes' => Vacacion::MAXIMO_DIAS_POR_ANIO - $usados - $vacacion->dias_programados,
         ]);
 
+        if ($request->wantsJson()) {
+            return response()->json(['mensaje' => 'Vacaciones aprobadas correctamente.', 'vacacion' => $vacacion]);
+        }
+
         return back()->with('exito', 'Vacaciones aprobadas correctamente.');
     }
 
     /**
      * Rechaza la solicitud: no resta nada del saldo anual.
      */
-    public function rechazar(Vacacion $vacacion): RedirectResponse
+    public function rechazar(Request $request, Vacacion $vacacion): RedirectResponse|JsonResponse
     {
         $this->exigirPendiente($vacacion);
 
         $vacacion->update(['estado' => Vacacion::ESTADO_RECHAZADO]);
+
+        if ($request->wantsJson()) {
+            return response()->json(['mensaje' => 'Vacaciones rechazadas correctamente.', 'vacacion' => $vacacion]);
+        }
 
         return back()->with('exito', 'Vacaciones rechazadas correctamente.');
     }
@@ -128,11 +157,15 @@ class VacacionController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Vacacion $vacacion): RedirectResponse
+    public function destroy(Request $request, Vacacion $vacacion): RedirectResponse|JsonResponse
     {
         $this->exigirPendiente($vacacion);
 
         $vacacion->delete();
+
+        if ($request->wantsJson()) {
+            return response()->json(['mensaje' => 'Vacaciones eliminadas correctamente.']);
+        }
 
         return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Vacaciones eliminadas correctamente.');
     }
@@ -160,7 +193,7 @@ class VacacionController extends Controller
         return $datos + [
             'fecha_fin' => Carbon::parse($datos['fecha_inicio'])->addDays($dias - 1)->toDateString(),
             'dias_programados' => $dias,
-            'dias_pendientes' => Vacacion::MAXIMO_DIAS_POR_ANIO - $usadosAntes - $dias,
+            'dias_pendientes' => max(0, Vacacion::MAXIMO_DIAS_POR_ANIO - $usadosAntes - $dias),
         ];
     }
 

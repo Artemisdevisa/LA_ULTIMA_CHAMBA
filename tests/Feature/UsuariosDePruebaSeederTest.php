@@ -19,14 +19,14 @@ it('crea el administrador como personal con su propia contraseña y funcion Admi
         ->and($admin->password)->not->toBeNull();
 });
 
-it('da cuenta a quien tiene funcion con acceso a la app, y crea ciudadanos aparte en users', function () {
+it('da contraseña a todo el personal y crea ciudadanos aparte en users', function () {
     $conductor = Personal::factory()->create(['funcion_id' => Funcion::factory()->create(['acceso_app' => true])->id]);
     $barrendero = Personal::factory()->create(['funcion_id' => Funcion::factory()->create(['acceso_app' => false])->id]);
 
     $this->seed(UsuariosDePruebaSeeder::class);
 
     expect($conductor->fresh()->password)->not->toBeNull()
-        ->and($barrendero->fresh()->password)->toBeNull()
+        ->and($barrendero->fresh()->password)->not->toBeNull()
         ->and(User::count())->toBe(2);
 });
 
