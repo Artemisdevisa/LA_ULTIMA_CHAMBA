@@ -7,6 +7,7 @@ use App\Models\Marca;
 use App\Models\Modelo;
 use App\Models\TipoVehiculo;
 use App\Models\Vehiculo;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -125,24 +126,35 @@ class VehiculoController extends Controller
      */
     private function datosValidados(Request $request, ?Vehiculo $vehiculo = null): array
     {
-        $placaUnica = 'unique:vehicle,placa'.($vehiculo ? ','.$vehiculo->id : '');
         $nombreUnico = 'unique:vehicle,nombre'.($vehiculo ? ','.$vehiculo->id : '');
 
         // La placa se guarda en mayúsculas: abc123 => ABC123
         $request->merge(['placa' => strtoupper(trim((string) $request->input('placa')))]);
 
-        // Formatos válidos: ABC123, A1B 123 y A1B 12C
-        $placaFormato = 'regex:/^([A-Z]{3}[0-9]{3}|[A-Z][0-9][A-Z] [0-9]{3}|[A-Z][0-9][A-Z] [0-9]{2}[A-Z])$/';
+        // Formatos válidos: XXXXXX, XX-XXXX y XXX-XXX (letras o dígitos)
+        $placaFormato = 'regex:/^([A-Z0-9]{6}|[A-Z0-9]{2}-[A-Z0-9]{4}|[A-Z0-9]{3}-[A-Z0-9]{3})$/';
+
+        // ABC123 y ABC-123 son la misma placa: se compara sin el guion
+        $placaUnica = function (string $atributo, mixed $placa, Closure $fallar) use ($vehiculo) {
+            $repetida = Vehiculo::whereRaw("REPLACE(placa, '-', '') = ?", [str_replace('-', '', (string) $placa)])
+                ->when($vehiculo, fn ($consulta) => $consulta->where('id', '!=', $vehiculo->id))
+                ->exists();
+
+            if ($repetida) {
+                $fallar('Ya existe un vehículo con esta placa.');
+            }
+        };
 
         return $request->validate([
             'placa' => ['required', 'string', 'max:7', $placaFormato, $placaUnica],
             'nombre' => ['required', 'string', 'max:100', $nombreUnico],
             'anio' => ['required', 'integer', 'min:1950', 'max:'.(date('Y') + 1)],
-            'capacidad_ocupantes' => ['required', 'integer', 'min:1'],
+            'capacidad_ocupantes' => ['required', 'integer', 'min:1', 'max:10'],
             'capacidad_carga' => ['required', 'integer', 'min:0'],
             'capacidad_combustible' => ['required', 'integer', 'min:0'],
             'capacidad_compactacion' => ['required', 'integer', 'min:0'],
             'descripcion' => ['required', 'string', 'max:255'],
+            'estado' => ['sometimes', 'boolean'],
             'modelo_id' => ['required', 'exists:modelos,id'],
             'color_id' => ['required', 'exists:color_vehicle,id'],
             'tipo_vehiculo_id' => ['required', 'exists:tipo_vehiculo,id'],

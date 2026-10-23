@@ -37,7 +37,7 @@ function crearEntidadesBase(): array
         'fecha_termino' => null,
     ]);
 
-    $vehiculo = Vehiculo::factory()->create(['estado' => true]);
+    $vehiculo = Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 4]);
     $turno = Turno::create(['nombre' => 'Mañana', 'hora_inicio' => '07:00:00', 'hora_fin' => '15:00:00']);
     $zona = Distrito::factory()->create();
 

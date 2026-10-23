@@ -21,9 +21,12 @@ function datosDeVehiculo(array $sobrescribir = []): array
 
     return array_merge([
         'placa' => 'ABC-123',
+        'nombre' => 'Unidad de prueba',
         'anio' => 2022,
         'capacidad_ocupantes' => 2,
         'capacidad_carga' => 8000,
+        'capacidad_combustible' => 200,
+        'capacidad_compactacion' => 10,
         'descripcion' => 'Unidad de prueba',
         'estado' => 1,
         'modelo_id' => Modelo::firstOrCreate(['nombre' => 'FMX 2022'], ['marca_id' => $marca->id])->id,
@@ -33,12 +36,13 @@ function datosDeVehiculo(array $sobrescribir = []): array
 }
 
 it('muestra el listado de vehiculos', function () {
-    Vehiculo::create(datosDeVehiculo());
+    Vehiculo::factory()->create(datosDeVehiculo());
 
     $this->get(route('panel.vehiculos.listado'))
         ->assertOk()
         ->assertSee('ABC-123')
-        ->assertSee('Volvo FMX 2022');
+        ->assertSee('Volvo')
+        ->assertSee('FMX 2022');
 });
 
 it('registra un vehiculo nuevo', function () {
@@ -50,7 +54,7 @@ it('registra un vehiculo nuevo', function () {
 
 it('rechaza una placa repetida', function () {
     $datos = datosDeVehiculo();
-    Vehiculo::create($datos);
+    Vehiculo::factory()->create($datos);
 
     $this->post(route('panel.vehiculos.listado.store'), datosDeVehiculo([
         'modelo_id' => $datos['modelo_id'],
@@ -63,7 +67,7 @@ it('rechaza una placa repetida', function () {
 
 it('actualiza un vehiculo existente', function () {
     $datos = datosDeVehiculo();
-    $vehiculo = Vehiculo::create($datos);
+    $vehiculo = Vehiculo::factory()->create($datos);
 
     $this->put(route('panel.vehiculos.listado.update', $vehiculo), [...$datos, 'placa' => 'XYZ-987', 'estado' => 0])
         ->assertRedirect(route('panel.vehiculos.listado'));
@@ -74,7 +78,7 @@ it('actualiza un vehiculo existente', function () {
 });
 
 it('elimina un vehiculo', function () {
-    $vehiculo = Vehiculo::create(datosDeVehiculo());
+    $vehiculo = Vehiculo::factory()->create(datosDeVehiculo());
 
     $this->delete(route('panel.vehiculos.listado.destroy', $vehiculo))
         ->assertRedirect(route('panel.vehiculos.listado'));

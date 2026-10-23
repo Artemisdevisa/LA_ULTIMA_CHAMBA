@@ -33,7 +33,7 @@ function setupOperacionBase(): array
         'conductor_id' => $conductor->id,
         'ayudante_id' => $ayudante->id,
         'turno_id' => $turno->id,
-        'dias_semana' => 'L-M-V',
+        'dias_semana' => [Programacion::DIAS_SEMANA[now()->dayOfWeekIso - 1]],
         'fecha_inicio' => $hoy,
         'fecha_termino' => $hoy,
     ]);
@@ -390,7 +390,7 @@ it('renderiza el listado sin errores cuando hay varios ayudantes, titulares y re
         'conductor_id' => $base['conductor']->id,
         'ayudante_id' => $segundoAyudante->id,
         'turno_id' => $base['turno']->id,
-        'dias_semana' => 'L-M-V',
+        'dias_semana' => [Programacion::DIAS_SEMANA[now()->dayOfWeekIso - 1]],
         'fecha_inicio' => now()->toDateString(),
         'fecha_termino' => now()->toDateString(),
     ]);

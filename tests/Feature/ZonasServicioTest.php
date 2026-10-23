@@ -8,12 +8,32 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
+/**
+ * Cuadrado de `$ladoMetros` por lado cerca de Chiclayo, como lista de puntos lat/lng.
+ *
+ * @return array<int, array{lat: float, lng: float}>
+ */
+function cuadradoEnPeru(float $ladoMetros): array
+{
+    $latitudInicial = -6.77;
+    $longitudInicial = -79.84;
+    $deltaLat = $ladoMetros / 111_320;
+    $deltaLng = $ladoMetros / (111_320 * cos(deg2rad($latitudInicial + $deltaLat / 2)));
+
+    return [
+        ['lat' => $latitudInicial, 'lng' => $longitudInicial],
+        ['lat' => $latitudInicial, 'lng' => $longitudInicial + $deltaLng],
+        ['lat' => $latitudInicial + $deltaLat, 'lng' => $longitudInicial + $deltaLng],
+        ['lat' => $latitudInicial + $deltaLat, 'lng' => $longitudInicial],
+    ];
+}
+
 it('crea una zona junto con su perímetro y calcula el área en el servidor', function () {
     $distrito = Distrito::factory()->create();
 
-    // Cuadrado de 1km x 1km sobre el ecuador (cos(0) = 1), para poder
-    // predecir el área esperada sin depender de la propia fórmula del controlador.
-    $lado = 1000 / 111_320;
+    // Cuadrado de 1km x 1km en Chiclayo, para predecir el área esperada
+    // sin depender de la propia fórmula del controlador.
+    $cuadrado = cuadradoEnPeru(1000);
 
     $respuesta = $this->post(route('panel.zonas.zonas-servicio.store'), [
         'distrito_id' => $distrito->id,
@@ -22,10 +42,7 @@ it('crea una zona junto con su perímetro y calcula el área en el servidor', fu
         'estado' => true,
         'area' => 999, // valor manipulado a propósito: el servidor debe ignorarlo
         'coordenadas' => [
-            ['lat' => 0, 'lng' => 0],
-            ['lat' => 0, 'lng' => $lado],
-            ['lat' => $lado, 'lng' => $lado],
-            ['lat' => $lado, 'lng' => 0],
+            ...$cuadrado,
         ],
     ]);
 
@@ -46,8 +63,8 @@ it('no crea una zona con un perímetro de menos de 3 puntos', function () {
         'nombre' => 'Sector Inválido',
         'estado' => true,
         'coordenadas' => [
-            ['lat' => 0, 'lng' => 0],
-            ['lat' => 0, 'lng' => 0.01],
+            ['lat' => -6.77, 'lng' => -79.84],
+            ['lat' => -6.77, 'lng' => -79.83],
         ],
     ])->assertSessionHasErrors('coordenadas');
 
@@ -60,17 +77,14 @@ it('actualiza una zona reemplazando su perímetro anterior por completo', functi
     CoordenadasZona::factory()->for($zona)->create(['orden_punto' => 2]);
     CoordenadasZona::factory()->for($zona)->create(['orden_punto' => 3]);
 
-    $lado = 2000 / 111_320;
+    $cuadrado = cuadradoEnPeru(2000);
 
     $this->put(route('panel.zonas.zonas-servicio.update', $zona), [
         'distrito_id' => $zona->distrito_id,
         'nombre' => 'Sector Actualizado',
         'estado' => true,
         'coordenadas' => [
-            ['lat' => 0, 'lng' => 0],
-            ['lat' => 0, 'lng' => $lado],
-            ['lat' => $lado, 'lng' => $lado],
-            ['lat' => $lado, 'lng' => 0],
+            ...$cuadrado,
         ],
     ])->assertRedirect(route('panel.zonas.zonas-servicio.index'));
 

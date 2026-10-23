@@ -46,6 +46,34 @@ class Turno extends Model
         return (self::aMinutos($hora) - self::aMinutos($this->hora_inicio) + 1440) % 1440;
     }
 
+    /**
+     * Dos turnos se solapan si comparten algún minuto del día. Un turno cuyo fin es menor que su
+     * inicio cruza la medianoche, así que se parte en dos tramos antes de comparar.
+     */
+    public static function seSolapan(string $inicioA, string $finA, string $inicioB, string $finB): bool
+    {
+        foreach (self::tramos($inicioA, $finA) as [$desdeA, $hastaA]) {
+            foreach (self::tramos($inicioB, $finB) as [$desdeB, $hastaB]) {
+                if ($desdeA < $hastaB && $desdeB < $hastaA) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<int, array{int, int}>
+     */
+    private static function tramos(string $inicio, string $fin): array
+    {
+        $desde = self::aMinutos($inicio);
+        $hasta = self::aMinutos($fin);
+
+        return $desde < $hasta ? [[$desde, $hasta]] : [[$desde, 1440], [0, $hasta]];
+    }
+
     private static function aMinutos(string $hora): int
     {
         [$horas, $minutos] = array_pad(explode(':', $hora), 2, 0);

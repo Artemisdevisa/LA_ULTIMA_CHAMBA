@@ -11,10 +11,19 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ZonaController extends Controller
 {
+    /** Límites geográficos del Perú: [mínimo, máximo]. */
+    private const LATITUD_PERU = [-18.5, 0.1];
+
+    private const LONGITUD_PERU = [-81.5, -68.5];
+
+    private const AREA_MINIMA_M2 = 10;
+
     /**
      * Display a listing of the resource.
      */
@@ -82,7 +91,8 @@ class ZonaController extends Controller
      */
     public function store(Request $request): RedirectResponse|JsonResponse
     {
-        $datos = $request->validate($this->reglas());
+        $datos = $request->validate($this->reglas($request));
+        $this->validarPerimetro($datos['coordenadas']);
 
         $zona = DB::transaction(function () use ($datos) {
             $zona = Zona::create([
@@ -114,7 +124,8 @@ class ZonaController extends Controller
      */
     public function update(Request $request, Zona $zona): RedirectResponse|JsonResponse
     {
-        $datos = $request->validate($this->reglas());
+        $datos = $request->validate($this->reglas($request, $zona));
+        $this->validarPerimetro($datos['coordenadas']);
 
         DB::transaction(function () use ($zona, $datos) {
             $zona->update([
@@ -223,17 +234,22 @@ class ZonaController extends Controller
      *
      * @return array<string, array<int, mixed>>
      */
-    private function reglas(): array
+    private function reglas(Request $request, ?Zona $zona = null): array
     {
         return [
             'distrito_id' => ['required', 'exists:distritos,id'],
-            'nombre' => ['required', 'string', 'max:100'],
+            'nombre' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('zonas', 'nombre')->where('distrito_id', $request->input('distrito_id'))->ignore($zona?->id),
+            ],
             'descripcion' => ['nullable', 'string', 'max:255'],
             'residuos_promedio_kg' => ['nullable', 'numeric', 'min:0', 'max:100000', 'decimal:0,2'],
             'estado' => ['sometimes', 'boolean'],
             'coordenadas' => ['required', 'array', 'min:3'],
-            'coordenadas.*.lat' => ['required', 'numeric', 'between:-90,90'],
-            'coordenadas.*.lng' => ['required', 'numeric', 'between:-180,180'],
+            'coordenadas.*.lat' => ['required', 'numeric', 'between:'.self::LATITUD_PERU[0].','.self::LATITUD_PERU[1]],
+            'coordenadas.*.lng' => ['required', 'numeric', 'between:'.self::LONGITUD_PERU[0].','.self::LONGITUD_PERU[1]],
         ];
     }
 
@@ -263,6 +279,28 @@ class ZonaController extends Controller
      */
     private function calcularAreaKm2(array $coordenadas): float
     {
+        return round($this->calcularAreaM2($coordenadas) / 1_000_000, 2);
+    }
+
+    /**
+     * Un perímetro cuyos puntos están en línea recta (o repetidos) no encierra ningún terreno.
+     *
+     * @param  array<int, array{lat: float, lng: float}>  $coordenadas
+     */
+    private function validarPerimetro(array $coordenadas): void
+    {
+        if ($this->calcularAreaM2($coordenadas) < self::AREA_MINIMA_M2) {
+            throw ValidationException::withMessages([
+                'coordenadas' => 'El perímetro no encierra un área válida: los puntos no pueden estar en línea recta ni repetidos.',
+            ]);
+        }
+    }
+
+    /**
+     * @param  array<int, array{lat: float, lng: float}>  $coordenadas
+     */
+    private function calcularAreaM2(array $coordenadas): float
+    {
         $puntos = collect($coordenadas)->values();
         $latitudPromedio = deg2rad($puntos->avg('lat'));
 
@@ -283,8 +321,6 @@ class ZonaController extends Controller
             $areaM2 += ($actual['x'] * $siguiente['y']) - ($siguiente['x'] * $actual['y']);
         }
 
-        $areaM2 = abs($areaM2) / 2;
-
-        return round($areaM2 / 1_000_000, 2);
+        return abs($areaM2) / 2;
     }
 }

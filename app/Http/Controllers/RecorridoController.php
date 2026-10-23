@@ -9,6 +9,8 @@ use App\Models\Recorrido;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class RecorridoController extends Controller
@@ -44,7 +46,7 @@ class RecorridoController extends Controller
 
         foreach ($programacionesPendientes as $prog) {
             $prog->conductor_asistio = $prog->conductor_id && isset($asistenciasHoy[$prog->conductor_id]);
-            $prog->ayudante_asistio = ! $prog->ayudante_id || isset($asistenciasHoy[$prog->ayudante_id]);
+            $prog->ayudante_asistio = $prog->ayudantes->every(fn ($a) => isset($asistenciasHoy[$a->id]));
             foreach ($prog->ayudantes as $ayudante) {
                 $ayudante->asistio_hoy = isset($asistenciasHoy[$ayudante->id]);
             }
@@ -116,7 +118,7 @@ class RecorridoController extends Controller
             ->pluck('estado', 'personal_id');
 
         $conductorAsistio = $programacion && $programacion->conductor_id && isset($asistenciasHoy[$programacion->conductor_id]);
-        $ayudanteAsistio = $programacion && (! $programacion->ayudante_id || isset($asistenciasHoy[$programacion->ayudante_id]));
+        $ayudanteAsistio = $programacion && $programacion->ayudantes->every(fn ($a) => isset($asistenciasHoy[$a->id]));
 
         $ayudantesDeLaProgramacion = $programacion
             ? $programacion->ayudantes->map(fn ($a) => [
@@ -175,6 +177,11 @@ class RecorridoController extends Controller
         ]);
 
         $programacion = Programacion::with(['conductor', 'ayudantes', 'vehiculo', 'turno'])->findOrFail($datos['programacion_id']);
+
+        // 0. La programación debe aplicar a ese día, con vehículo en condiciones
+        if ($errorDeProgramacion = $this->errorDeProgramacion($programacion, $hoy)) {
+            return back()->withErrors($errorDeProgramacion)->withInput();
+        }
 
         // 1. Validar que no exista ya un recorrido hoy para esta programación
         $yaExiste = Recorrido::where('programacion_id', $programacion->id)
@@ -286,6 +293,8 @@ class RecorridoController extends Controller
             'ayudantes_finales' => $ayudantesFinales,
         ]);
 
+        $programacion->update(['estado' => Programacion::ESTADO_INICIADO]);
+
         if ($request->wantsJson()) {
             return response()->json([
                 'exito' => true,
@@ -321,6 +330,12 @@ class RecorridoController extends Controller
             'hora_fin_real' => ['nullable', 'date'],
         ]);
 
+        if ($recorrido->estado !== 'en_curso' && $datos['estado'] !== $recorrido->estado) {
+            return back()->withErrors([
+                'estado' => "Un recorrido {$recorrido->estado} ya no puede cambiar de estado.",
+            ]);
+        }
+
         if ($datos['estado'] === 'completado' && ! $recorrido->hora_fin_real) {
             $datos['hora_fin_real'] = now();
         }
@@ -344,6 +359,35 @@ class RecorridoController extends Controller
         $recorrido->delete();
 
         return redirect()->route('panel.recorridos.index')->with('exito', 'Recorrido eliminado correctamente.');
+    }
+
+    /**
+     * Motivos por los que la programación no puede iniciar recorrido en esa fecha.
+     *
+     * @return array<string, string>
+     */
+    private function errorDeProgramacion(Programacion $programacion, string $fecha): array
+    {
+        $dia = Carbon::parse($fecha);
+
+        if ($dia->toDateString() < $programacion->fecha_inicio->toDateString()
+            || $dia->toDateString() > $programacion->fecha_termino->toDateString()) {
+            return ['fecha_ejecucion' => 'La fecha está fuera del rango de la programación ('
+                .$programacion->fecha_inicio->format('d/m/Y').' al '.$programacion->fecha_termino->format('d/m/Y').').'];
+        }
+
+        $diasProgramados = array_map(fn (string $d) => Str::ascii(mb_strtolower($d)), (array) $programacion->dias_semana);
+        $diaDeLaSemana = Str::ascii(mb_strtolower($dia->locale('es')->dayName));
+
+        if (! in_array($diaDeLaSemana, $diasProgramados, true)) {
+            return ['programacion_id' => 'Esta programación no corre los '.$dia->locale('es')->dayName.'.'];
+        }
+
+        if (! $programacion->vehiculo?->estado) {
+            return ['programacion_id' => 'El vehículo de esta programación no está disponible (inactivo).'];
+        }
+
+        return [];
     }
 
     /**

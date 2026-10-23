@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class TurnoController extends Controller
@@ -45,6 +46,7 @@ class TurnoController extends Controller
     public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $request->validate($this->reglas($request));
+        $this->validarHorario($datos['hora_inicio'], $datos['hora_fin']);
 
         $turno = Turno::create($datos);
 
@@ -84,6 +86,7 @@ class TurnoController extends Controller
     public function update(Request $request, Turno $turno): RedirectResponse|JsonResponse
     {
         $datos = $request->validate($this->reglas($request, $turno));
+        $this->validarHorario($datos['hora_inicio'], $datos['hora_fin'], $turno);
 
         $turno->update($datos);
 
@@ -121,6 +124,28 @@ class TurnoController extends Controller
         }
 
         return redirect()->route('panel.turnos.index')->with('exito', 'Turno eliminado correctamente.');
+    }
+
+    /**
+     * El turno debe durar algo y no pisar el horario de otro turno. Un fin menor que el inicio
+     * es válido: el turno cruza la medianoche.
+     */
+    private function validarHorario(string $inicio, string $fin, ?Turno $turno = null): void
+    {
+        if (substr($inicio, 0, 5) === substr($fin, 0, 5)) {
+            throw ValidationException::withMessages(['hora_fin' => 'La hora de término debe ser distinta de la hora de inicio.']);
+        }
+
+        $choque = Turno::query()
+            ->when($turno, fn ($consulta) => $consulta->where('id', '!=', $turno->id))
+            ->get()
+            ->first(fn (Turno $otro) => Turno::seSolapan($inicio, $fin, $otro->hora_inicio, $otro->hora_fin));
+
+        if ($choque) {
+            throw ValidationException::withMessages([
+                'hora_inicio' => "El horario se cruza con el turno {$choque->nombre} (".substr($choque->hora_inicio, 0, 5).' a '.substr($choque->hora_fin, 0, 5).').',
+            ]);
+        }
     }
 
     /**

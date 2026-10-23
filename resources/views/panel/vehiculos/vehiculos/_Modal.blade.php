@@ -37,7 +37,7 @@
                         <label for="placa" class="form-label">Placa</label>
                         <input type="text" class="form-control @error('placa') is-invalid @enderror"
                                id="placa" name="placa" maxlength="7" value="{{ old('placa') }}"
-                               placeholder="ABC123, A1B 123 o A1B 12C" style="text-transform: uppercase" required>
+                               placeholder="ABC123, AB-1234 o ABC-123" style="text-transform: uppercase" required>
                         @error('placa')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
@@ -111,7 +111,7 @@
                     <div class="col-6">
                         <label for="capacidad_ocupantes" class="form-label">Capacidad de Personas</label>
                         <input type="number" class="form-control @error('capacidad_ocupantes') is-invalid @enderror"
-                               id="capacidad_ocupantes" name="capacidad_ocupantes" min="1"
+                               id="capacidad_ocupantes" name="capacidad_ocupantes" min="1" max="10"
                                value="{{ old('capacidad_ocupantes', 2) }}" required>
                         @error('capacidad_ocupantes')
                             <div class="invalid-feedback">{{ $message }}</div>

@@ -244,7 +244,7 @@ class AsistenciaController extends Controller
     private function reglas(): array
     {
         return [
-            'fecha' => ['required', 'date'],
+            'fecha' => ['required', 'date', 'before_or_equal:today'],
             'hora_marcado' => ['nullable', 'required_if:estado,presente', 'date_format:H:i'],
             'estado' => ['required', Rule::in(Asistencia::ESTADOS_MANUALES)],
             'notas' => ['nullable', 'string', 'max:500'],

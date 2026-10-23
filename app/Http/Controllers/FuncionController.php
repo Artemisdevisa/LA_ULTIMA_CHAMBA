@@ -67,6 +67,14 @@ class FuncionController extends Controller
 
     public function cambiarEstado(Request $request, Funcion $funcion): RedirectResponse|JsonResponse
     {
+        if ($funcion->es_predefinida && $funcion->activo) {
+            $mensaje = 'No se puede desactivar una función predefinida.';
+
+            return $request->wantsJson()
+                ? response()->json(['error' => $mensaje], 422)
+                : back()->with('error', $mensaje);
+        }
+
         $funcion->update(['activo' => ! $funcion->activo]);
 
         if ($request->wantsJson()) {

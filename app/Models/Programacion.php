@@ -18,9 +18,16 @@ class Programacion extends Model
 
     public const UPDATED_AT = 'actualizado_en';
 
+    public const ESTADO_PENDIENTE = 'pendiente';
+
+    public const ESTADO_INICIADO = 'iniciado';
+
+    public const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+
     public ?int $temporalAyudanteId = null;
 
     protected $fillable = [
+        'estado',
         'zona_id',
         'vehiculo_id',
         'conductor_id',
