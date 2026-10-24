@@ -348,24 +348,27 @@ it('la solicitud registra notas opcionales', function () {
     $this->assertDatabaseHas('vacaciones', ['personal_id' => $personal->id, 'notas' => 'Viaje familiar']);
 });
 
-it('el buscador de vacaciones filtra por el nombre de la persona', function () {
-    Vacacion::factory()->for(Personal::factory()->create(['nombres' => 'Ana', 'apellido_paterno' => 'Torres']))->create();
+it('la tabla de vacaciones pide todas sus filas en JSON, con las URLs de cada acción', function () {
+    Vacacion::factory()->for(Personal::factory()->create(['nombres' => 'Ana', 'apellido_paterno' => 'Torres']))->pendiente()->create();
     Vacacion::factory()->for(Personal::factory()->create(['nombres' => 'Luis', 'apellido_paterno' => 'Rojas']))->create();
 
-    $this->get(route('panel.personal.vacaciones.index', ['q' => 'Torres']))
-        ->assertSee('Torres')
-        ->assertDontSee('Rojas');
+    $this->get(route('panel.personal.vacaciones.index'))->assertOk()->assertSee('tablaVacaciones');
+
+    $respuesta = $this->getJson(route('panel.personal.vacaciones.index'))->assertOk()->assertJsonCount(2, 'data')->assertJsonStructure(['usoAnual', 'data' => [['personal', 'estado', 'aprobar_url', 'rechazar_url', 'actualizar_url', 'eliminar_url']]]);
+
+    expect(collect($respuesta->json('data'))->pluck('personal')->implode(' '))->toContain('Torres')->toContain('Rojas');
 });
 
-it('el buscador en vivo de vacaciones responde solo la tabla', function () {
-    Vacacion::factory()->for(Personal::factory()->create(['nombres' => 'Ana', 'apellido_paterno' => 'Torres']))->create();
-    Vacacion::factory()->for(Personal::factory()->create(['nombres' => 'Luis', 'apellido_paterno' => 'Rojas']))->create();
+it('aprobar, rechazar y eliminar por JSON devuelven un mensaje y los errores como JSON', function () {
+    $pendiente = Vacacion::factory()->pendiente()->create();
+    Contrato::factory()->for($pendiente->personal)->create(['fecha_inicio' => '2000-01-01']);
 
-    $this->get(route('panel.personal.vacaciones.index', ['q' => 'Torres']), ['X-Requested-With' => 'XMLHttpRequest'])
-        ->assertOk()
-        ->assertSee('Torres')
-        ->assertDontSee('Rojas')
-        ->assertDontSee('Nuevas Vacaciones');
+    $this->patchJson(route('panel.personal.vacaciones.aprobar', $pendiente))->assertOk()->assertJsonStructure(['message']);
+    $this->patchJson(route('panel.personal.vacaciones.rechazar', $pendiente))->assertStatus(409)->assertJsonStructure(['message']);
+
+    $otra = Vacacion::factory()->pendiente()->create();
+    $this->deleteJson(route('panel.personal.vacaciones.destroy', $otra))->assertOk()->assertJsonStructure(['message']);
+    $this->assertDatabaseMissing('vacaciones', ['id' => $otra->id]);
 });
 
 it('permite actualizar vacaciones sin cambiar el año', function () {
@@ -439,22 +442,48 @@ it('filtra las asistencias por persona y rango de fechas', function () {
     Asistencia::factory()->for($ana)->create(['fecha' => '2026-09-25']);
     Asistencia::factory()->for($luis)->create(['fecha' => '2026-09-10']);
 
-    $respuesta = $this->get(route('panel.personal.asistencias.index', [
+    $this->get(route('panel.personal.asistencias.index'))->assertOk()->assertSee('tablaAsistencias');
+
+    $respuesta = $this->getJson(route('panel.personal.asistencias.index', [
         'personal_id' => $ana->id,
         'desde' => '2026-09-01',
         'hasta' => '2026-09-15',
     ]));
 
-    $respuesta->assertOk()->assertSee('10/09/2026')->assertDontSee('25/09/2026');
+    $respuesta->assertOk()->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.personal_id', $ana->id)
+        ->assertJsonPath('data.0.fecha_texto', '10/09/2026');
+});
 
-    $encontradas = $respuesta->viewData('asistencias');
-    expect($encontradas)->toHaveCount(1)
-        ->and($encontradas->first()->personal_id)->toBe($ana->id);
+it('sin fechas en la URL, la tabla de asistencias muestra solo las de hoy', function () {
+    $persona = Personal::factory()->create();
+    $hoy = Asistencia::factory()->for($persona)->create(['fecha' => now()->toDateString()]);
+    Asistencia::factory()->for($persona)->create(['fecha' => now()->subDays(3)->toDateString()]);
+
+    $this->getJson(route('panel.personal.asistencias.index'))->assertOk()
+        ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $hoy->id);
+
+    $this->getJson(route('panel.personal.asistencias.index', ['desde' => '', 'hasta' => '']))->assertOk()
+        ->assertJsonCount(2, 'data');
+});
+
+it('guarda y elimina asistencias por JSON y devuelve los errores como JSON', function () {
+    $persona = Personal::factory()->create();
+    Turno::create(['nombre' => 'Mañana', 'hora_inicio' => '07:00', 'hora_fin' => '15:00']);
+    $datos = ['personal_id' => $persona->id, 'fecha' => '2026-09-21', 'hora_marcado' => '07:05', 'estado' => 'presente'];
+
+    $this->postJson(route('panel.personal.asistencias.store'), $datos)->assertCreated()->assertJsonStructure(['message']);
+    $this->postJson(route('panel.personal.asistencias.store'), ['personal_id' => $persona->id, 'fecha' => '2026-09-22', 'estado' => 'presente'])
+        ->assertUnprocessable()->assertJsonValidationErrors('hora_marcado');
+
+    $asistencia = Asistencia::firstOrFail();
+    $this->deleteJson(route('panel.personal.asistencias.destroy', $asistencia))->assertOk();
+    $this->assertModelMissing($asistencia);
 });
 
 it('rechaza un rango de fechas invertido', function () {
-    $this->get(route('panel.personal.asistencias.index', ['desde' => '2026-09-20', 'hasta' => '2026-09-01']))
-        ->assertSessionHasErrors('hasta');
+    $this->getJson(route('panel.personal.asistencias.index', ['desde' => '2026-09-20', 'hasta' => '2026-09-01']))
+        ->assertUnprocessable()->assertJsonValidationErrors('hasta');
 });
 
 // ---------------------------------------------------------------- Pantallas

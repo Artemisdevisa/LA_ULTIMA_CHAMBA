@@ -14,9 +14,31 @@ beforeEach(function () {
 it('muestra la lista de funciones', function () {
     Funcion::factory()->create(['nombre' => 'Barrendero']);
 
-    $this->get(route('panel.personal.funciones.index'))
+    $this->get(route('panel.personal.funciones.index'))->assertOk()->assertSee('tablaFunciones');
+
+    $this->getJson(route('panel.personal.funciones.index'))
         ->assertOk()
-        ->assertSee('Barrendero');
+        ->assertJsonPath('data.0.nombre', 'Barrendero')
+        ->assertJsonPath('data.0.tipo', 'Personalizada');
+});
+
+it('guarda, cambia el estado y elimina por JSON, y devuelve los errores como JSON', function () {
+    $this->postJson(route('panel.personal.funciones.store'), ['nombre' => 'Supervisor'])->assertCreated()->assertJsonStructure(['message']);
+
+    $funcion = Funcion::where('nombre', 'Supervisor')->firstOrFail();
+
+    $this->postJson(route('panel.personal.funciones.store'), ['nombre' => 'Supervisor'])->assertUnprocessable()->assertJsonValidationErrors('nombre');
+    $this->patchJson(route('panel.personal.funciones.estado', $funcion))->assertOk();
+    expect($funcion->fresh()->activo)->toBeFalse();
+    $this->deleteJson(route('panel.personal.funciones.destroy', $funcion))->assertOk();
+    $this->assertSoftDeleted($funcion);
+});
+
+it('no renombra una función predefinida y lo avisa como error de validación', function () {
+    $funcion = Funcion::factory()->predefinida()->create(['nombre' => 'Conductor']);
+
+    $this->putJson(route('panel.personal.funciones.update', $funcion), ['nombre' => 'Otro'])
+        ->assertUnprocessable()->assertJsonValidationErrors('nombre');
 });
 
 it('crea una función personalizada aunque se intente marcar como predefinida', function () {

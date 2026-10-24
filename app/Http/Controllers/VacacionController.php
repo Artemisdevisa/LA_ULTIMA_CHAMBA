@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Contrato;
 use App\Models\Personal;
 use App\Models\Vacacion;
@@ -10,48 +11,88 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class VacacionController extends Controller
 {
+    use RespondeTabla;
+
     /**
-     * Display a listing of the resource.
+     * Listado para DataTables: la página carga vacía y la tabla pide los datos en JSON.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $busqueda = trim((string) $request->query('q'));
-
-        $vacaciones = Vacacion::with('personal')
-            ->when($busqueda !== '', fn ($consulta) => $consulta->whereHas('personal', fn ($p) => $p->buscar($busqueda)))
-            ->orderByDesc('anio')
-            ->orderByDesc('id')
-            ->paginate(10)
-            ->withQueryString();
-
-        if ($request->ajax()) {
-            return view('panel.personal.vacaciones._tabla', ['vacaciones' => $vacaciones]);
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => Vacacion::with('personal')->orderByDesc('anio')->orderByDesc('id')->get()
+                    ->map(fn (Vacacion $vacacion): array => $this->filaParaTabla($vacacion)),
+                'usoAnual' => $this->usoAnual(),
+            ]);
         }
 
         // Al crear solo se ofrece personal con derecho a vacaciones; al editar, la persona de cada fila
         // debe seguir apareciendo aunque su contrato haya cambiado.
-        $personal = Personal::where(function ($consulta) use ($vacaciones) {
-            $consulta->conDerechoAVacaciones()->orWhereIn('id', $vacaciones->pluck('personal_id'));
+        $personal = Personal::where(function ($consulta) {
+            $consulta->conDerechoAVacaciones()->orWhereIn('id', Vacacion::select('personal_id'));
         })->ordenado()->get();
 
-        $usoAnual = Vacacion::aprobadas()
+        return view('panel.personal.vacaciones.Index', [
+            'personal' => $personal,
+            'usoAnual' => $this->usoAnual(),
+        ]);
+    }
+
+    /**
+     * Días aprobados por persona y año: la pantalla los usa para avisar del saldo mientras se escribe.
+     *
+     * @return Collection<int|string, Collection<int|string, mixed>>
+     */
+    private function usoAnual(): Collection
+    {
+        return Vacacion::aprobadas()
             ->selectRaw('personal_id, anio, SUM(dias_programados) as total')
             ->groupBy('personal_id', 'anio')
             ->get()
             ->groupBy('personal_id')
             ->map(fn ($filas) => $filas->pluck('total', 'anio'));
+    }
 
-        return view('panel.personal.vacaciones.Index', [
-            'vacaciones' => $vacaciones,
-            'personal' => $personal,
-            'usoAnual' => $usoAnual,
-            'busqueda' => $busqueda,
-        ]);
+    /**
+     * @return array<string, mixed>
+     */
+    private function filaParaTabla(Vacacion $vacacion): array
+    {
+        $periodo = $vacacion->fecha_inicio
+            ? $vacacion->fecha_inicio->format('d/m/Y').' - '.$vacacion->fecha_fin->format('d/m/Y')
+            : 'Sin fechas';
+
+        return [
+            'id' => $vacacion->id,
+            'personal_id' => $vacacion->personal_id,
+            'personal' => $vacacion->personal->nombre_completo,
+            'nombre' => 'las vacaciones '.$vacacion->anio.' de '.$vacacion->personal->nombre_completo,
+            'anio' => $vacacion->anio,
+            'fecha_inicio' => $vacacion->fecha_inicio?->toDateString(),
+            'dias_solicitados' => $vacacion->dias_programados,
+            'programados' => $vacacion->dias_programados,
+            'pendientes' => $vacacion->dias_pendientes,
+            'estado' => $vacacion->estado,
+            'estado_texto' => ucfirst($vacacion->estado),
+            'notas' => $vacacion->notas,
+            'notas_texto' => $vacacion->notas ?? '—',
+            'periodo' => $periodo,
+            'solicitud' => [
+                'mostrar' => $vacacion->fecha_solicitud->format('d/m/Y'),
+                'ordenar' => $vacacion->fecha_solicitud->getTimestamp(),
+            ],
+            'solicitud_texto' => $vacacion->fecha_solicitud->format('d/m/Y'),
+            'actualizar_url' => route('panel.personal.vacaciones.update', $vacacion),
+            'eliminar_url' => route('panel.personal.vacaciones.destroy', $vacacion),
+            'aprobar_url' => route('panel.personal.vacaciones.aprobar', $vacacion),
+            'rechazar_url' => route('panel.personal.vacaciones.rechazar', $vacacion),
+        ];
     }
 
     /**
@@ -70,16 +111,9 @@ class VacacionController extends Controller
         $datos['estado'] = Vacacion::ESTADO_PENDIENTE;
         $datos['fecha_solicitud'] = now()->toDateString();
 
-        $vacacion = Vacacion::create($this->conDias($datos, $datos['personal_id'], null));
+        Vacacion::create($this->conDias($datos, $datos['personal_id'], null));
 
-        if ($request->wantsJson()) {
-            return response()->json([
-                'mensaje' => 'Vacaciones registradas correctamente.',
-                'vacacion' => $vacacion,
-            ], 201);
-        }
-
-        return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Solicitud de vacaciones registrada. Queda pendiente de aprobación.');
+        return $this->responderPanel($request, 'Solicitud de vacaciones registrada. Queda pendiente de aprobación.', 'panel.personal.vacaciones.index', 201);
     }
 
     /**
@@ -96,14 +130,7 @@ class VacacionController extends Controller
 
         $vacacion->update($this->conDias($datos, $vacacion->personal_id, $vacacion->id));
 
-        if ($request->wantsJson()) {
-            return response()->json([
-                'mensaje' => 'Vacaciones actualizadas correctamente.',
-                'vacacion' => $vacacion,
-            ]);
-        }
-
-        return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Vacaciones actualizadas correctamente.');
+        return $this->responderPanel($request, 'Vacaciones actualizadas correctamente.', 'panel.personal.vacaciones.index');
     }
 
     /**
@@ -119,8 +146,8 @@ class VacacionController extends Controller
             $disponibles = max(Vacacion::MAXIMO_DIAS_POR_ANIO - $usados, 0);
             $mensaje = "Ya se aprobaron {$usados} de ".Vacacion::MAXIMO_DIAS_POR_ANIO." días de {$vacacion->anio} para esta persona (quedan {$disponibles}).";
 
-            if ($request->wantsJson()) {
-                return response()->json(['error' => $mensaje], 422);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $mensaje], 422);
             }
 
             return back()->withErrors(['estado' => $mensaje]);
@@ -131,11 +158,7 @@ class VacacionController extends Controller
             'dias_pendientes' => Vacacion::MAXIMO_DIAS_POR_ANIO - $usados - $vacacion->dias_programados,
         ]);
 
-        if ($request->wantsJson()) {
-            return response()->json(['mensaje' => 'Vacaciones aprobadas correctamente.', 'vacacion' => $vacacion]);
-        }
-
-        return back()->with('exito', 'Vacaciones aprobadas correctamente.');
+        return $this->responderPanel($request, 'Vacaciones aprobadas correctamente.');
     }
 
     /**
@@ -147,11 +170,7 @@ class VacacionController extends Controller
 
         $vacacion->update(['estado' => Vacacion::ESTADO_RECHAZADO]);
 
-        if ($request->wantsJson()) {
-            return response()->json(['mensaje' => 'Vacaciones rechazadas correctamente.', 'vacacion' => $vacacion]);
-        }
-
-        return back()->with('exito', 'Vacaciones rechazadas correctamente.');
+        return $this->responderPanel($request, 'Vacaciones rechazadas correctamente.');
     }
 
     /**
@@ -163,11 +182,7 @@ class VacacionController extends Controller
 
         $vacacion->delete();
 
-        if ($request->wantsJson()) {
-            return response()->json(['mensaje' => 'Vacaciones eliminadas correctamente.']);
-        }
-
-        return redirect()->route('panel.personal.vacaciones.index')->with('exito', 'Vacaciones eliminadas correctamente.');
+        return $this->responderPanel($request, 'Vacaciones eliminadas correctamente.', 'panel.personal.vacaciones.index');
     }
 
     private function exigirPendiente(Vacacion $vacacion): void

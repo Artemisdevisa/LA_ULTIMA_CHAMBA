@@ -115,3 +115,27 @@ it('el formulario avisa cuando quita la fecha de término al pasar a contrato in
         ->assertSee('aviso_fecha_termino', false)
         ->assertSee('ultimaFechaTemporal', false);
 });
+
+it('la tabla de contratos pide sus datos en JSON y guarda, activa y elimina sin recargar', function () {
+    $personal = Personal::factory()->create();
+    $datos = ['activo' => '1', 'personal_id' => $personal->id, 'tipo' => 'permanente', 'fecha_inicio' => '2031-01-01', 'salario' => 1500];
+
+    $this->postJson(route('panel.personal.contratos.store'), $datos)->assertCreated()->assertJsonStructure(['message']);
+
+    $contrato = Contrato::firstOrFail();
+
+    $this->getJson(route('panel.personal.contratos.index'))
+        ->assertOk()
+        ->assertJsonPath('data.0.dni', $personal->dni)
+        ->assertJsonPath('data.0.tipo_texto', Contrato::etiquetaTipo('permanente'))
+        ->assertJsonPath('data.0.inicio.mostrar', '01/01/2031');
+
+    $this->patchJson(route('panel.personal.contratos.estado', $contrato))->assertOk();
+    expect($contrato->fresh()->activo)->toBeFalse();
+
+    $this->putJson(route('panel.personal.contratos.update', $contrato), ['tipo' => 'eventual', 'fecha_inicio' => '2031-01-01', 'salario' => 1500])
+        ->assertUnprocessable()->assertJsonValidationErrors('fecha_termino');
+
+    $this->deleteJson(route('panel.personal.contratos.destroy', $contrato))->assertOk();
+    $this->assertModelMissing($contrato);
+});

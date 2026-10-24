@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Http\Controllers\Concerns\ValidaCampos;
 use App\Models\Funcion;
 use App\Models\Personal;
@@ -16,25 +17,32 @@ use Illuminate\View\View;
 
 class PersonalController extends Controller
 {
+    use RespondeTabla;
     use ValidaCampos;
 
-    public function index(Request $request): View
+    /**
+     * Listado para DataTables: la página carga vacía y la tabla pide los datos en JSON.
+     */
+    public function index(Request $request): View|JsonResponse
     {
-        $busqueda = trim((string) $request->query('q'));
-
-        $personal = Personal::with(['funcion', 'contratos', 'vacaciones'])
-            ->when($busqueda !== '', fn ($consulta) => $consulta->buscar($busqueda))
-            ->latest('id')
-            ->paginate(10)
-            ->withQueryString();
-
-        if ($request->ajax()) {
-            return view('panel.personal.listado._tabla', ['personal' => $personal]);
+        if ($request->expectsJson()) {
+            return response()->json(['data' => Personal::with(['funcion', 'contratos', 'vacaciones'])->latest('id')->get()
+                ->map(fn (Personal $persona): array => [
+                    // Solo los datos de la persona (sin las relaciones cargadas para el detalle).
+                    ...$persona->attributesToArray(),
+                    'activo' => (int) $persona->activo,
+                    'estado' => $persona->activo,
+                    'imagen_url' => $persona->urlImagen(),
+                    'nombre' => $persona->nombre_completo,
+                    'funcion_nombre' => $persona->funcion->nombre,
+                    'detalle' => $persona->resumenParaDetalle(),
+                    'actualizar_url' => route('panel.personal.listado.update', $persona),
+                    'eliminar_url' => route('panel.personal.listado.destroy', $persona),
+                    'estado_url' => route('panel.personal.listado.estado', $persona),
+                ])]);
         }
 
         return view('panel.personal.listado.Index', [
-            'personal' => $personal,
-            'busqueda' => $busqueda,
             'funciones' => Funcion::orderBy('nombre')->get(),
         ]);
     }
@@ -50,11 +58,7 @@ class PersonalController extends Controller
             Personal::create($datos);
         });
 
-        if ($request->wantsJson()) {
-            return response()->json(['mensaje' => 'Personal registrado correctamente.']);
-        }
-
-        return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal registrado correctamente.');
+        return $this->responderPersonal($request, 'Personal registrado correctamente.', 'panel.personal.listado.index');
     }
 
     public function update(Request $request, Personal $personal): RedirectResponse|JsonResponse
@@ -71,11 +75,7 @@ class PersonalController extends Controller
 
         $personal->update($datos);
 
-        if ($request->wantsJson()) {
-            return response()->json(['mensaje' => 'Personal actualizado correctamente.']);
-        }
-
-        return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal actualizado correctamente.');
+        return $this->responderPersonal($request, 'Personal actualizado correctamente.', 'panel.personal.listado.index');
     }
 
     /**
@@ -110,23 +110,33 @@ class PersonalController extends Controller
         return back()->with('exito', 'Foto actualizada correctamente.');
     }
 
-    public function destroy(Personal $personal): RedirectResponse
+    public function destroy(Request $request, Personal $personal): RedirectResponse|JsonResponse
     {
         // Es un borrado lógico: se puede restaurar, así que conserva la foto.
         $personal->delete();
 
-        return redirect()->route('panel.personal.listado.index')->with('exito', 'Personal eliminado correctamente.');
+        return $this->responderPanel($request, 'Personal eliminado correctamente.', 'panel.personal.listado.index');
     }
 
     public function cambiarEstado(Request $request, Personal $personal): RedirectResponse|JsonResponse
     {
         $personal->update(['activo' => ! $personal->activo]);
 
-        if ($request->wantsJson()) {
-            return response()->json(['activo' => $personal->activo]);
-        }
+        $mensaje = $personal->activo ? 'Personal activado correctamente.' : 'Personal desactivado correctamente.';
 
-        return back()->with('exito', $personal->activo ? 'Personal activado correctamente.' : 'Personal desactivado correctamente.');
+        return $request->expectsJson()
+            ? response()->json(['message' => $mensaje, 'activo' => $personal->activo])
+            : $this->responderPanel($request, $mensaje);
+    }
+
+    /**
+     * Igual que responderPanel, pero el JSON trae también "mensaje" (la pantalla de personal lo usaba antes).
+     */
+    private function responderPersonal(Request $request, string $mensaje, string $ruta, int $estado = 200): RedirectResponse|JsonResponse
+    {
+        return $request->expectsJson()
+            ? response()->json(['message' => $mensaje, 'mensaje' => $mensaje], $estado)
+            : $this->responderPanel($request, $mensaje, $ruta, $estado);
     }
 
     private function eliminarImagen(Personal $personal): void

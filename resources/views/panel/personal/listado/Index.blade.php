@@ -8,227 +8,36 @@
     @include('panel.personal._estilos')
 @endpush
 
+@include('panel.vehiculos._DataTables')
+
 @section('content')
+    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
+        <a href="{{ route('panel.personal.index') }}" class="btn btn-outline-neutro"><i class="bi bi-arrow-left me-1"></i> Volver</a>
+        <button type="button" class="btn btn-verde" id="btnNuevoPersonal"><i class="bi bi-plus-lg me-1"></i> Nuevo Personal</button>
+    </div>
 
-    @include('panel.personal._alertas')
-
-    {{-- ============ BARRA DE ACCIONES ============ --}}
-    <div class="tarjeta shadow-sm p-3 mb-4">
-        <div class="row g-2 align-items-center">
-            <div class="col-12 col-lg-5">
-                <x-buscador-en-vivo contenedor="tabla-personal" :accion="route('panel.personal.listado.index')"
-                                    :valor="$busqueda" placeholder="Buscar por nombre o DNI" />
-            </div>
-
-            <div class="col-12 col-lg d-flex gap-2 justify-content-lg-end">
-                <a href="{{ route('panel.personal.index') }}" class="btn btn-outline-neutro">
-                    <i class="bi bi-arrow-left me-1"></i> Volver
-                </a>
-                <button type="button" class="btn btn-verde" data-crear="modalPersonal">
-                    <i class="bi bi-plus-lg me-1"></i> Nuevo Personal
-                </button>
-            </div>
+    <div class="tarjeta shadow-sm p-3 p-md-4">
+        <div class="table-responsive">
+            <table id="tablaPersonal" class="table table-hover tabla-vehiculos align-middle w-100">
+                <thead>
+                    <tr>
+                        <th scope="col">Personal</th>
+                        <th scope="col">DNI</th>
+                        <th scope="col">Función</th>
+                        <th scope="col">Correo</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
         </div>
     </div>
 
-    <div id="tabla-personal">
-        @include('panel.personal.listado._tabla')
-    </div>
-
-    {{-- Modal para crear y editar personal (con foto) --}}
-    <x-modal-crear-editar id="modalPersonal" titulo="Nuevo personal" titulo-editar="Editar personal" tamano="modal-xl" archivos
-                :accion="route('panel.personal.listado.store')"
-                :base="route('panel.personal.listado.index')">
-
-        <div class="row g-3">
-        <div class="col-12 col-md-8">
-        <div class="row g-3">
-            <div class="col-12 col-md-4">
-                <label for="persona_nombres" class="form-label">Nombres <span class="text-danger">*</span></label>
-                <input type="text" class="form-control @error('nombres') is-invalid @enderror"
-                       id="persona_nombres" name="nombres" maxlength="150" value="{{ old('nombres') }}" required>
-                @error('nombres')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12 col-md-4">
-                <label for="persona_apellido_paterno" class="form-label">Apellido paterno <span class="text-danger">*</span></label>
-                <input type="text" class="form-control @error('apellido_paterno') is-invalid @enderror"
-                       id="persona_apellido_paterno" name="apellido_paterno" maxlength="100" value="{{ old('apellido_paterno') }}" required>
-                @error('apellido_paterno')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12 col-md-4">
-                <label for="persona_apellido_materno" class="form-label">Apellido materno <span class="text-danger">*</span></label>
-                <input type="text" class="form-control @error('apellido_materno') is-invalid @enderror"
-                       id="persona_apellido_materno" name="apellido_materno" maxlength="100" value="{{ old('apellido_materno') }}" required>
-                @error('apellido_materno')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12 col-md-3">
-                <label for="persona_dni" class="form-label">DNI <span class="text-danger">*</span></label>
-                <input type="text" class="form-control @error('dni') is-invalid @enderror"
-                       id="persona_dni" name="dni" maxlength="8" inputmode="numeric" pattern="\d{8}"
-                       data-validar-en-vivo value="{{ old('dni') }}" required>
-                <div class="invalid-feedback">@error('dni'){{ $message }}@else El DNI debe tener 8 dígitos.@enderror</div>
-            </div>
-
-            <div class="col-12 col-md-6">
-                <label for="persona_email" class="form-label">Correo electrónico <span class="text-danger">*</span></label>
-                <input type="email" class="form-control @error('email') is-invalid @enderror"
-                       id="persona_email" name="email" maxlength="150" pattern="[^@\s]+@[^@\s]+\.[^@\s]+"
-                       data-validar-en-vivo value="{{ old('email') }}" required>
-                <div class="invalid-feedback">@error('email'){{ $message }}@else Escribe un correo válido, por ejemplo nombre@dominio.com.@enderror</div>
-            </div>
-
-            <div class="col-12 col-md-3">
-                <label for="persona_telefono" class="form-label">Teléfono <span class="texto-suave fw-normal">(opcional)</span></label>
-                <input type="text" class="form-control @error('telefono') is-invalid @enderror"
-                       id="persona_telefono" name="telefono" maxlength="9" pattern="\d{9}" inputmode="numeric"
-                       data-validar-en-vivo value="{{ old('telefono') }}">
-                <div class="invalid-feedback">@error('telefono'){{ $message }}@else Debe tener 9 dígitos.@enderror</div>
-            </div>
-
-            <div class="col-12 col-md-4">
-                <label for="persona_fecha_nacimiento" class="form-label">Fecha de nacimiento <span class="text-danger">*</span></label>
-                <input type="date" class="form-control @error('fecha_nacimiento') is-invalid @enderror"
-                       id="persona_fecha_nacimiento" name="fecha_nacimiento" max="{{ now()->subYears(18)->toDateString() }}"
-                       value="{{ old('fecha_nacimiento') }}" required>
-                @error('fecha_nacimiento')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12 col-md-4">
-                <label for="persona_funcion_id" class="form-label">Función <span class="text-danger">*</span></label>
-                <select class="form-select @error('funcion_id') is-invalid @enderror"
-                        id="persona_funcion_id" name="funcion_id" required>
-                    <option value="">Seleccione...</option>
-                    @foreach ($funciones as $funcion)
-                        <option value="{{ $funcion->id }}"
-                                @if ($funcion->nombre === 'Conductor') data-conductor @endif
-                                @selected((string) old('funcion_id') === (string) $funcion->id)>
-                            {{ $funcion->nombre }}
-                        </option>
-                    @endforeach
-                </select>
-                @error('funcion_id')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12 col-md-4">
-                <label for="persona_activo" class="form-label">Estado <span class="text-danger">*</span></label>
-                <select class="form-select @error('activo') is-invalid @enderror" id="persona_activo" name="activo"
-                        data-defecto="1" required>
-                    <option value="1" @selected(old('activo', '1') === '1')>Activo</option>
-                    <option value="0" @selected(old('activo') === '0')>Inactivo</option>
-                </select>
-                @error('activo')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12 col-md-4">
-                <label for="persona_password" class="form-label">Contraseña <span class="text-danger">*</span></label>
-                <input type="password" class="form-control @error('password') is-invalid @enderror"
-                       id="persona_password" name="password" minlength="6" autocomplete="new-password">
-                <div class="form-text">Mínimo 6 caracteres. Al editar, déjala vacía para conservar la actual.</div>
-                @error('password')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            {{-- La licencia (número, clase y categoría) solo se pide cuando la función elegida es Conductor. --}}
-            <div class="col-12 col-md-9" id="grupo_licencia">
-                <div class="row g-3">
-                    <div class="col-12 col-md-4">
-                        <label for="persona_licencia" class="form-label">Número de licencia <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control @error('licencia') is-invalid @enderror"
-                               id="persona_licencia" name="licencia" maxlength="9" pattern="[A-Z]\d{8}"
-                               data-validar-en-vivo value="{{ old('licencia') }}">
-                        <div class="invalid-feedback">@error('licencia'){{ $message }}@else Formato: una letra y 8 dígitos (ej. Q12345678).@enderror</div>
-                    </div>
-
-                    <div class="col-6 col-md-4">
-                        <label for="persona_licencia_clase" class="form-label">Clase <span class="text-danger">*</span></label>
-                        <select class="form-select @error('licencia_clase') is-invalid @enderror"
-                                id="persona_licencia_clase" name="licencia_clase">
-                            <option value="">Seleccione...</option>
-                            @foreach (\App\Models\Personal::CLASES_DE_LICENCIA as $clase)
-                                <option value="{{ $clase }}" @selected(old('licencia_clase') === $clase)>{{ $clase }}</option>
-                            @endforeach
-                        </select>
-                        @error('licencia_clase')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <div class="col-6 col-md-4">
-                        <label for="persona_licencia_categoria" class="form-label">Categoría <span class="text-danger">*</span></label>
-                        <select class="form-select @error('licencia_categoria') is-invalid @enderror"
-                                id="persona_licencia_categoria" name="licencia_categoria" disabled>
-                            <option value="">Elige la clase</option>
-                            {{-- data-clases dice en qué clases existe cada categoría (por ejemplo "A B"); el JS lo usa para filtrar. --}}
-                            @foreach (\App\Models\Personal::CATEGORIAS_DE_LICENCIA as $categoria => $clases)
-                                <option value="{{ $categoria }}" data-clases="{{ implode(' ', $clases) }}"
-                                        @selected(old('licencia_categoria') === $categoria)>{{ $categoria }}</option>
-                            @endforeach
-                        </select>
-                        @error('licencia_categoria')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <div class="col-12">
-                        <div class="form-text" id="descripcion_licencia"></div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-12">
-                <label for="persona_direccion" class="form-label">Dirección <span class="text-danger">*</span></label>
-                <input type="text" class="form-control @error('direccion') is-invalid @enderror"
-                       id="persona_direccion" name="direccion" maxlength="255" minlength="10" value="{{ old('direccion') }}" required>
-                <div class="form-text">Dirección completa, mínimo 10 caracteres.</div>
-                @error('direccion')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-        </div>
-        </div>
-
-        <div class="col-12 col-md-4">
-            <label class="form-label">Foto de perfil <span class="text-danger">*</span></label>
-
-            <input type="hidden" id="persona_imagen_actual_url" name="imagen_url">
-
-            <label for="persona_imagen" id="caja_foto_personal"
-                   class="d-flex flex-column align-items-center justify-content-center text-center rounded-3 border p-3"
-                   style="cursor: pointer; background-color: var(--color-light-bg); min-height: 230px;">
-                <img id="vista_previa_foto_personal" alt="" class="d-none rounded-3 mb-2"
-                     style="max-width: 100%; max-height: 180px; object-fit: cover;">
-                <i class="bi bi-image fs-1 texto-suave" id="icono_sin_foto_personal"></i>
-                <div class="small texto-suave mt-2" id="texto_caja_foto_personal">Haga clic para seleccionar una imagen</div>
-            </label>
-
-            <input type="file" accept="image/jpeg,image/png,image/webp"
-                   class="d-none @error('imagen') is-invalid @enderror" id="persona_imagen" name="imagen">
-            <div class="form-text">JPG, PNG o WEBP, máximo 2 MB. Al editar, si no eliges otra se conserva la actual.</div>
-            <div class="invalid-feedback d-block" id="error_imagen">@error('imagen'){{ $message }}@enderror</div>
-        </div>
-        </div>
-
-    </x-modal-crear-editar>
+    @include('panel.personal.listado._Modal')
 
     {{-- Valida cada campo al salir de él con las reglas del servidor (DNI o correo repetidos, mayoría de edad, licencia...) --}}
-    <x-validacion-en-vivo formulario="#modalPersonal form"
+    <x-validacion-en-vivo formulario="formularioPersonal"
                           :ruta="route('panel.personal.listado.validar-campo')"
                           :campos="['nombres', 'apellido_paterno', 'apellido_materno', 'dni', 'email', 'telefono', 'fecha_nacimiento', 'funcion_id', 'password', 'licencia', 'licencia_clase', 'licencia_categoria', 'direccion']"
                           campo-id="registro_id"
@@ -306,6 +115,8 @@
 
 @push('scripts')
     <script>
+        let tablaPersonal;
+
         const selectFuncion = document.getElementById('persona_funcion_id');
         const grupoLicencia = document.getElementById('grupo_licencia');
         const selectClase = document.getElementById('persona_licencia_clase');
@@ -406,6 +217,7 @@
                     inputImagenUrlActual.value = cuerpo.url;
                     mostrarVistaPreviaFoto(cuerpo.url);
                     inputImagen.value = '';
+                    tablaPersonal.ajax.reload(null, false);
                     Swal.fire({ icon: 'success', title: 'Foto actualizada correctamente.', timer: 1500, showConfirmButton: false });
                 })
                 .catch((error) => {
@@ -461,16 +273,6 @@
             });
         });
 
-        const modalPersonalEl = document.getElementById('modalPersonal');
-        const campoPassword = document.getElementById('persona_password');
-
-        if (modalPersonalEl && campoPassword) {
-            modalPersonalEl.addEventListener('show.bs.modal', () => {
-                const editando = Boolean(document.querySelector('#modalPersonal form')?.elements['registro_id']?.value);
-                campoPassword.required = !editando;
-            });
-        }
-
         /** Pinta en cada campo el primer error que mandó el servidor, sin recargar la página. */
         function mostrarErroresDeValidacion(formulario, errores) {
             formulario.querySelectorAll('.is-invalid').forEach((campo) => campo.classList.remove('is-invalid'));
@@ -500,59 +302,62 @@
             }
         }
 
-        const formularioPersonal = document.querySelector('#modalPersonal form');
+        const campoPassword = document.getElementById('persona_password');
+        const formularioPersonal = document.getElementById('formularioPersonal');
 
-        formularioPersonal.addEventListener('submit', (evento) => {
-            evento.preventDefault();
+        (() => {
+            const T = TablasVehiculos;
 
-            const botonGuardar = formularioPersonal.querySelector('button[type="submit"]');
-            botonGuardar.disabled = true;
+            const ui = T.iniciar({
+                tabla: '#tablaPersonal', formulario: '#formularioPersonal', modal: '#modalPersonal',
+                botonNuevo: '#btnNuevoPersonal', campoId: 'registro_id',
+                ruta: @json(route('panel.personal.listado.index')),
+                tituloNuevo: 'Nuevo personal', tituloEditar: 'Editar personal', tituloEliminar: '¿Eliminar personal?',
+                erroresIniciales: @json($errors->all()),
+                orden: [[0, 'asc']],
+                columnas: [
+                    { data: 'nombre', render: (valor, tipo, fila) => {
+                        if (tipo !== 'display') return valor;
+                        const foto = fila.imagen_url
+                            ? `<img src="${encodeURI(fila.imagen_url)}" alt="" class="foto-personal">`
+                            : '<span class="foto-personal foto-vacia"><i class="bi bi-person"></i></span>';
+                        return `<div class="d-flex align-items-center gap-2">${foto}<span class="fw-bold">${DataTable.render.text().display(valor)}</span></div>`;
+                    } },
+                    { data: 'dni', render: DataTable.render.text() },
+                    { data: 'funcion_nombre', render: (valor, tipo) => tipo === 'display'
+                        ? `<span class="estado estado-azul">${DataTable.render.text().display(valor)}</span>` : valor },
+                    { data: 'email', render: DataTable.render.text(), className: 'texto-suave' },
+                    { data: 'estado', render: T.estado },
+                    { data: null, render: T.acciones(false, true), orderable: false, searchable: false },
+                ],
+                alAbrir: (fila) => {
+                    const editando = Boolean(fila);
+                    inputImagen.value = '';
+                    inputImagen.classList.remove('is-invalid');
+                    document.getElementById('error_imagen').textContent = '';
+                    inputImagenUrlActual.value = fila?.imagen_url ?? '';
+                    mostrarVistaPreviaFoto(fila?.imagen_url || null);
+                    campoPassword.required = !editando;
+                    mostrarLicenciaSiEsConductor();
+                    filtrarCategoriasPorClase();
+                },
+                alRestaurar: () => {
+                    campoPassword.required = formularioPersonal.elements['registro_id'].value === '';
+                    mostrarLicenciaSiEsConductor();
+                    filtrarCategoriasPorClase();
+                },
+                alError: (error, formulario) => mostrarErroresDeValidacion(formulario, error.errores ?? {}),
+                alAccion: (accion, fila) => {
+                    if (accion !== 'ver') return;
+                    const ventana = document.getElementById('modalPersonalVer');
+                    llenarCampos(ventana, fila.detalle);
+                    llenarImagenes(ventana, fila.detalle);
+                    llenarListas(ventana, fila.detalle);
+                    bootstrap.Modal.getOrCreateInstance(ventana).show();
+                },
+            });
 
-            fetch(formularioPersonal.action, {
-                method: 'POST',
-                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                body: new FormData(formularioPersonal),
-            })
-                .then(async (respuesta) => {
-                    // Si el servidor no responde JSON (por ejemplo una página de error), no se rompe el parseo.
-                    const cuerpo = await respuesta.json().catch(() => null);
-
-                    if (respuesta.status === 422) {
-                        mostrarErroresDeValidacion(formularioPersonal, cuerpo?.errors ?? {});
-
-                        if (!cuerpo) {
-                            throw new Error('Revisa los campos marcados en rojo.');
-                        }
-
-                        return null;
-                    }
-
-                    if (!respuesta.ok) {
-                        throw new Error(cuerpo?.message ?? 'No se pudo guardar. Intenta de nuevo.');
-                    }
-
-                    return cuerpo;
-                })
-                .then((cuerpo) => {
-                    if (!cuerpo) {
-                        return;
-                    }
-
-                    bootstrap.Modal.getInstance(document.getElementById('modalPersonal'))?.hide();
-
-                    const buscador = document.querySelector('[data-buscador-en-vivo]');
-                    if (buscador) {
-                        buscarEnVivo(buscador);
-                    }
-
-                    Swal.fire({ icon: 'success', title: cuerpo.mensaje, timer: 1800, showConfirmButton: false });
-                })
-                .catch((error) => {
-                    Swal.fire({ icon: 'error', title: error.message });
-                })
-                .finally(() => {
-                    botonGuardar.disabled = false;
-                });
-        });
+            tablaPersonal = ui.tabla;
+        })();
     </script>
 @endpush

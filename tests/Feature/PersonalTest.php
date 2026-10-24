@@ -105,7 +105,7 @@ it('al eliminar al personal se conservan sus contratos y ya no sale en el listad
     $this->delete(route('panel.personal.listado.destroy', $personal));
 
     $this->assertModelExists($contrato);
-    $this->get(route('panel.personal.listado.index'))->assertDontSee('Zoila');
+    $this->getJson(route('panel.personal.listado.index'))->assertOk()->assertJsonMissing(['nombres' => 'Zoila']);
     expect($contrato->fresh()->personal->nombres)->toBe('Zoila');
 });
 
@@ -192,4 +192,25 @@ it('exige la licencia también al editar a alguien y pasarlo a Conductor', funct
         'email' => $persona->email,
         'funcion_id' => $conductor->id,
     ]))->assertSessionHasErrors(['licencia', 'licencia_clase', 'licencia_categoria']);
+});
+
+it('la tabla de personal pide sus filas en JSON, con el detalle y las URLs de cada acción', function () {
+    $persona = Personal::factory()->create(['nombres' => 'Zoila']);
+    Contrato::factory()->for($persona)->create();
+
+    $this->get(route('panel.personal.listado.index'))->assertOk()->assertSee('tablaPersonal');
+
+    $this->getJson(route('panel.personal.listado.index'))
+        ->assertOk()
+        ->assertJsonFragment(['dni' => $persona->dni, 'nombre' => $persona->nombre_completo])
+        ->assertJsonStructure(['data' => [['id', 'estado', 'funcion_nombre', 'detalle' => ['nombre', 'contratos'], 'actualizar_url', 'eliminar_url', 'estado_url']]])
+        ->assertJsonMissingPath('data.0.password');
+});
+
+it('cambia el estado y elimina por JSON devolviendo un mensaje', function () {
+    $persona = Personal::factory()->create();
+
+    $this->patchJson(route('panel.personal.listado.estado', $persona))->assertOk()->assertJson(['activo' => false])->assertJsonStructure(['message']);
+    $this->deleteJson(route('panel.personal.listado.destroy', $persona))->assertOk()->assertJsonStructure(['message']);
+    $this->assertSoftDeleted($persona);
 });

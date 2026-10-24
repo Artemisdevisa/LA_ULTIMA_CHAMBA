@@ -2,23 +2,42 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Funcion;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class FuncionController extends Controller
 {
-    public function index(): View
-    {
-        $funciones = Funcion::withCount('personal')->orderBy('nombre')->get();
+    use RespondeTabla;
 
-        return view('panel.personal.funciones.Index', ['funciones' => $funciones]);
+    /**
+     * Listado para DataTables: la página carga vacía y la tabla pide los datos en JSON.
+     */
+    public function index(Request $request): View|JsonResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['data' => Funcion::withCount('personal')->orderBy('nombre')->get()->map(fn (Funcion $funcion): array => [
+                ...$funcion->only(['id', 'nombre', 'descripcion', 'es_predefinida', 'requiere_cuenta', 'personal_count']),
+                'estado' => $funcion->activo,
+                'tipo' => $funcion->es_predefinida ? 'Predefinida' : 'Personalizada',
+                'creada' => $funcion->created_at->translatedFormat('l d \d\e F, Y'),
+                'actualizada' => $funcion->updated_at->translatedFormat('l d \d\e F, Y'),
+                ...$this->fechasTabla($funcion),
+                'actualizar_url' => route('panel.personal.funciones.update', $funcion),
+                'eliminar_url' => route('panel.personal.funciones.destroy', $funcion),
+                'estado_url' => route('panel.personal.funciones.estado', $funcion),
+            ])]);
+        }
+
+        return view('panel.personal.funciones.Index');
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $request->validate([
             'nombre' => 'required|string|max:100|unique:funciones,nombre',
@@ -29,13 +48,13 @@ class FuncionController extends Controller
 
         Funcion::create($datos);
 
-        return redirect()->route('panel.personal.funciones.index')->with('exito', 'Función registrada correctamente.');
+        return $this->responderPanel($request, 'Función registrada correctamente.', 'panel.personal.funciones.index', 201);
     }
 
-    public function update(Request $request, Funcion $funcion): RedirectResponse
+    public function update(Request $request, Funcion $funcion): RedirectResponse|JsonResponse
     {
         if ($funcion->es_predefinida && $request->input('nombre') !== $funcion->nombre) {
-            return back()->withErrors(['nombre' => 'No se puede cambiar el nombre de una función predefinida.'])->withInput();
+            throw ValidationException::withMessages(['nombre' => 'No se puede cambiar el nombre de una función predefinida.']);
         }
 
         $datos = $request->validate([
@@ -47,40 +66,32 @@ class FuncionController extends Controller
 
         $funcion->update($datos);
 
-        return redirect()->route('panel.personal.funciones.index')->with('exito', 'Función actualizada correctamente.');
+        return $this->responderPanel($request, 'Función actualizada correctamente.', 'panel.personal.funciones.index');
     }
 
-    public function destroy(Funcion $funcion): RedirectResponse
+    public function destroy(Request $request, Funcion $funcion): RedirectResponse|JsonResponse
     {
         if ($funcion->es_predefinida) {
-            return back()->with('error', 'No se puede eliminar una función predefinida.');
+            return $this->responderPanel($request, 'No se puede eliminar una función predefinida.', null, 422);
         }
 
         if ($funcion->personal()->withTrashed()->exists()) {
-            return back()->with('error', 'No se puede eliminar una función que tiene personal asignado.');
+            return $this->responderPanel($request, 'No se puede eliminar una función que tiene personal asignado.', null, 422);
         }
 
         $funcion->delete();
 
-        return redirect()->route('panel.personal.funciones.index')->with('exito', 'Función eliminada correctamente.');
+        return $this->responderPanel($request, 'Función eliminada correctamente.', 'panel.personal.funciones.index');
     }
 
     public function cambiarEstado(Request $request, Funcion $funcion): RedirectResponse|JsonResponse
     {
         if ($funcion->es_predefinida && $funcion->activo) {
-            $mensaje = 'No se puede desactivar una función predefinida.';
-
-            return $request->wantsJson()
-                ? response()->json(['error' => $mensaje], 422)
-                : back()->with('error', $mensaje);
+            return $this->responderPanel($request, 'No se puede desactivar una función predefinida.', null, 422);
         }
 
         $funcion->update(['activo' => ! $funcion->activo]);
 
-        if ($request->wantsJson()) {
-            return response()->json(['activo' => $funcion->activo]);
-        }
-
-        return back()->with('exito', $funcion->activo ? 'Función activada correctamente.' : 'Función desactivada correctamente.');
+        return $this->responderPanel($request, $funcion->activo ? 'Función activada correctamente.' : 'Función desactivada correctamente.');
     }
 }

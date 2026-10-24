@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Asistencia;
 use App\Models\Personal;
 use App\Models\Turno;
@@ -16,7 +17,9 @@ use Illuminate\View\View;
 
 class AsistenciaController extends Controller
 {
-    public function index(Request $request): View
+    use RespondeTabla;
+
+    public function index(Request $request): View|JsonResponse
     {
         $filtros = $request->validate([
             'personal_id' => 'nullable|exists:personal,id',
@@ -35,15 +38,13 @@ class AsistenciaController extends Controller
             ->when($filtros['hasta'] ?? null, fn ($consulta, $hasta) => $consulta->whereDate('fecha', '<=', $hasta))
             ->orderByDesc('fecha')
             ->orderByDesc('hora_marcado')
-            ->paginate(15)
-            ->withQueryString();
+            ->get();
 
-        if ($request->ajax()) {
-            return view('panel.personal.asistencias._tabla', ['asistencias' => $asistencias]);
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $asistencias->map(fn (Asistencia $asistencia): array => $this->filaParaTabla($asistencia))]);
         }
 
         return view('panel.personal.asistencias.Index', [
-            'asistencias' => $asistencias,
             'personal' => Personal::ordenado()->get(),
             'filtros' => $filtros,
             'turnos' => Turno::orderBy('hora_inicio')->get(['id', 'nombre', 'hora_inicio', 'hora_fin']),
@@ -51,29 +52,58 @@ class AsistenciaController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    /**
+     * @return array<string, mixed>
+     */
+    private function filaParaTabla(Asistencia $asistencia): array
+    {
+        $hora = $asistencia->hora_marcado ? substr($asistencia->hora_marcado, 0, 5) : null;
+
+        return [
+            'id' => $asistencia->id,
+            'personal_id' => $asistencia->personal_id,
+            'personal' => $asistencia->personal->nombre_completo,
+            'nombre' => 'la asistencia del '.$asistencia->fecha->format('d/m/Y').' de '.$asistencia->personal->nombre_completo,
+            'dni' => $asistencia->personal->dni,
+            'fecha' => $asistencia->fecha->format('Y-m-d'),
+            'fecha_orden' => $asistencia->fecha->format('Y-m-d').' '.($hora ?? '00:00'),
+            'fecha_texto' => $asistencia->fecha->format('d/m/Y'),
+            'hora_marcado' => $hora ?? '',
+            'hora' => $hora ?? '—',
+            'tipo_texto' => $asistencia->tipo ? ucfirst($asistencia->tipo) : '—',
+            'turno_nombre' => $asistencia->turno?->nombre ?? '—',
+            'estado' => $asistencia->estado,
+            'estado_texto' => ucfirst($asistencia->estado),
+            'notas' => $asistencia->notas ?? '',
+            'notas_texto' => $asistencia->notas ?? '—',
+            'actualizar_url' => route('panel.personal.asistencias.update', $asistencia),
+            'eliminar_url' => route('panel.personal.asistencias.destroy', $asistencia),
+        ];
+    }
+
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $request->validate(['personal_id' => ['required', 'exists:personal,id']] + $this->reglas());
 
         Asistencia::create($this->conMarcado($datos, $datos['personal_id']));
 
-        return redirect()->route('panel.personal.asistencias.index')->with('exito', 'Asistencia registrada correctamente.');
+        return $this->responderPanel($request, 'Asistencia registrada correctamente.', 'panel.personal.asistencias.index', 201);
     }
 
-    public function update(Request $request, Asistencia $asistencia): RedirectResponse
+    public function update(Request $request, Asistencia $asistencia): RedirectResponse|JsonResponse
     {
         $datos = $request->validate($this->reglas());
 
         $asistencia->update($this->conMarcado($datos, $asistencia->personal_id, $asistencia));
 
-        return redirect()->route('panel.personal.asistencias.index')->with('exito', 'Asistencia actualizada correctamente.');
+        return $this->responderPanel($request, 'Asistencia actualizada correctamente.', 'panel.personal.asistencias.index');
     }
 
-    public function destroy(Asistencia $asistencia): RedirectResponse
+    public function destroy(Request $request, Asistencia $asistencia): RedirectResponse|JsonResponse
     {
         $asistencia->delete();
 
-        return redirect()->route('panel.personal.asistencias.index')->with('exito', 'Asistencia eliminada correctamente.');
+        return $this->responderPanel($request, 'Asistencia eliminada correctamente.', 'panel.personal.asistencias.index');
     }
 
     /**

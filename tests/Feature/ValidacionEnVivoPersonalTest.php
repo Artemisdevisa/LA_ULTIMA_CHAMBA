@@ -145,5 +145,5 @@ it('el formulario valida en vivo con las reglas del servidor', function () {
     $this->get(route('panel.personal.listado.index'))
         ->assertOk()
         ->assertSee('validar-campo', false)
-        ->assertSee('#modalPersonal form', false);
+        ->assertSee('formularioPersonal', false);
 });

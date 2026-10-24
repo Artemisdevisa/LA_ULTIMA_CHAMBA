@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Contrato;
 use App\Models\Personal;
 use Illuminate\Http\JsonResponse;
@@ -10,27 +11,51 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class ContratoController extends Controller
 {
+    use RespondeTabla;
+
     /**
-     * Display a listing of the resource.
+     * Listado para DataTables: la página carga vacía y la tabla pide los datos en JSON.
      */
-    public function index()
+    public function index(Request $request): View|JsonResponse
     {
-        $contratos = Contrato::with('personal.funcion')->latest('fecha_inicio')->latest('id')->paginate(10);
-        $personal = Personal::ordenado()->get();
+        if ($request->expectsJson()) {
+            return response()->json(['data' => Contrato::with('personal.funcion')->latest('fecha_inicio')->latest('id')->get()->map(fn (Contrato $contrato): array => [
+                'id' => $contrato->id,
+                'personal_id' => $contrato->personal_id,
+                'dni' => $contrato->personal->dni,
+                'empleado' => $contrato->personal->nombre_completo,
+                'funcion' => $contrato->personal->funcion->nombre,
+                'tipo' => $contrato->tipo,
+                'tipo_texto' => Contrato::etiquetaTipo($contrato->tipo),
+                'fecha_inicio' => $contrato->fecha_inicio->toDateString(),
+                'fecha_termino' => $contrato->fecha_termino?->toDateString(),
+                'inicio' => ['mostrar' => $contrato->fecha_inicio->format('d/m/Y'), 'ordenar' => $contrato->fecha_inicio->getTimestamp()],
+                'termino' => ['mostrar' => $contrato->fecha_termino?->format('d/m/Y') ?? '—', 'ordenar' => $contrato->fecha_termino?->getTimestamp() ?? PHP_INT_MAX],
+                'salario' => $contrato->salario,
+                'salario_texto' => $contrato->salario !== null ? 'S/ '.number_format($contrato->salario, 2) : '—',
+                'periodo_prueba_meses' => $contrato->periodo_prueba_meses,
+                'periodo' => $contrato->periodo_prueba_meses ? $contrato->periodo_prueba_meses.' meses' : '—',
+                'estado' => $contrato->activo,
+                'activo' => $contrato->activo,
+                'actualizar_url' => route('panel.personal.contratos.update', $contrato),
+                'eliminar_url' => route('panel.personal.contratos.destroy', $contrato),
+                'estado_url' => route('panel.personal.contratos.estado', $contrato),
+            ])]);
+        }
 
         return view('panel.personal.contratos.Index', [
-            'contratos' => $contratos,
-            'personal' => $personal,
+            'personal' => Personal::ordenado()->get(),
         ]);
     }
 
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $request->validate([
             'personal_id' => ['required', 'exists:personal,id'],
@@ -46,13 +71,13 @@ class ContratoController extends Controller
 
         Contrato::create($datos);
 
-        return redirect()->route('panel.personal.contratos.index')->with('exito', 'Contrato registrado correctamente.');
+        return $this->responderPanel($request, 'Contrato registrado correctamente.', 'panel.personal.contratos.index', 201);
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Contrato $contrato): RedirectResponse
+    public function update(Request $request, Contrato $contrato): RedirectResponse|JsonResponse
     {
         $datos = $request->validate([
             'tipo' => ['required', Rule::in(Contrato::TIPOS)],
@@ -67,17 +92,17 @@ class ContratoController extends Controller
 
         $contrato->update($datos);
 
-        return redirect()->route('panel.personal.contratos.index')->with('exito', 'Contrato actualizado correctamente.');
+        return $this->responderPanel($request, 'Contrato actualizado correctamente.', 'panel.personal.contratos.index');
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Contrato $contrato): RedirectResponse
+    public function destroy(Request $request, Contrato $contrato): RedirectResponse|JsonResponse
     {
         $contrato->delete();
 
-        return redirect()->route('panel.personal.contratos.index')->with('exito', 'Contrato eliminado correctamente.');
+        return $this->responderPanel($request, 'Contrato eliminado correctamente.', 'panel.personal.contratos.index');
     }
 
     public function cambiarEstado(Request $request, Contrato $contrato): RedirectResponse|JsonResponse
@@ -87,11 +112,11 @@ class ContratoController extends Controller
 
         $contrato->update(['activo' => ! $contrato->activo]);
 
-        if ($request->wantsJson()) {
-            return response()->json(['activo' => $contrato->activo]);
-        }
+        $mensaje = $contrato->activo ? 'Contrato activado correctamente.' : 'Contrato desactivado correctamente.';
 
-        return back()->with('exito', $contrato->activo ? 'Contrato activado correctamente.' : 'Contrato desactivado correctamente.');
+        return $request->expectsJson()
+            ? response()->json(['message' => $mensaje, 'activo' => $contrato->activo])
+            : $this->responderPanel($request, $mensaje);
     }
 
     /**

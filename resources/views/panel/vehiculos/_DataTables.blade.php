@@ -68,8 +68,9 @@
                 return `<button type="button" data-accion="estado" title="Cambiar estado" class="estado ${valor ? 'estado-activo' : 'estado-inactivo'}">${valor ? 'Activo' : 'Inactivo'}</button>`;
             }
 
-            function acciones(conImagenes = false) {
+            function acciones(conImagenes = false, conVer = false) {
                 return (_valor, tipo) => tipo === 'display' ? `<div class="d-flex gap-2 justify-content-end">
+                    ${conVer ? '<button type="button" data-accion="ver" class="btn btn-sm btn-outline-oscuro" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' : ''}
                     ${conImagenes ? '<button type="button" data-accion="imagenes" class="btn btn-sm btn-outline-oscuro" title="Imágenes" aria-label="Administrar imágenes"><i class="bi bi-images"></i></button>' : ''}
                     <button type="button" data-accion="editar" class="btn btn-sm btn-outline-neutro" title="Editar" aria-label="Editar registro"><i class="bi bi-pencil"></i></button>
                     <button type="button" data-accion="eliminar" class="btn btn-sm btn-outline-rojo" title="Eliminar" aria-label="Eliminar registro"><i class="bi bi-trash"></i></button>
@@ -90,7 +91,7 @@
                     processing: true,
                     serverSide: false,
                     ajax: (_datos, responder) => {
-                        pedirJson(configuracion.ruta).then((datos) => {
+                        pedirJson(configuracion.ruta + (configuracion.parametros?.() ?? '')).then((datos) => {
                             configuracion.alCargar?.(datos);
                             responder(datos);
                         }).catch((error) => {
@@ -178,6 +179,7 @@
                     } catch (error) {
                         errores.textContent = error.errores ? Object.values(error.errores).flat().join(' ') : error.message;
                         errores.classList.remove('d-none');
+                        configuracion.alError?.(error, formulario);
                     } finally {
                         boton.disabled = false;
                     }
