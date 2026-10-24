@@ -88,7 +88,7 @@
                 </select>
             </div>
             <div class="col-6 col-lg-1 d-flex gap-2">
-                <button type="submit" class="btn btn-primary flex-grow-1" title="Filtrar"><i class="bi bi-funnel"></i></button>
+                <button type="submit" class="btn btn-outline-oscuro flex-grow-1" title="Filtrar"><i class="bi bi-funnel"></i></button>
                 @if ($hayFiltros)
                     <a href="{{ route('panel.programaciones.index') }}" class="btn btn-outline-neutro" title="Quitar filtros"><i class="bi bi-x-lg"></i></a>
                 @endif
