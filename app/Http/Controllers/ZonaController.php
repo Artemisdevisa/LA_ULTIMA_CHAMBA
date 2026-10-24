@@ -86,6 +86,16 @@ class ZonaController extends Controller
         $provinciaId = $request->integer('provincia_id');
         $distritoId = $request->integer('distrito_id');
 
+        // Al abrir el mapa se muestra José Leonardo Ortiz; "Limpiar Filtros" deja ver todas las zonas
+        $sinFiltros = ! $request->wantsJson() && ! $request->hasAny(['departamento_id', 'provincia_id', 'distrito_id']);
+        $jlo = $sinFiltros ? Distrito::with('provincia')->where('nombre', 'Jose Leonardo Ortiz')->first() : null;
+
+        if ($jlo) {
+            $departamentoId = $jlo->provincia->departamento_id;
+            $provinciaId = $jlo->provincia_id;
+            $distritoId = $jlo->id;
+        }
+
         $zonasQuery = Zona::with(['distrito.provincia.departamento', 'coordenadas' => fn ($query) => $query->orderBy('orden_punto')])
             ->when($departamentoId, fn ($query, int $id) => $query->whereHas('distrito.provincia', fn ($q) => $q->where('departamento_id', $id)))
             ->when($provinciaId, fn ($query, int $id) => $query->whereHas('distrito', fn ($q) => $q->where('provincia_id', $id)))
@@ -123,6 +133,11 @@ class ZonaController extends Controller
             'departamentos' => Departamento::orderBy('nombre')->get(['id', 'nombre']),
             'provincias' => Provincia::orderBy('nombre')->get(['id', 'nombre', 'departamento_id']),
             'distritos' => Distrito::orderBy('nombre')->get(['id', 'nombre', 'provincia_id']),
+            'ubicacionPorDefecto' => $jlo ? [
+                'departamento_id' => $departamentoId,
+                'provincia_id' => $provinciaId,
+                'distrito_id' => $distritoId,
+            ] : null,
         ]);
     }
 

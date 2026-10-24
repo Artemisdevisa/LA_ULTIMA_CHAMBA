@@ -14,6 +14,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             FuncionSeeder::class,
             CatalogoVehiculoSeeder::class,
+            VehiculoSeeder::class,
             ZonaGeograficaSeeder::class,
             TurnoSeeder::class,
             FeriadoSeeder::class,

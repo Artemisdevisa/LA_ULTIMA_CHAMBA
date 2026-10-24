@@ -64,9 +64,9 @@
                 <i class="bi bi-arrow-left me-1"></i> Volver
             </a>
 
-            <button type="button" class="btn btn-outline-neutro" data-bs-toggle="modal" data-bs-target="#modalMapaZonas">
-                <i class="bi bi-map me-1"></i> Ver Mapa
-            </button>
+            <a href="{{ route('panel.zonas.mapa') }}" class="btn btn-outline-neutro">
+                <i class="bi bi-map me-1"></i> Ver Mapa de Zonas
+            </a>
 
             <button type="button" class="btn btn-verde" data-crear="modalZona">
                 <i class="bi bi-plus-lg me-1"></i> Nueva Zona
@@ -432,38 +432,6 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-neutro" data-bs-dismiss="modal">Cerrar</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {{-- ============ MODAL: MAPA GENERAL DE ZONAS ============ --}}
-    <div class="modal fade" id="modalMapaZonas" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-xl">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title fw-bold">Mapa de zonas</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                </div>
-
-                <div class="modal-body">
-                    <div class="row g-3">
-                        <div class="col-12 col-lg-9">
-                            <div id="mapaGeneralZonas" class="mapa-zona rounded border"></div>
-                        </div>
-
-                        <div class="col-12 col-lg-3">
-                            <p class="small texto-suave mb-2">
-                                {{ count($perimetrosExistentes) }} {{ count($perimetrosExistentes) === 1 ? 'zona' : 'zonas' }}.
-                                Selecciona una para ubicarla; las inactivas se ven en gris.
-                            </p>
-                            <div class="list-group overflow-auto" id="listaZonasMapa" style="max-height: 370px;"></div>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-neutro" data-bs-dismiss="modal">Cerrar</button>
                 </div>
@@ -982,103 +950,6 @@
                         mapa.fitBounds(poligono.getBounds(), { padding: [30, 30] });
                     } else {
                         mapa.setView(CENTRO_JLO, 13);
-                    }
-                });
-            })();
-        </script>
-
-        {{-- Mapa general: todas las zonas, con una lista lateral para ubicarlas. --}}
-        <script>
-            (() => {
-                const modalMapa = document.getElementById('modalMapaZonas');
-                const elementoMapa = document.getElementById('mapaGeneralZonas');
-                const lista = document.getElementById('listaZonasMapa');
-
-                const CENTRO_JLO = [-6.7600, -79.8360];
-                const COLORES = ['#16A34A', '#2563EB', '#D97706', '#9333EA', '#DC2626', '#0891B2', '#DB2777', '#65A30D'];
-
-                let mapa = null;
-                const limites = L.featureGroup();
-
-                function texto(etiqueta, valor) {
-                    const linea = document.createElement('div');
-                    const negrita = document.createElement('strong');
-                    negrita.textContent = `${etiqueta}: `;
-                    linea.append(negrita, valor);
-                    return linea;
-                }
-
-                function crearPopup(zona) {
-                    const contenido = document.createElement('div');
-                    const titulo = document.createElement('div');
-                    titulo.className = 'fw-bold mb-1';
-                    titulo.textContent = zona.nombre;
-                    contenido.append(
-                        titulo,
-                        texto('Distrito', zona.distrito ?? '—'),
-                        texto('Área', `${zona.area.toFixed(2)} km²`),
-                        texto('Estado', zona.estado ? 'Activa' : 'Inactiva'),
-                    );
-                    return contenido;
-                }
-
-                function iniciarMapa() {
-                    mapa = L.map(elementoMapa).setView(CENTRO_JLO, 12);
-                    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                        maxZoom: 19,
-                        attribution: '&copy; OpenStreetMap',
-                    }).addTo(mapa);
-                    limites.addTo(mapa);
-
-                    const zonasConPerimetro = perimetrosExistentes.filter((zona) => zona.puntos.length >= 3);
-
-                    if (zonasConPerimetro.length === 0) {
-                        lista.textContent = 'Aún no hay zonas con perímetro.';
-                        return;
-                    }
-
-                    zonasConPerimetro.forEach((zona, indice) => {
-                        const color = zona.estado ? COLORES[indice % COLORES.length] : '#6B7280';
-                        const poligono = L.polygon(zona.puntos, {
-                            color,
-                            weight: 2,
-                            fillOpacity: .25,
-                            dashArray: zona.estado ? null : '6 4',
-                        })
-                            .bindTooltip(Object.assign(document.createElement('span'), { textContent: zona.nombre }), { sticky: true })
-                            .bindPopup(crearPopup(zona))
-                            .addTo(limites);
-
-                        const item = document.createElement('button');
-                        item.type = 'button';
-                        item.className = 'list-group-item list-group-item-action d-flex align-items-center gap-2';
-
-                        const muestra = document.createElement('span');
-                        muestra.className = 'rounded-circle flex-shrink-0';
-                        muestra.style.cssText = `width: 12px; height: 12px; background-color: ${color};`;
-
-                        const nombre = document.createElement('span');
-                        nombre.className = 'small';
-                        nombre.textContent = zona.nombre;
-
-                        item.append(muestra, nombre);
-                        item.addEventListener('click', () => {
-                            mapa.fitBounds(poligono.getBounds(), { padding: [30, 30] });
-                            poligono.openPopup();
-                        });
-                        lista.appendChild(item);
-                    });
-                }
-
-                // El mapa solo mide bien cuando el modal ya es visible.
-                modalMapa.addEventListener('shown.bs.modal', () => {
-                    if (!mapa) {
-                        iniciarMapa();
-                    }
-                    mapa.invalidateSize();
-
-                    if (limites.getLayers().length > 0) {
-                        mapa.fitBounds(limites.getBounds(), { padding: [30, 30] });
                     }
                 });
             })();

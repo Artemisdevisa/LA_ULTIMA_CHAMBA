@@ -95,10 +95,12 @@
             </div>
         </form>
 
-        <div class="row g-2 align-items-center">
-            <div class="col-12 d-flex flex-wrap gap-2 justify-content-lg-end">
-                <a href="{{ route('panel.dashboard') }}" class="btn btn-outline-neutro">
-                    <i class="bi bi-speedometer2 me-1"></i> Ir al Dashboard
+        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center">
+            {{-- Consultar y sacar la información: plantillas, Excel e impresión --}}
+            <div class="d-flex flex-wrap gap-2">
+                {{-- Plantillas de personal para crear programaciones más rápido --}}
+                <a href="{{ route('panel.grupos-personal.index') }}" class="btn btn-outline-neutro">
+                    <i class="bi bi-people me-1"></i> Grupos de Personal
                 </a>
 
                 {{-- Exportan lo que cumple los filtros actuales, no solo la página visible --}}
@@ -108,28 +110,21 @@
                 <a href="{{ route('panel.programaciones.imprimir', request()->query()) }}" target="_blank" class="btn btn-outline-neutro">
                     <i class="bi bi-printer me-1"></i> Imprimir / PDF
                 </a>
+            </div>
 
-                {{-- Plantillas de personal para crear programaciones más rápido --}}
-                <a href="{{ route('panel.grupos-personal.index') }}" class="btn btn-outline-neutro">
-                    <i class="bi bi-people me-1"></i> Grupos de Personal
-                </a>
-
-                {{-- Mapa con todas las zonas registradas --}}
-                <a href="{{ route('panel.zonas.mapa') }}" class="btn btn-outline-neutro">
-                    <i class="bi bi-map me-1"></i> Ver Mapa de Zonas
-                </a>
-
-                {{-- Botón Programación Masiva --}}
-                <button type="button" class="btn btn-outline-primary" id="btn-programacion-masiva"
-                        data-bs-toggle="modal" data-bs-target="#modalProgramacionMasiva">
-                    <i class="bi bi-calendar-plus me-1"></i> Programación Masiva
-                </button>
-
+            {{-- Crear y modificar programaciones; la acción principal va al final --}}
+            <div class="d-flex flex-wrap gap-2">
                 {{-- Botón de Edición Masiva --}}
                 <button type="button" class="btn btn-outline-oscuro" id="btn-edicion-masiva"
                         data-bs-toggle="modal" data-bs-target="#modalEdicionMasiva" disabled>
                     <i class="bi bi-pencil-square me-1"></i> Edición Masiva
                     <span class="badge bg-secondary ms-1" id="contador-seleccionados">0</span>
+                </button>
+
+                {{-- Botón Programación Masiva --}}
+                <button type="button" class="btn btn-outline-primary" id="btn-programacion-masiva"
+                        data-bs-toggle="modal" data-bs-target="#modalProgramacionMasiva">
+                    <i class="bi bi-calendar-plus me-1"></i> Programación Masiva
                 </button>
 
                 {{-- Botón Nueva Programación --}}
@@ -173,7 +168,7 @@
                                     <div>
                                         <span class="fw-bold">{{ $prog->turno->nombre ?? '—' }}</span>
                                         @if ($prog->turno)
-                                            <div class="small texto-suave">
+                                            <div class="small texto-suave text-nowrap">
                                                 {{ substr($prog->turno->hora_inicio, 0, 5) }} - {{ substr($prog->turno->hora_fin, 0, 5) }}
                                             </div>
                                         @endif
@@ -196,7 +191,7 @@
                                 <div class="fw-bold">{{ $prog->conductor->nombre_completo ?? '—' }}</div>
                             </td>
                             <td>
-                                <div class="d-flex flex-wrap gap-1">
+                                <div class="d-flex flex-column align-items-start gap-1">
                                     @forelse ($prog->ayudantes as $ayu)
                                         <span class="badge bg-light text-dark border">
                                             <i class="bi bi-person me-1"></i>{{ $ayu->nombre_completo }}
@@ -207,12 +202,12 @@
                                 </div>
                             </td>
                             <td>
-                                <span class="etiqueta etiqueta-azul">
-                                    <i class="bi bi-geo-alt me-1"></i>{{ $prog->zona->nombre ?? ('Zona #' . $prog->zona_id) }}
+                                <span class="etiqueta etiqueta-azul text-nowrap">
+                                    {{ $prog->zona->nombre ?? ('Zona #' . $prog->zona_id) }}
                                 </span>
                             </td>
                             <td>
-                                <div class="mb-1">
+                                <div class="mb-1 text-nowrap">
                                     @if (is_array($prog->dias_semana))
                                         @foreach ($prog->dias_semana as $dia)
                                             <span class="badge-dia me-1">{{ substr($dia, 0, 2) }}</span>
