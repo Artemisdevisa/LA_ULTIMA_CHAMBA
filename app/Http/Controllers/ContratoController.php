@@ -62,6 +62,7 @@ class ContratoController extends Controller
             'periodo_prueba_meses' => ['nullable', 'integer', 'min:1', 'max:6'],
         ]);
         $datos['activo'] = $request->boolean('activo');
+        $this->exigirSinFechaAlPasarDeTemporalAIndefinido($contrato, $datos);
         $this->validarPeriodo($contrato->personal_id, $datos['tipo'], $datos['fecha_inicio'], $datos['fecha_termino'] ?? null, $datos['activo'], $contrato->id);
 
         $contrato->update($datos);
@@ -91,6 +92,24 @@ class ContratoController extends Controller
         }
 
         return back()->with('exito', $contrato->activo ? 'Contrato activado correctamente.' : 'Contrato desactivado correctamente.');
+    }
+
+    /**
+     * Un contrato temporal que pasa a nombrado o permanente es indefinido: no puede conservar la fecha de
+     * término del temporal, porque al vencer dejaría a la persona sin contrato vigente sin que nadie lo note.
+     * (A un contrato que ya era nombrado o permanente sí se le puede poner fecha, cuando la persona se va.)
+     *
+     * @param  array<string, mixed>  $datos
+     */
+    private function exigirSinFechaAlPasarDeTemporalAIndefinido(Contrato $contrato, array $datos): void
+    {
+        $pasaDeTemporalAIndefinido = $contrato->tipo === Contrato::TIPO_EVENTUAL && $datos['tipo'] !== Contrato::TIPO_EVENTUAL;
+
+        if ($pasaDeTemporalAIndefinido && ! empty($datos['fecha_termino'])) {
+            throw ValidationException::withMessages([
+                'fecha_termino' => 'Al pasar de temporal a '.Contrato::etiquetaTipo($datos['tipo']).' el contrato es indefinido: quita la fecha de término.',
+            ]);
+        }
     }
 
     /**

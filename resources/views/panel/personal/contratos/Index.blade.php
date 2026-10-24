@@ -124,6 +124,9 @@
                 <input type="date" class="form-control @error('fecha_termino') is-invalid @enderror"
                     id="contrato_fecha_termino" name="fecha_termino" value="{{ old('fecha_termino') }}">
                 <div class="form-text">Temporal: obligatoria, máximo 3 meses. Nombrado o permanente: se pone al editar, cuando la persona deja de trabajar.</div>
+                <div class="form-text text-warning-emphasis d-none" id="aviso_fecha_termino">
+                    <i class="bi bi-info-circle me-1"></i>Se quitó la fecha de término: un contrato nombrado o permanente es indefinido.
+                </div>
                 @error('fecha_termino')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
@@ -193,8 +196,41 @@
             }
         }
 
-        selectTipoContrato.addEventListener('change', mostrarFechaTerminoSiEsTemporal);
-        modalContrato.addEventListener('show.bs.modal', mostrarFechaTerminoSiEsTemporal);
+        const avisoFechaTermino = document.getElementById('aviso_fecha_termino');
+        let tipoAnterior = selectTipoContrato.value;
+        let ultimaFechaTemporal = '';
+
+        // Al cambiar el tipo a mano: de temporal a nombrado/permanente se quita la fecha de término (el contrato pasa a
+        // ser indefinido) y se recuerda por si el usuario vuelve a temporal. Los cambios hechos por el propio modal al
+        // abrirse (no confiables) solo actualizan el tipo de referencia.
+        selectTipoContrato.addEventListener('change', (evento) => {
+            const nuevoTipo = selectTipoContrato.value;
+
+            if (evento.isTrusted) {
+                if (tipoAnterior === 'eventual' && nuevoTipo !== 'eventual' && nuevoTipo !== '') {
+                    ultimaFechaTemporal = campoFechaTermino.value;
+                    campoFechaTermino.value = '';
+                    avisoFechaTermino.classList.toggle('d-none', ultimaFechaTemporal === '');
+                } else if (nuevoTipo === 'eventual') {
+                    avisoFechaTermino.classList.add('d-none');
+                    if (campoFechaTermino.value === '' && ultimaFechaTemporal !== '') {
+                        campoFechaTermino.value = ultimaFechaTemporal;
+                    }
+                }
+            }
+
+            tipoAnterior = nuevoTipo;
+            mostrarFechaTerminoSiEsTemporal();
+        });
+
+        campoFechaTermino.addEventListener('input', () => avisoFechaTermino.classList.add('d-none'));
+
+        modalContrato.addEventListener('show.bs.modal', () => {
+            tipoAnterior = selectTipoContrato.value;
+            ultimaFechaTemporal = '';
+            avisoFechaTermino.classList.add('d-none');
+            mostrarFechaTerminoSiEsTemporal();
+        });
         mostrarFechaTerminoSiEsTemporal();
     </script>
 @endpush
