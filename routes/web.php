@@ -22,20 +22,21 @@ use App\Http\Controllers\UsuarioController;
 use App\Http\Controllers\VacacionController;
 use App\Http\Controllers\VehiculoController;
 use App\Http\Controllers\ZonaController;
+use App\Http\Middleware\AccesoPanelWeb;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'InicioRsu')->name('inicio');
 
 Route::view('/login', 'Login')->name('login');
 Route::post('/login', [AuthController::class, 'store'])->name('login.store');
-Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
+Route::post('/logout', [AuthController::class, 'destroy'])->middleware('auth:personal')->name('logout');
 
 Route::view('/marcar-asistencia', 'MarcarAsistencia')->name('marcar-asistencia');
 Route::post('/marcar-asistencia', [AsistenciaController::class, 'marcar'])
     ->middleware('throttle:10,1')
     ->name('marcar-asistencia.store');
 
-Route::prefix('panel')->name('panel.')->group(function () {
+Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanelWeb::class])->group(function () {
     Route::view('/', 'PanelAdministracion')->name('dashboard');
 
     Route::prefix('vehiculos')->name('vehiculos.')->group(function () {
@@ -49,6 +50,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::delete('/listado/{vehiculo}', [VehiculoController::class, 'destroy'])->name('listado.destroy');
         Route::patch('/listado/{vehiculo}/estado', [VehiculoController::class, 'cambiarEstado'])->name('listado.estado');
 
+        Route::get('/listado/{vehiculo}/imagenes', [ImagenVehiculoController::class, 'index'])->name('listado.imagenes.index');
         Route::post('/listado/{vehiculo}/imagenes', [ImagenVehiculoController::class, 'store'])->name('listado.imagenes.store');
         Route::patch('/imagenes/{imagen}/principal', [ImagenVehiculoController::class, 'principal'])->name('imagenes.principal');
         Route::delete('/imagenes/{imagen}', [ImagenVehiculoController::class, 'destroy'])->name('imagenes.destroy');

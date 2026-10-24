@@ -8,6 +8,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
+beforeEach(function () {
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal');
+});
+
 it('muestra el listado de turnos', function () {
     Turno::create([
         'nombre' => 'Turno Mañana',

@@ -6,7 +6,6 @@ use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Recorrido;
 use App\Models\Turno;
-use App\Models\User;
 use App\Models\Vacacion;
 use App\Models\Vehiculo;
 use App\Models\Zona;
@@ -50,7 +49,7 @@ it('redirecciona a login si el usuario no esta autenticado', function () {
 });
 
 it('muestra el listado de programaciones y sus catalogos a un usuario autenticado', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
 
     $programacion = Programacion::create([
@@ -74,7 +73,7 @@ it('muestra el listado de programaciones y sus catalogos a un usuario autenticad
 });
 
 it('filtra conductores y ayudantes contratados y por su funcion', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
 
     // Personal de otra función
@@ -99,7 +98,7 @@ it('filtra conductores y ayudantes contratados y por su funcion', function () {
 });
 
 it('registra una nueva programacion con array de ayudantes y checkboxes de dias', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
 
     // Crear un segundo ayudante para probar múltiples
@@ -136,7 +135,7 @@ it('registra una nueva programacion con array de ayudantes y checkboxes de dias'
 });
 
 it('no programa a personal sin contrato vigente durante todo el periodo', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
     Contrato::query()->where('personal_id', $base['conductor']->id)->update(['fecha_termino' => '2026-10-15']);
     Contrato::query()->where('personal_id', $base['ayudante']->id)->delete();
@@ -158,7 +157,7 @@ it('no programa a personal sin contrato vigente durante todo el periodo', functi
 });
 
 it('no programa a personal que esta de vacaciones dentro del periodo', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
     Vacacion::factory()->create([
         'personal_id' => $base['conductor']->id,
@@ -186,7 +185,7 @@ it('no programa a personal que esta de vacaciones dentro del periodo', function 
 
 it('valida campos obligatorios y exige al menos un ayudante', function () {
 
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
 
     $this->actingAs($user)
@@ -211,7 +210,7 @@ it('valida campos obligatorios y exige al menos un ayudante', function () {
 });
 
 it('rechaza al conductor si no tiene contrato vigente no nombrado', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
 
     $conductorSinContrato = Personal::factory()->create(['funcion_id' => $base['funcionConductor']->id]);
@@ -231,7 +230,7 @@ it('rechaza al conductor si no tiene contrato vigente no nombrado', function () 
 });
 
 it('bloquea la programacion si el personal tiene vacaciones que se superponen con las fechas', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
 
     // Crear vacaciones para el conductor que se superpongan con el turno
@@ -256,7 +255,7 @@ it('bloquea la programacion si el personal tiene vacaciones que se superponen co
 });
 
 it('rechaza programaciones duplicadas en mismo turno con vehiculo superpuesto', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
 
     $prog1 = Programacion::create([
@@ -292,7 +291,7 @@ it('rechaza programaciones duplicadas en mismo turno con vehiculo superpuesto', 
 });
 
 it('actualiza una programacion existente respetando su propia asignacion', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
 
     $programacion = Programacion::create([
@@ -324,7 +323,7 @@ it('actualiza una programacion existente respetando su propia asignacion', funct
 });
 
 it('permite actualizacion masiva de turno o vehiculo para multiples programaciones', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
 
     $prog1 = Programacion::create([
@@ -366,7 +365,7 @@ it('permite actualizacion masiva de turno o vehiculo para multiples programacion
 });
 
 it('endpoint datos-zona retorna vehiculos, personal y turnos en formato json', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
 
     $this->actingAs($user)
@@ -382,7 +381,7 @@ it('endpoint datos-zona retorna vehiculos, personal y turnos en formato json', f
 });
 
 it('elimina una programacion que no tiene recorridos y desvincula sus ayudantes', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
 
     $programacion = Programacion::create([
@@ -406,7 +405,7 @@ it('elimina una programacion que no tiene recorridos y desvincula sus ayudantes'
 });
 
 it('impide eliminar una programacion si tiene recorridos vinculados', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = crearEntidadesBase();
 
     $programacion = Programacion::create([

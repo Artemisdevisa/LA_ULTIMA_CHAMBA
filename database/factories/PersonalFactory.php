@@ -11,6 +11,12 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class PersonalFactory extends Factory
 {
+    public function conAccesoPanelWeb(): static
+    {
+        return $this->state(['activo' => true])
+            ->for(Funcion::factory()->state(['requiere_cuenta' => true, 'acceso_app' => false]), 'funcion');
+    }
+
     /**
      * Define the model's default state.
      *

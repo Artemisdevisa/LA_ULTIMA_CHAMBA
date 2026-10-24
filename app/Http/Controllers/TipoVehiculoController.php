@@ -2,86 +2,74 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\TipoVehiculo;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class TipoVehiculoController extends Controller
 {
+    use RespondeTabla;
+
     /**
-     * Display a listing of the resource.
+     * Listado para DataTables con búsqueda y paginación en el navegador.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        // Filtros de la URL, ej: ?buscar=rojo&filas=10
-        $buscar = trim((string) $request->input('buscar'));
-        $filas = $request->integer('filas');
-        $filas = $filas > 0 ? min($filas, 100) : 10;
-
-        // select * from color_vehicle
-        $consulta = TipoVehiculo::query();
-
-        // ... where nombre like '%rojo%'
-        if ($buscar !== '') {
-            $consulta->where('nombre', 'like', "%{$buscar}%");
+        if ($request->expectsJson()) {
+            return response()->json(['data' => TipoVehiculo::latest()->orderByDesc('id')->get()->map(fn (TipoVehiculo $tipo): array => [
+                ...$tipo->only(['id', 'nombre', 'descripcion', 'estado']),
+                ...$this->fechasTabla($tipo),
+                'actualizar_url' => route('panel.vehiculos.tipos_vehiculos.update', $tipo),
+                'eliminar_url' => route('panel.vehiculos.tipos_vehiculos.destroy', $tipo),
+                'estado_url' => route('panel.vehiculos.tipos_vehiculos.estado', $tipo),
+            ])]);
         }
 
-        // ... order by created_at desc limit 10  (aquí se ejecuta)
-        $tipos = $consulta->latest()->paginate($filas)->withQueryString();
-
-        return view('panel.vehiculos.tipos_vehiculos.Index', [
-            'tipos' => $tipos,
-        ]);
+        return view('panel.vehiculos.tipos_vehiculos.Index');
     }
 
     /**
-     * Registra un color nuevo.
+     * Registra un tipo de vehículo.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         TipoVehiculo::create($this->datosValidados($request));
 
-        return redirect()
-            ->route('panel.vehiculos.tipos_vehiculos')
-            ->with('exito', 'Tipo Vehiculo registrado correctamente.');
+        return $this->responderPanel($request, 'Tipo de vehículo registrado correctamente.', 'panel.vehiculos.tipos_vehiculos', 201);
     }
 
     /**
-     * Actualiza el color indicado.
+     * Actualiza el tipo de vehículo indicado.
      */
-    public function update(Request $request, TipoVehiculo $tipo): RedirectResponse
+    public function update(Request $request, TipoVehiculo $tipo): RedirectResponse|JsonResponse
     {
         $tipo->update($this->datosValidados($request, $tipo));
 
-        return redirect()
-            ->route('panel.vehiculos.tipos_vehiculos')
-            ->with('exito', 'Tipo Vehiculo actualizado correctamente.');
+        return $this->responderPanel($request, 'Tipo de vehículo actualizado correctamente.', 'panel.vehiculos.tipos_vehiculos');
     }
 
     /**
-     * Elimina el color indicado, solo si ningún vehículo lo usa.
+     * Elimina el tipo de vehículo si ningún vehículo lo usa.
      */
-    public function destroy(TipoVehiculo $tipo): RedirectResponse
+    public function destroy(Request $request, TipoVehiculo $tipo): RedirectResponse|JsonResponse
     {
         if ($tipo->vehiculos()->exists()) {
-            return redirect()
-                ->route('panel.vehiculos.tipos_vehiculos')
-                ->with('error', 'No se puede eliminar: hay vehículos con este tipo vehiculo.');
+            return $this->responderPanel($request, 'No se puede eliminar: hay vehículos con este tipo de vehículo.', 'panel.vehiculos.tipos_vehiculos', 422);
         }
 
         $tipo->delete();
 
-        return redirect()
-            ->route('panel.vehiculos.tipos_vehiculos')
-            ->with('exito', 'Tipo vehiculo eliminado correctamente.');
+        return $this->responderPanel($request, 'Tipo de vehículo eliminado correctamente.', 'panel.vehiculos.tipos_vehiculos');
     }
 
-    public function cambiarEstado(TipoVehiculo $tipo): RedirectResponse
+    public function cambiarEstado(Request $request, TipoVehiculo $tipo): RedirectResponse|JsonResponse
     {
         $tipo->update(['estado' => ! $tipo->estado]);
 
-        return back()->with('exito', 'Estado actualizado correctamente.');
+        return $this->responderPanel($request, 'Estado actualizado correctamente.');
     }
 
     /**

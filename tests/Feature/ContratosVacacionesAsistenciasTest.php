@@ -11,6 +11,10 @@ use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
+beforeEach(function () {
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal');
+});
+
 // ---------------------------------------------------------------- Contratos
 
 it('registra un contrato permanente sin fecha de término', function () {
@@ -495,7 +499,7 @@ it('un conductor con contrato nombrado aparece disponible para programar rutas',
     ]);
     Contrato::create(['personal_id' => $conductor->id, 'tipo' => 'nombrado', 'fecha_inicio' => '2020-01-01', 'salario' => 1500]);
 
-    $this->actingAs(Personal::factory()->create());
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal');
 
     $this->get(route('panel.programaciones.index'))
         ->assertOk()
@@ -559,7 +563,7 @@ it('el badge de contrato alterna el estado activo', function () {
     $personal = Personal::factory()->create();
     $contrato = Contrato::create(['personal_id' => $personal->id, 'tipo' => 'permanente', 'fecha_inicio' => '2026-01-01', 'salario' => 1500]);
 
-    $this->actingAs(Personal::factory()->create())
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal')
         ->patchJson(route('panel.personal.contratos.estado', $contrato))
         ->assertOk()
         ->assertJson(['activo' => false]);
@@ -600,7 +604,7 @@ it('el resumen de asistencia devuelve datos de la persona, sus registros y el ti
     $personal = Personal::factory()->create(['telefono' => '987654321']);
     Asistencia::create(['personal_id' => $personal->id, 'fecha' => '2026-09-21', 'hora_marcado' => '07:00:00', 'tipo' => 'entrada', 'estado' => 'presente']);
 
-    $this->actingAs(Personal::factory()->create())
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal')
         ->getJson(route('panel.personal.asistencias.resumen', ['personal_id' => $personal->id, 'fecha' => '2026-09-21', 'hora_marcado' => '12:00']))
         ->assertOk()
         ->assertJsonPath('telefono', '987654321')

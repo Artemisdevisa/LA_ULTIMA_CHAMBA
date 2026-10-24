@@ -377,9 +377,12 @@
 
             {{-- Acciones finales --}}
             <div class="mt-auto pt-4 d-grid gap-2">
-                <a href="{{ route('login') }}" class="btn btn-sm btn-outline-rojo">
-                    <i class="bi bi-box-arrow-right me-1"></i> Cerrar sesión
-                </a>
+                <form method="POST" action="{{ route('logout') }}" class="d-grid">
+                    @csrf
+                    <button type="submit" class="btn btn-sm btn-outline-rojo">
+                        <i class="bi bi-box-arrow-right me-1"></i> Cerrar sesión
+                    </button>
+                </form>
                 <a href="{{ route('inicio') }}" class="btn btn-sm btn-outline-neutro">
                     <i class="bi bi-box-arrow-in-left me-1"></i> Inicio
                 </a>

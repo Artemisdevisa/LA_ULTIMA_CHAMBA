@@ -1,11 +1,35 @@
 <?php
 
+use App\Models\Personal;
 use App\Models\Vehiculo;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal');
+});
+
+it('consulta solo las imagenes del vehiculo seleccionado con sus acciones', function () {
+    $vehiculo = Vehiculo::factory()->create();
+    $imagen = $vehiculo->imagenes()->create(['imagen' => 'vehiculos/propia.jpg', 'es_perfil' => true]);
+    Vehiculo::factory()->create()->imagenes()->create(['imagen' => 'vehiculos/ajena.jpg', 'es_perfil' => true]);
+
+    $this->getJson(route('panel.vehiculos.listado.imagenes.index', $vehiculo))
+        ->assertOk()->assertJsonCount(1, 'imagenes')
+        ->assertJsonPath('imagenes.0.id', $imagen->id)
+        ->assertJsonPath('imagenes.0.principal_url', route('panel.vehiculos.imagenes.principal', $imagen))
+        ->assertJsonPath('imagenes.0.eliminar_url', route('panel.vehiculos.imagenes.destroy', $imagen));
+});
+
+it('entrega una galeria vacia cuando el vehiculo no tiene imagenes', function () {
+    $vehiculo = Vehiculo::factory()->create();
+
+    $this->getJson(route('panel.vehiculos.listado.imagenes.index', $vehiculo))
+        ->assertExactJson(['imagenes' => []]);
+});
 
 it('sube imagenes y la primera queda como principal', function () {
     Storage::fake('public');

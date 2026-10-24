@@ -11,6 +11,14 @@ use Illuminate\Support\Facades\Storage;
 
 class ImagenVehiculoController extends Controller
 {
+    public function index(Vehiculo $vehiculo): JsonResponse
+    {
+        return response()->json([
+            'imagenes' => $vehiculo->imagenes()->orderByDesc('es_perfil')->orderBy('id')->get()
+                ->map(fn (ImagenVehiculo $imagen): array => $this->paraJson($imagen)),
+        ]);
+    }
+
     /**
      * Sube una o varias imágenes al vehículo; si aún no tiene principal, la primera lo será.
      * Los errores van en el grupo "imagenes" para no abrir el modal de editar vehículo.
@@ -95,6 +103,8 @@ class ImagenVehiculoController extends Controller
             'id' => $imagen->id,
             'url' => Storage::disk('public')->url($imagen->imagen),
             'es_perfil' => $imagen->es_perfil,
+            'principal_url' => route('panel.vehiculos.imagenes.principal', $imagen),
+            'eliminar_url' => route('panel.vehiculos.imagenes.destroy', $imagen),
         ];
     }
 }

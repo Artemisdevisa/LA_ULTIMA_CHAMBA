@@ -2,7 +2,6 @@
 
 use App\Models\Funcion;
 use App\Models\Personal;
-use App\Models\User;
 use Database\Seeders\FuncionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -10,7 +9,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->seed(FuncionSeeder::class);
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create());
 });
 
 /**

@@ -10,25 +10,26 @@ class AuthController extends Controller
 {
     public function store(Request $request): RedirectResponse
     {
+        $guard = Auth::guard('personal');
         $credenciales = $request->validate([
             'email' => ['required', 'email'],
             'password' => ['required', 'string'],
         ]);
 
-        if (! Auth::attempt($credenciales, $request->boolean('remember'))) {
+        if (! $guard->attempt($credenciales, $request->boolean('remember'))) {
             return back()->withErrors(['email' => 'Correo o contraseña incorrectos.'])->onlyInput('email');
         }
 
-        if (! Auth::user()->activo) {
-            Auth::logout();
+        if (! $guard->user()->activo) {
+            $guard->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
             return back()->withErrors(['email' => 'Correo o contraseña incorrectos.'])->onlyInput('email');
         }
 
-        if (! Auth::user()->puedeEntrarAlPanelWeb()) {
-            Auth::logout();
+        if (! $guard->user()->funcion || ! $guard->user()->puedeEntrarAlPanelWeb()) {
+            $guard->logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
@@ -42,7 +43,7 @@ class AuthController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
-        Auth::logout();
+        Auth::guard('personal')->logout();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

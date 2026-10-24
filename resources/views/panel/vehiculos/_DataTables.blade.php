@@ -1,0 +1,208 @@
+@pushOnce('estilos', 'tablas-vehiculos-estilos')
+    <link href="https://cdn.datatables.net/2.1.8/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+    <style>
+        .tabla-vehiculos { --bs-table-hover-bg: var(--color-light-bg); }
+        .tabla-vehiculos thead th { background: var(--color-light-bg); color: var(--color-dark); font-size: .75rem; text-transform: uppercase; white-space: nowrap; }
+        .tabla-vehiculos th, .tabla-vehiculos td { border-color: var(--color-border); vertical-align: middle; padding-top: .85rem; padding-bottom: .85rem; }
+        .dt-container .page-item.active .page-link { background: var(--color-primary); border-color: var(--color-primary); }
+    </style>
+@endPushOnce
+
+@pushOnce('scripts', 'tablas-vehiculos-scripts')
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/2.1.8/js/dataTables.bootstrap5.min.js"></script>
+    <script>
+        window.TablasVehiculos = (() => {
+            async function pedirJson(url, opciones = {}) {
+                let respuesta;
+                try {
+                    respuesta = await fetch(url, {
+                        ...opciones,
+                        credentials: 'same-origin',
+                        headers: {
+                            Accept: 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                        },
+                    });
+                } catch {
+                    throw new Error('No hay conexión con el servidor. Inténtalo de nuevo.');
+                }
+                const datos = await respuesta.json().catch(() => ({}));
+                if (!respuesta.ok) {
+                    const mensaje = respuesta.status === 401 ? 'Tu sesión venció. Vuelve a iniciar sesión.'
+                        : respuesta.status === 419 ? 'La sesión caducó. Recarga la página e inténtalo de nuevo.'
+                        : datos.message || 'No se pudo completar la operación.';
+                    const error = new Error(mensaje);
+                    error.errores = datos.errors;
+                    throw error;
+                }
+                return datos;
+            }
+
+            function avisarError(error) {
+                Swal.fire({ icon: 'error', title: 'No se pudo completar la operación', text: error.message });
+            }
+
+            function exito(mensaje) {
+                Swal.fire({ icon: 'success', title: mensaje, timer: 2200, showConfirmButton: false });
+            }
+
+            function imagen(valor, tipo) {
+                if (tipo !== 'display') return valor || '';
+                if (!valor) return 'Sin imagen';
+                const foto = document.createElement('img');
+                foto.src = valor;
+                foto.alt = 'Imagen del registro';
+                foto.loading = 'lazy';
+                foto.width = 56;
+                foto.height = 40;
+                foto.className = 'rounded border';
+                foto.style.objectFit = 'contain';
+                return foto;
+            }
+
+            function estado(valor, tipo) {
+                if (tipo !== 'display') return valor ? 'Activo' : 'Inactivo';
+                return `<button type="button" data-accion="estado" title="Cambiar estado" class="estado ${valor ? 'estado-activo' : 'estado-inactivo'}">${valor ? 'Activo' : 'Inactivo'}</button>`;
+            }
+
+            function acciones(conImagenes = false) {
+                return (_valor, tipo) => tipo === 'display' ? `<div class="d-flex gap-2 justify-content-end">
+                    ${conImagenes ? '<button type="button" data-accion="imagenes" class="btn btn-sm btn-outline-oscuro" title="Imágenes" aria-label="Administrar imágenes"><i class="bi bi-images"></i></button>' : ''}
+                    <button type="button" data-accion="editar" class="btn btn-sm btn-outline-neutro" title="Editar" aria-label="Editar registro"><i class="bi bi-pencil"></i></button>
+                    <button type="button" data-accion="eliminar" class="btn btn-sm btn-outline-rojo" title="Eliminar" aria-label="Eliminar registro"><i class="bi bi-trash"></i></button>
+                </div>` : '';
+            }
+
+            function iniciar(configuracion) {
+                const formulario = document.querySelector(configuracion.formulario);
+                const contenedorModal = document.querySelector(configuracion.modal);
+                const modal = bootstrap.Modal.getOrCreateInstance(contenedorModal);
+                const titulo = contenedorModal.querySelector('.modal-title');
+                const errores = document.createElement('div');
+                errores.className = 'alert alert-danger d-none';
+                errores.setAttribute('role', 'alert');
+                formulario.querySelector('.modal-body').prepend(errores);
+
+                const tabla = new DataTable(configuracion.tabla, {
+                    processing: true,
+                    serverSide: false,
+                    ajax: (_datos, responder) => {
+                        pedirJson(configuracion.ruta).then((datos) => {
+                            configuracion.alCargar?.(datos);
+                            responder(datos);
+                        }).catch((error) => {
+                            responder({ data: [] });
+                            avisarError(error);
+                        });
+                    },
+                    order: configuracion.orden ?? [],
+                    search: { search: configuracion.busqueda ?? '' },
+                    language: {
+                        emptyTable: 'Aún no hay registros.', zeroRecords: 'Ningún registro coincide con la búsqueda.',
+                        search: 'Buscar:', lengthMenu: 'Mostrar _MENU_ registros',
+                        info: 'Mostrando _START_ a _END_ de _TOTAL_ registros', infoEmpty: 'Mostrando 0 a 0 de 0 registros',
+                        infoFiltered: '(filtrados de _MAX_ registros)', loadingRecords: 'Cargando…', processing: 'Procesando…',
+                        paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' },
+                        aria: { orderable: 'Ordenar esta columna', orderableReverse: 'Invertir el orden' },
+                    },
+                    columns: configuracion.columnas,
+                });
+
+                function limpiarErrores() {
+                    errores.textContent = '';
+                    errores.classList.add('d-none');
+                    formulario.querySelectorAll('.is-valid, .is-invalid').forEach((campo) => {
+                        campo.classList.remove('is-valid', 'is-invalid');
+                        campo.removeAttribute('aria-invalid');
+                    });
+                }
+
+                function abrir(fila = null) {
+                    formulario.reset();
+                    limpiarErrores();
+                    formulario.action = fila?.actualizar_url ?? configuracion.ruta;
+                    formulario.elements._method.value = fila ? 'PUT' : 'POST';
+                    formulario.elements[configuracion.campoId].value = fila?.id ?? '';
+                    titulo.textContent = fila ? configuracion.tituloEditar : configuracion.tituloNuevo;
+                    for (const [nombre, valor] of Object.entries(fila ?? {})) {
+                        const control = formulario.elements[nombre];
+                        if (control && control.type !== 'file') control.value = typeof valor === 'boolean' ? Number(valor) : valor ?? '';
+                    }
+                    configuracion.alAbrir?.(fila, formulario);
+                    modal.show();
+                }
+
+                document.querySelector(configuracion.botonNuevo).addEventListener('click', () => abrir());
+                document.querySelector(configuracion.tabla).addEventListener('click', async (evento) => {
+                    const boton = evento.target.closest('[data-accion]');
+                    if (!boton || boton.disabled) return;
+                    const fila = tabla.row(boton.closest('tr')).data();
+                    if (!fila) return;
+                    const accion = boton.dataset.accion;
+                    if (accion === 'editar') return abrir(fila);
+                    if (accion !== 'eliminar' && accion !== 'estado') return configuracion.alAccion?.(accion, fila);
+                    if (accion === 'eliminar') {
+                        const confirmar = await Swal.fire({
+                            title: configuracion.tituloEliminar,
+                            text: `Se eliminará ${fila.nombre || fila.placa}. Esta acción no se puede deshacer.`,
+                            icon: 'warning', showCancelButton: true, confirmButtonText: 'Sí, eliminar', cancelButtonText: 'Cancelar', confirmButtonColor: '#DC2626',
+                        });
+                        if (!confirmar.isConfirmed) return;
+                    }
+                    boton.disabled = true;
+                    try {
+                        const datos = await pedirJson(accion === 'estado' ? fila.estado_url : fila.eliminar_url, { method: accion === 'estado' ? 'PATCH' : 'DELETE' });
+                        tabla.ajax.reload(null, false);
+                        exito(datos.message);
+                    } catch (error) {
+                        avisarError(error);
+                    } finally {
+                        boton.disabled = false;
+                    }
+                });
+
+                formulario.addEventListener('submit', async (evento) => {
+                    evento.preventDefault();
+                    const boton = formulario.querySelector('[type="submit"]');
+                    if (boton.disabled) return;
+                    limpiarErrores();
+                    boton.disabled = true;
+                    try {
+                        const datos = await pedirJson(formulario.action, { method: 'POST', body: new FormData(formulario) });
+                        modal.hide();
+                        tabla.ajax.reload(null, false);
+                        exito(datos.message);
+                    } catch (error) {
+                        errores.textContent = error.errores ? Object.values(error.errores).flat().join(' ') : error.message;
+                        errores.classList.remove('d-none');
+                    } finally {
+                        boton.disabled = false;
+                    }
+                });
+
+                if (configuracion.erroresIniciales?.length) {
+                    const id = formulario.elements[configuracion.campoId].value;
+                    formulario.action = id ? `${configuracion.ruta}/${id}` : configuracion.ruta;
+                    formulario.elements._method.value = id ? 'PUT' : 'POST';
+                    titulo.textContent = id ? configuracion.tituloEditar : configuracion.tituloNuevo;
+                    errores.textContent = configuracion.erroresIniciales.join(' ');
+                    errores.classList.remove('d-none');
+                    configuracion.alRestaurar?.(formulario);
+                    modal.show();
+                }
+                return { tabla, abrir, formulario };
+            }
+
+            return { iniciar, pedirJson, avisarError, imagen, estado, acciones, fecha: { _: 'mostrar', sort: 'ordenar', type: 'ordenar' } };
+        })();
+        @if (session('exito'))
+            Swal.fire({ icon: 'success', title: @json(session('exito')), timer: 2200, showConfirmButton: false });
+        @endif
+        @if (session('error'))
+            Swal.fire({ icon: 'error', title: @json(session('error')) });
+        @endif
+    </script>
+@endPushOnce

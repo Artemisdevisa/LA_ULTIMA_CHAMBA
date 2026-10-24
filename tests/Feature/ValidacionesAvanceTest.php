@@ -12,7 +12,6 @@ use App\Models\Programacion;
 use App\Models\Recorrido;
 use App\Models\TipoVehiculo;
 use App\Models\Turno;
-use App\Models\User;
 use App\Models\Vehiculo;
 use App\Models\Zona;
 use Database\Seeders\FuncionSeeder;
@@ -61,7 +60,7 @@ function datosDeProgramacion(array $sobrescribir = []): array
 
 beforeEach(function () {
     $this->seed(FuncionSeeder::class);
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal');
 });
 
 // Vehículos ----------------------------------------------------------------

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Http\Controllers\Concerns\ValidaCampos;
 use App\Models\ColorVehiculo;
 use App\Models\Marca;
@@ -9,6 +10,7 @@ use App\Models\Modelo;
 use App\Models\TipoVehiculo;
 use App\Models\Vehiculo;
 use Closure;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -16,40 +18,43 @@ use Illuminate\View\View;
 
 class VehiculoController extends Controller
 {
+    use RespondeTabla;
     use ValidaCampos;
 
     /**
-     * Listado paginado, con búsqueda por placa o modelo y filtro por tipo.
+     * Listado para DataTables con búsqueda y paginación en el navegador.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        // Filtros de la URL, ej: ?buscar=ABC&tipo=2&filas=10
-        $buscar = trim((string) $request->input('buscar'));
-        $tipo = $request->integer('tipo');
-        $filas = $request->integer('filas');
-        $filas = $filas > 0 ? min($filas, 100) : 10;
+        if ($request->expectsJson()) {
+            $vehiculos = Vehiculo::with(['modelo.marca', 'color', 'tipo', 'imagenes'])->latest()->orderByDesc('id')->get();
 
-        // select * from vehicle
-        $consulta = Vehiculo::with(['modelo.marca', 'color', 'tipo', 'imagenes']);
+            return response()->json([
+                'siguienteCodigo' => $this->siguienteCodigo(),
+                'data' => $vehiculos->map(function (Vehiculo $vehiculo): array {
+                    $principal = $vehiculo->imagenes->firstWhere('es_perfil', true) ?? $vehiculo->imagenes->first();
 
-        // ... where (placa like '%ABC%' or el nombre del modelo like '%ABC%')
-        if ($buscar !== '') {
-            $consulta->where(fn ($filtro) => $filtro
-                ->where('placa', 'like', "%{$buscar}%")
-                ->orWhereRelation('modelo', 'nombre', 'like', "%{$buscar}%"));
+                    return [
+                        ...$vehiculo->only([
+                            'id', 'nombre', 'codigo', 'placa', 'anio', 'estado', 'descripcion',
+                            'modelo_id', 'color_id', 'tipo_vehiculo_id', 'capacidad_ocupantes',
+                            'capacidad_carga', 'capacidad_combustible', 'capacidad_compactacion',
+                        ]),
+                        'marca' => $vehiculo->modelo?->marca?->nombre ?? '',
+                        'modelo' => $vehiculo->modelo?->nombre ?? '',
+                        'color' => $vehiculo->color?->nombre ?? '',
+                        'tipo' => $vehiculo->tipo?->nombre ?? '',
+                        'imagen_url' => $principal ? Storage::disk('public')->url($principal->imagen) : null,
+                        'actualizar_url' => route('panel.vehiculos.listado.update', $vehiculo),
+                        'eliminar_url' => route('panel.vehiculos.listado.destroy', $vehiculo),
+                        'estado_url' => route('panel.vehiculos.listado.estado', $vehiculo),
+                        'imagenes_url' => route('panel.vehiculos.listado.imagenes.index', $vehiculo),
+                    ];
+                }),
+            ]);
         }
 
-        // ... and tipo_vehiculo_id = 2
-        if ($tipo) {
-            $consulta->where('tipo_vehiculo_id', $tipo);
-        }
-
-        // ... order by created_at desc limit 10  (aquí se ejecuta)
-        $vehiculos = $consulta->latest()->paginate($filas)->withQueryString();
-
-        // Datos para la tabla y para los <select> del modal
         return view('panel.vehiculos.vehiculos.Index', [
-            'vehiculos' => $vehiculos,
             'marcas' => Marca::orderBy('nombre')->get(),
             'modelos' => Modelo::with('marca')->orderBy('nombre')->get(),
             'colores' => ColorVehiculo::orderBy('nombre')->get(),
@@ -61,57 +66,49 @@ class VehiculoController extends Controller
     /**
      * Registra un vehículo nuevo.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $this->datosValidados($request);
         $datos['codigo'] = $this->siguienteCodigo();
 
         Vehiculo::create($datos);
 
-        return redirect()
-            ->route('panel.vehiculos.listado')
-            ->with('exito', 'Vehículo registrado correctamente.');
+        return $this->responderPanel($request, 'Vehículo registrado correctamente.', 'panel.vehiculos.listado', 201);
     }
 
     /**
      * Actualiza el vehículo indicado.
      */
-    public function update(Request $request, Vehiculo $vehiculo): RedirectResponse
+    public function update(Request $request, Vehiculo $vehiculo): RedirectResponse|JsonResponse
     {
         $vehiculo->update($this->datosValidados($request, $vehiculo));
 
-        return redirect()
-            ->route('panel.vehiculos.listado')
-            ->with('exito', 'Vehículo actualizado correctamente.');
+        return $this->responderPanel($request, 'Vehículo actualizado correctamente.', 'panel.vehiculos.listado');
     }
 
     /**
      * Invierte el estado del vehículo: Activo pasa a Inactivo y viceversa.
      */
-    public function cambiarEstado(Vehiculo $vehiculo): RedirectResponse
+    public function cambiarEstado(Request $request, Vehiculo $vehiculo): RedirectResponse|JsonResponse
     {
         $vehiculo->update(['estado' => ! $vehiculo->estado]);
 
-        return back()->with('exito', 'Estado actualizado correctamente.');
+        return $this->responderPanel($request, 'Estado actualizado correctamente.');
     }
 
     /**
      * Elimina el vehículo indicado junto con los archivos de sus imágenes.
      */
-    public function destroy(Vehiculo $vehiculo): RedirectResponse
+    public function destroy(Request $request, Vehiculo $vehiculo): RedirectResponse|JsonResponse
     {
         if ($vehiculo->programaciones()->exists()) {
-            return redirect()
-                ->route('panel.vehiculos.listado')
-                ->with('error', 'No se puede eliminar: el vehículo tiene programaciones.');
+            return $this->responderPanel($request, 'No se puede eliminar: el vehículo tiene programaciones.', 'panel.vehiculos.listado', 422);
         }
 
         Storage::disk('public')->delete($vehiculo->imagenes()->pluck('imagen')->all());
         $vehiculo->delete();
 
-        return redirect()
-            ->route('panel.vehiculos.listado')
-            ->with('exito', 'Vehículo eliminado correctamente.');
+        return $this->responderPanel($request, 'Vehículo eliminado correctamente.', 'panel.vehiculos.listado');
     }
 
     /**

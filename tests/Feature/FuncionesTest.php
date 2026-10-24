@@ -7,6 +7,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
+beforeEach(function () {
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal');
+});
+
 it('muestra la lista de funciones', function () {
     Funcion::factory()->create(['nombre' => 'Barrendero']);
 

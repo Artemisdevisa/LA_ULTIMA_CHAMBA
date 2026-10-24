@@ -2,13 +2,12 @@
 
 use App\Models\Contrato;
 use App\Models\Personal;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create());
 });
 
 /**

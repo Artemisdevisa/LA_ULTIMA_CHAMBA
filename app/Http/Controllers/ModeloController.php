@@ -2,83 +2,68 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Marca;
 use App\Models\Modelo;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class ModeloController extends Controller
 {
+    use RespondeTabla;
+
     /**
-     * Listado paginado con búsqueda por nombre del modelo o de la marca.
+     * Listado para DataTables con búsqueda y paginación en el navegador.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        // Filtros de la URL, ej: ?buscar=fmx&filas=10
-        $buscar = trim((string) $request->input('buscar'));
-        $filas = $request->integer('filas');
-        $filas = $filas > 0 ? min($filas, 100) : 10;
-
-        // select * from modelos (con su marca)
-        $consulta = Modelo::with('marca');
-
-        // ... where (nombre like '%fmx%' or el nombre de la marca like '%fmx%')
-        if ($buscar !== '') {
-            $consulta->where(fn ($filtro) => $filtro
-                ->where('nombre', 'like', "%{$buscar}%")
-                ->orWhereRelation('marca', 'nombre', 'like', "%{$buscar}%"));
+        if ($request->expectsJson()) {
+            return response()->json(['data' => Modelo::with('marca')->latest()->orderByDesc('id')->get()->map(fn (Modelo $modelo): array => [
+                ...$modelo->only(['id', 'nombre', 'descripcion', 'marca_id']),
+                ...$this->fechasTabla($modelo),
+                'marca' => $modelo->marca?->nombre ?? '',
+                'actualizar_url' => route('panel.vehiculos.modelos.update', $modelo),
+                'eliminar_url' => route('panel.vehiculos.modelos.destroy', $modelo),
+            ])]);
         }
 
-        // ... order by created_at desc limit 10  (aquí se ejecuta)
-        $modelos = $consulta->latest()->paginate($filas)->withQueryString();
-
-        return view('panel.vehiculos.modelos.Index', [
-            'modelos' => $modelos,
-            'marcas' => Marca::orderBy('nombre')->get(),
-        ]);
+        return view('panel.vehiculos.modelos.Index', ['marcas' => Marca::orderBy('nombre')->get()]);
     }
 
     /**
      * Registra un modelo nuevo.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         Modelo::create($this->datosValidados($request));
 
-        return redirect()
-            ->route('panel.vehiculos.modelos')
-            ->with('exito', 'Modelo registrado correctamente.');
+        return $this->responderPanel($request, 'Modelo registrado correctamente.', 'panel.vehiculos.modelos', 201);
     }
 
     /**
      * Actualiza el modelo indicado.
      */
-    public function update(Request $request, Modelo $modelo): RedirectResponse
+    public function update(Request $request, Modelo $modelo): RedirectResponse|JsonResponse
     {
         $modelo->update($this->datosValidados($request, $modelo));
 
-        return redirect()
-            ->route('panel.vehiculos.modelos')
-            ->with('exito', 'Modelo actualizado correctamente.');
+        return $this->responderPanel($request, 'Modelo actualizado correctamente.', 'panel.vehiculos.modelos');
     }
 
     /**
      * Elimina el modelo, solo si ningún vehículo lo usa.
      */
-    public function destroy(Modelo $modelo): RedirectResponse
+    public function destroy(Request $request, Modelo $modelo): RedirectResponse|JsonResponse
     {
         if ($modelo->vehiculos()->exists()) {
-            return redirect()
-                ->route('panel.vehiculos.modelos')
-                ->with('error', 'No se puede eliminar: hay vehículos con este modelo.');
+            return $this->responderPanel($request, 'No se puede eliminar: hay vehículos con este modelo.', 'panel.vehiculos.modelos', 422);
         }
 
         $modelo->delete();
 
-        return redirect()
-            ->route('panel.vehiculos.modelos')
-            ->with('exito', 'Modelo eliminado correctamente.');
+        return $this->responderPanel($request, 'Modelo eliminado correctamente.', 'panel.vehiculos.modelos');
     }
 
     /**

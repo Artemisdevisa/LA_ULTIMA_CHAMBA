@@ -7,7 +7,6 @@ use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Recorrido;
 use App\Models\Turno;
-use App\Models\User;
 use App\Models\Vehiculo;
 use App\Models\Zona;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -47,7 +46,7 @@ it('redirecciona a login si el usuario no esta autenticado', function () {
 });
 
 it('muestra rutas pendientes de hoy y recorridos en curso para usuario autenticado', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     $this->actingAs($user)
@@ -61,7 +60,7 @@ it('muestra rutas pendientes de hoy y recorridos en curso para usuario autentica
 });
 
 it('detecta correctamente si el personal programado asistio hoy o falto', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     // El conductor asistió hoy, pero el ayudante no
@@ -82,7 +81,7 @@ it('detecta correctamente si el personal programado asistio hoy o falto', functi
 });
 
 it('permite iniciar un recorrido directamente cuando conductor y ayudante asistieron', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     // Ambos asistieron
@@ -114,7 +113,7 @@ it('permite iniciar un recorrido directamente cuando conductor y ayudante asisti
 });
 
 it('bloquea el inicio de recorrido si el conductor titular no asistio y no se asigna reten', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     // Ayudante asistió, pero el conductor no
@@ -134,7 +133,7 @@ it('bloquea el inicio de recorrido si el conductor titular no asistio y no se as
 });
 
 it('permite iniciar recorrido asignando un conductor de reten si el titular falto', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     // Ayudante titular asistió
@@ -173,7 +172,7 @@ it('permite iniciar recorrido asignando un conductor de reten si el titular falt
 });
 
 it('bloquea el inicio si el conductor reten tampoco marco asistencia', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     Asistencia::factory()->create(['personal_id' => $base['ayudante']->id, 'fecha' => now()->toDateString(), 'estado' => 'presente']);
@@ -190,7 +189,7 @@ it('bloquea el inicio si el conductor reten tampoco marco asistencia', function 
 });
 
 it('bloquea el inicio si un segundo ayudante de la programacion no asistio', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
     $segundoAyudante = Personal::factory()->create(['funcion_id' => $base['funcionAyudante']->id, 'nombres' => 'Luis Segundo Ayudante']);
     $base['programacion']->ayudantes()->attach($segundoAyudante->id);
@@ -206,7 +205,7 @@ it('bloquea el inicio si un segundo ayudante de la programacion no asistio', fun
 });
 
 it('permite iniciar cuando todos los ayudantes de la programacion asistieron', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
     $segundoAyudante = Personal::factory()->create(['funcion_id' => $base['funcionAyudante']->id, 'nombres' => 'Luis Segundo Ayudante']);
     $base['programacion']->ayudantes()->attach($segundoAyudante->id);
@@ -222,7 +221,7 @@ it('permite iniciar cuando todos los ayudantes de la programacion asistieron', f
 });
 
 it('bloquea el inicio si el ayudante reten tampoco marco asistencia', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     Asistencia::factory()->create(['personal_id' => $base['conductor']->id, 'fecha' => now()->toDateString(), 'estado' => 'presente']);
@@ -239,7 +238,7 @@ it('bloquea el inicio si el ayudante reten tampoco marco asistencia', function (
 });
 
 it('bloquea el inicio si el ayudante titular falto y no se asigna reten', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     // Conductor asistió, pero el ayudante faltó
@@ -259,7 +258,7 @@ it('bloquea el inicio si el ayudante titular falto y no se asigna reten', functi
 });
 
 it('rechaza que el conductor y el ayudante sean la misma persona', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     Asistencia::factory()->create([
@@ -280,7 +279,7 @@ it('rechaza que el conductor y el ayudante sean la misma persona', function () {
 });
 
 it('rechaza iniciar un recorrido duplicado para la misma programacion hoy', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     Recorrido::create([
@@ -300,7 +299,7 @@ it('rechaza iniciar un recorrido duplicado para la misma programacion hoy', func
 });
 
 it('permite actualizar el estado de un recorrido a completado', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     $recorrido = Recorrido::create([
@@ -323,7 +322,7 @@ it('permite actualizar el estado de un recorrido a completado', function () {
 });
 
 it('elimina un recorrido sin coordenadas vinculadas', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     $recorrido = Recorrido::create([
@@ -343,7 +342,7 @@ it('elimina un recorrido sin coordenadas vinculadas', function () {
 });
 
 it('bloquea eliminar un recorrido si contiene coordenadas vinculadas', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     $recorrido = Recorrido::create([
@@ -370,7 +369,7 @@ it('bloquea eliminar un recorrido si contiene coordenadas vinculadas', function 
 });
 
 it('renderiza el listado sin errores cuando hay varios ayudantes, titulares y retenes', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
     $segundoAyudante = Personal::factory()->create(['funcion_id' => $base['funcionAyudante']->id, 'nombres' => 'Segundo Titular']);
     $base['programacion']->ayudantes()->attach($segundoAyudante->id);
@@ -404,7 +403,7 @@ it('renderiza el listado sin errores cuando hay varios ayudantes, titulares y re
 });
 
 it('retorna datos de verificacion de asistencia en formato json en el metodo create', function () {
-    $user = User::factory()->create();
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
     $this->actingAs($user)

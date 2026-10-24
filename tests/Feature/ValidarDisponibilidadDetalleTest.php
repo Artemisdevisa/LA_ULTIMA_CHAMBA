@@ -6,7 +6,6 @@ use App\Models\Funcion;
 use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Turno;
-use App\Models\User;
 use App\Models\Vacacion;
 use App\Models\Vehiculo;
 use App\Models\Zona;
@@ -17,7 +16,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->seed(FuncionSeeder::class);
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create());
 });
 
 /**

@@ -1,14 +1,14 @@
 <?php
 
 use App\Models\Feriado;
-use App\Models\User;
+use App\Models\Personal;
 use Database\Seeders\FeriadoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create());
 });
 
 it('muestra la pantalla aunque todavía no haya feriados', function () {

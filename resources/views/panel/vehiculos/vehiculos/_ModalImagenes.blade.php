@@ -1,238 +1,165 @@
-{{--
-    Modal de imágenes de un vehículo: subir imágenes, elegir la principal y eliminar.
-    Se incluye una vez por cada vehículo de la página. Todo funciona en vivo (sin recargar
-    la página), con peticiones a los mismos endpoints que antes usaba el formulario clásico.
---}}
-<div class="modal fade" id="modalImagenes{{ $vehiculo->id }}" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="modalImagenesVehiculo" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
-
             <div class="modal-header">
-                <h5 class="modal-title fw-bold">Imágenes de {{ $vehiculo->placa }}</h5>
+                <h5 class="modal-title fw-bold">Imágenes del vehículo</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
             </div>
-
             <div class="modal-body">
-
-                {{-- Subir imágenes --}}
-                <form class="row g-2 mb-4 formulario-subir-imagenes"
-                      data-accion="{{ route('panel.vehiculos.listado.imagenes.store', $vehiculo) }}"
-                      data-galeria="galeria-imagenes-{{ $vehiculo->id }}">
+                <div id="errorImagenesVehiculo" class="alert alert-danger d-none" role="alert"></div>
+                <form id="formularioImagenesVehiculo" class="row g-2 mb-4">
+                    @csrf
                     <div class="col">
-                        <input type="file" multiple accept="image/png, image/jpeg, image/webp"
-                               class="form-control" name="imagenes[]" required>
-                        <div class="form-text">Puedes elegir varias, máximo 2 MB cada una. Si no hay principal, la primera lo será.</div>
+                        <input type="file" name="imagenes[]" multiple accept="image/png,image/jpeg,image/webp" class="form-control" required aria-label="Imágenes del vehículo">
+                        <div class="form-text">Máximo 10 imágenes por envío, 2 MB cada una. La primera será principal si aún no hay una.</div>
                     </div>
-                    <div class="col-auto">
-                        <button type="submit" class="btn btn-verde">
-                            <i class="bi bi-upload me-1"></i> Subir
-                        </button>
-                    </div>
+                    <div class="col-auto"><button type="submit" class="btn btn-verde"><i class="bi bi-upload me-1"></i> Subir</button></div>
                 </form>
-
-                {{-- Galería: la principal primero --}}
-                <div class="row g-3" id="galeria-imagenes-{{ $vehiculo->id }}">
-                    @forelse ($vehiculo->imagenes->sortByDesc('es_perfil') as $imagen)
-                        @include('panel.vehiculos.vehiculos._tarjetaImagen', ['imagen' => [
-                            'id' => $imagen->id,
-                            'url' => asset('storage/'.$imagen->imagen),
-                            'es_perfil' => $imagen->es_perfil,
-                        ]])
-                    @empty
-                        <p class="col-12 text-center texto-suave py-3 mensaje-sin-imagenes">
-                            Este vehículo aún no tiene imágenes.
-                        </p>
-                    @endforelse
-                </div>
-
+                <div id="galeriaImagenesVehiculo" class="row g-3" aria-live="polite"></div>
             </div>
-
-            <div class="modal-footer">
-                <button type="button" class="btn btn-outline-neutro" data-bs-dismiss="modal">Cerrar</button>
-            </div>
-
+            <div class="modal-footer"><button type="button" class="btn btn-outline-neutro" data-bs-dismiss="modal">Cerrar</button></div>
         </div>
     </div>
 </div>
 
-@once
-    @push('scripts')
-        <script>
-            const RUTA_IMAGEN_PRINCIPAL = "{{ route('panel.vehiculos.imagenes.principal', ['imagen' => '__ID__']) }}";
-            const RUTA_IMAGEN_ELIMINAR = "{{ route('panel.vehiculos.imagenes.destroy', ['imagen' => '__ID__']) }}";
-            const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').content;
+@push('scripts')
+    <script>
+        (() => {
+            const contenedor = document.getElementById('modalImagenesVehiculo');
+            const modal = bootstrap.Modal.getOrCreateInstance(contenedor);
+            const formulario = document.getElementById('formularioImagenesVehiculo');
+            const galeria = document.getElementById('galeriaImagenesVehiculo');
+            const error = document.getElementById('errorImagenesVehiculo');
+            let vehiculo = null;
+            let version = 0;
+            let alCambiar = null;
 
-            function tarjetaImagenHtml(imagen) {
-                const boton = imagen.es_perfil
-                    ? ''
-                    : `<button type="button" class="btn btn-sm btn-outline-neutro btn-hacer-principal" data-id="${imagen.id}" title="Hacer principal">
-                           <i class="bi bi-star"></i>
-                       </button>`;
-
-                return `
-                    <div class="col-6 col-md-4" data-imagen-id="${imagen.id}">
-                        <img src="${imagen.url}" alt="Imagen del vehículo"
-                             class="imagen-galeria rounded ${imagen.es_perfil ? 'imagen-principal' : 'border'}">
-                        <div class="d-flex justify-content-between align-items-center mt-2">
-                            <span class="estado ${imagen.es_perfil ? 'estado-activo' : 'estado-inactivo'}">
-                                ${imagen.es_perfil ? 'Principal' : 'No principal'}
-                            </span>
-                            <div class="d-flex gap-1">
-                                ${boton}
-                                <button type="button" class="btn btn-sm btn-outline-rojo btn-eliminar-imagen" data-id="${imagen.id}" title="Eliminar">
-                                    <i class="bi bi-trash"></i>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                `;
+            function ocupado(valor) {
+                formulario.querySelectorAll('input, button').forEach((control) => { control.disabled = valor; });
+                galeria.querySelectorAll('button').forEach((control) => { control.disabled = valor; });
             }
 
-            // Actualiza cada tarjeta en su lugar (sin reordenar) y quita las que ya no existen,
-            // para que la imagen no "salte" de posición al marcarla como principal.
-            function actualizarGaleria(contenedor, imagenes) {
-                if (imagenes.length === 0) {
-                    contenedor.innerHTML = '<p class="col-12 text-center texto-suave py-3 mensaje-sin-imagenes">Este vehículo aún no tiene imágenes.</p>';
+            function mostrarError(excepcion) {
+                error.textContent = excepcion.errores ? Object.values(excepcion.errores).flat().join(' ') : excepcion.message;
+                error.classList.remove('d-none');
+            }
+
+            function pintar(imagenes) {
+                galeria.replaceChildren();
+                if (!imagenes.length) {
+                    const vacio = document.createElement('p');
+                    vacio.className = 'col-12 text-center texto-suave py-3';
+                    vacio.textContent = 'Este vehículo aún no tiene imágenes.';
+                    galeria.append(vacio);
                     return;
                 }
-
-                const idsVigentes = new Set(imagenes.map((imagen) => String(imagen.id)));
-                contenedor.querySelectorAll('[data-imagen-id]').forEach((tarjeta) => {
-                    if (!idsVigentes.has(tarjeta.dataset.imagenId)) {
-                        tarjeta.remove();
+                for (const imagen of [...imagenes].sort((a, b) => Number(b.es_perfil) - Number(a.es_perfil))) {
+                    const tarjeta = document.createElement('div');
+                    tarjeta.className = 'col-6 col-md-4';
+                    const enlace = document.createElement('a');
+                    enlace.href = imagen.url;
+                    enlace.target = '_blank';
+                    enlace.rel = 'noopener';
+                    const foto = document.createElement('img');
+                    foto.src = imagen.url;
+                    foto.alt = 'Imagen del vehículo';
+                    foto.className = 'rounded border w-100' + (imagen.es_perfil ? ' border-success border-3' : '');
+                    foto.style.height = '150px';
+                    foto.style.objectFit = 'cover';
+                    enlace.append(foto);
+                    const acciones = document.createElement('div');
+                    acciones.className = 'd-flex flex-wrap gap-2 align-items-center mt-2';
+                    const etiqueta = document.createElement('span');
+                    etiqueta.className = 'badge ' + (imagen.es_perfil ? 'bg-success' : 'bg-secondary');
+                    etiqueta.textContent = imagen.es_perfil ? 'Principal' : 'No principal';
+                    acciones.append(etiqueta);
+                    if (!imagen.es_perfil) {
+                        const principal = document.createElement('button');
+                        principal.type = 'button';
+                        principal.className = 'btn btn-sm btn-outline-neutro';
+                        principal.textContent = 'Hacer principal';
+                        principal.dataset.accion = 'principal';
+                        principal.dataset.url = imagen.principal_url;
+                        acciones.append(principal);
                     }
-                });
-
-                imagenes.forEach((imagen) => {
-                    const tarjetaActual = contenedor.querySelector(`[data-imagen-id="${imagen.id}"]`);
-
-                    if (tarjetaActual) {
-                        tarjetaActual.outerHTML = tarjetaImagenHtml(imagen);
-                    } else {
-                        contenedor.insertAdjacentHTML('beforeend', tarjetaImagenHtml(imagen));
-                    }
-                });
-            }
-
-            // La miniatura en la tabla de listado no se entera sola de los cambios del modal.
-            function actualizarMiniatura(vehiculoId, principal) {
-                const celda = document.getElementById(`miniatura-vehiculo-${vehiculoId}`);
-                if (!celda) {
-                    return;
+                    const eliminar = document.createElement('button');
+                    eliminar.type = 'button';
+                    eliminar.className = 'btn btn-sm btn-outline-rojo';
+                    eliminar.textContent = 'Eliminar';
+                    eliminar.dataset.accion = 'eliminar';
+                    eliminar.dataset.url = imagen.eliminar_url;
+                    acciones.append(eliminar);
+                    tarjeta.append(enlace, acciones);
+                    galeria.append(tarjeta);
                 }
-
-                celda.innerHTML = principal
-                    ? `<img src="${principal.url}" alt="Vehículo" class="imagen-vehiculo rounded border">`
-                    : '<span class="texto-suave"><i class="bi bi-image fs-4"></i></span>';
             }
 
-            function peticionJson(url, metodo) {
-                return fetch(url, {
-                    method: metodo,
-                    headers: {
-                        Accept: 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'X-CSRF-TOKEN': CSRF_TOKEN,
-                    },
-                }).then((respuesta) => respuesta.json());
-            }
+            TablasVehiculos.abrirGaleria = async (fila, recargar) => {
+                const actual = ++version;
+                vehiculo = fila;
+                alCambiar = recargar;
+                formulario.reset();
+                error.classList.add('d-none');
+                contenedor.querySelector('.modal-title').textContent = 'Imágenes de ' + fila.placa;
+                galeria.textContent = 'Cargando imágenes…';
+                ocupado(true);
+                modal.show();
+                try {
+                    const datos = await TablasVehiculos.pedirJson(fila.imagenes_url);
+                    if (actual === version) pintar(datos.imagenes);
+                } catch (excepcion) {
+                    if (actual === version) { galeria.replaceChildren(); mostrarError(excepcion); }
+                } finally {
+                    if (actual === version) ocupado(false);
+                }
+            };
 
-            // Subir imágenes
-            document.querySelectorAll('.formulario-subir-imagenes').forEach((formulario) => {
-                const input = formulario.querySelector('input[type=file]');
+            contenedor.addEventListener('hidden.bs.modal', () => { version += 1; });
 
-                input.addEventListener('change', () => {
-                    const demasiadoPesada = [...input.files].some((archivo) => archivo.size > 2 * 1024 * 1024);
-
-                    if (demasiadoPesada) {
-                        Swal.fire({ icon: 'error', title: 'Una o más imágenes pesan más de 2 MB. Elige archivos más livianos.' });
-                        input.value = '';
-                    }
-                });
-
-                formulario.addEventListener('submit', (evento) => {
-                    evento.preventDefault();
-
-                    const datosFormulario = new FormData(formulario);
-                    datosFormulario.append('_token', CSRF_TOKEN);
-                    const contenedor = document.getElementById(formulario.dataset.galeria);
-
-                    fetch(formulario.dataset.accion, {
-                        method: 'POST',
-                        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                        body: datosFormulario,
-                    })
-                        .then(async (respuesta) => {
-                            const datos = await respuesta.json();
-
-                            if (!respuesta.ok) {
-                                const primerError = Object.values(datos.errors ?? {})[0]?.[0] ?? 'No se pudieron subir las imágenes.';
-                                throw new Error(primerError);
-                            }
-
-                            return datos;
-                        })
-                        .then((datos) => {
-                            // Al subir, el servidor solo manda las imágenes nuevas: se agregan
-                            // a las que ya había (sin tocarlas), no hace falta reconstruir todo.
-                            contenedor.querySelectorAll('.mensaje-sin-imagenes').forEach((mensaje) => mensaje.remove());
-                            datos.imagenes.forEach((imagen) => {
-                                contenedor.insertAdjacentHTML('beforeend', tarjetaImagenHtml(imagen));
-                            });
-
-                            const nuevaPrincipal = datos.imagenes.find((imagen) => imagen.es_perfil);
-                            if (nuevaPrincipal) {
-                                actualizarMiniatura(contenedor.id.replace('galeria-imagenes-', ''), nuevaPrincipal);
-                            }
-
-                            formulario.reset();
-                            Swal.fire({ icon: 'success', title: 'Imágenes subidas correctamente.', timer: 1800, showConfirmButton: false });
-                        })
-                        .catch((error) => {
-                            Swal.fire({ icon: 'error', title: error.message });
-                        });
-                });
+            formulario.addEventListener('submit', async (evento) => {
+                evento.preventDefault();
+                const actual = version;
+                const fila = vehiculo;
+                if (!fila || formulario.querySelector('[type="submit"]').disabled) return;
+                const archivos = new FormData(formulario);
+                ocupado(true);
+                error.classList.add('d-none');
+                try {
+                    await TablasVehiculos.pedirJson(fila.imagenes_url, { method: 'POST', body: archivos });
+                    alCambiar?.();
+                    const datos = await TablasVehiculos.pedirJson(fila.imagenes_url);
+                    if (actual === version) { pintar(datos.imagenes); formulario.reset(); }
+                } catch (excepcion) {
+                    if (actual === version) mostrarError(excepcion);
+                } finally {
+                    if (actual === version) ocupado(false);
+                }
             });
 
-            // Hacer principal / eliminar (delegado, funciona también con tarjetas nuevas)
-            document.addEventListener('click', (evento) => {
-                const botonPrincipal = evento.target.closest('.btn-hacer-principal');
-                const botonEliminar = evento.target.closest('.btn-eliminar-imagen');
-
-                if (botonPrincipal) {
-                    const contenedor = botonPrincipal.closest('.row[id^="galeria-imagenes-"]');
-
-                    peticionJson(RUTA_IMAGEN_PRINCIPAL.replace('__ID__', botonPrincipal.dataset.id), 'PATCH')
-                        .then((datos) => {
-                            actualizarGaleria(contenedor, datos.imagenes);
-                            actualizarMiniatura(contenedor.id.replace('galeria-imagenes-', ''), datos.imagenes.find((imagen) => imagen.es_perfil));
-                        });
-                }
-
-                if (botonEliminar) {
-                    const contenedor = botonEliminar.closest('.row[id^="galeria-imagenes-"]');
-
-                    Swal.fire({
-                        title: '¿Eliminar imagen?',
-                        text: 'Esta acción no se puede deshacer.',
-                        icon: 'warning',
-                        showCancelButton: true,
-                        confirmButtonText: 'Sí, eliminar',
-                        cancelButtonText: 'Cancelar',
-                        confirmButtonColor: '#DC2626',
-                    }).then((resultado) => {
-                        if (!resultado.isConfirmed) {
-                            return;
-                        }
-
-                        peticionJson(RUTA_IMAGEN_ELIMINAR.replace('__ID__', botonEliminar.dataset.id), 'DELETE')
-                            .then((datos) => {
-                                actualizarGaleria(contenedor, datos.imagenes);
-                                actualizarMiniatura(contenedor.id.replace('galeria-imagenes-', ''), datos.imagenes.find((imagen) => imagen.es_perfil));
-                            });
+            galeria.addEventListener('click', async (evento) => {
+                const boton = evento.target.closest('button[data-accion]');
+                if (!boton || boton.disabled) return;
+                const actual = version;
+                const eliminar = boton.dataset.accion === 'eliminar';
+                if (eliminar) {
+                    const confirmacion = await Swal.fire({
+                        title: '¿Eliminar imagen?', icon: 'warning', showCancelButton: true,
+                        confirmButtonText: 'Sí, eliminar', cancelButtonText: 'Cancelar',
                     });
+                    if (!confirmacion.isConfirmed || actual !== version) return;
+                }
+                ocupado(true);
+                error.classList.add('d-none');
+                try {
+                    const datos = await TablasVehiculos.pedirJson(boton.dataset.url, { method: eliminar ? 'DELETE' : 'PATCH' });
+                    alCambiar?.();
+                    if (actual === version) pintar(datos.imagenes);
+                } catch (excepcion) {
+                    if (actual === version) mostrarError(excepcion);
+                } finally {
+                    if (actual === version) ocupado(false);
                 }
             });
-        </script>
-    @endpush
-@endonce
+        })();
+    </script>
+@endpush

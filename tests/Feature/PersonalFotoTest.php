@@ -13,7 +13,7 @@ it('sube la foto de una persona existente de forma asincrónica y borra la anter
     $anterior = UploadedFile::fake()->image('vieja.jpg')->store('personal', 'public');
     $persona = Personal::factory()->create(['imagen' => $anterior]);
 
-    $this->actingAs(Personal::factory()->create())
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal')
         ->postJson(route('panel.personal.listado.foto', $persona), [
             'imagen' => UploadedFile::fake()->image('nueva.jpg'),
         ])
@@ -28,7 +28,7 @@ it('rechaza un archivo que no es imagen al subir la foto', function () {
     Storage::fake('public');
     $persona = Personal::factory()->create(['imagen' => null]);
 
-    $this->actingAs(Personal::factory()->create())
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal')
         ->postJson(route('panel.personal.listado.foto', $persona), [
             'imagen' => UploadedFile::fake()->create('documento.pdf', 100, 'application/pdf'),
         ])
@@ -47,18 +47,18 @@ it('crea y edita personal por fetch (json), devolviendo mensaje de exito o error
         'password' => 'secret123', 'imagen' => UploadedFile::fake()->image('foto.jpg'),
     ];
 
-    $this->actingAs(Personal::factory()->create())
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal')
         ->postJson(route('panel.personal.listado.store'), $datosValidos)
         ->assertOk()
         ->assertJsonStructure(['mensaje']);
 
-    $this->actingAs(Personal::factory()->create())
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal')
         ->postJson(route('panel.personal.listado.store'), ['nombres' => ''])
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['nombres', 'dni', 'email']);
 
     $persona = Personal::where('dni', '55667788')->firstOrFail();
-    $this->actingAs(Personal::factory()->create())
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal')
         ->putJson(route('panel.personal.listado.update', $persona), array_merge($datosValidos, ['nombres' => 'Marco Actualizado', 'imagen' => null]))
         ->assertOk()
         ->assertJsonStructure(['mensaje']);

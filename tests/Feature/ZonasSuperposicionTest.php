@@ -3,15 +3,15 @@
 use App\Models\CoordenadasZona;
 use App\Models\Departamento;
 use App\Models\Distrito;
+use App\Models\Personal;
 use App\Models\Provincia;
-use App\Models\User;
 use App\Models\Zona;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create());
 });
 
 /**

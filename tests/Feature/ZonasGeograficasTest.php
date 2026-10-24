@@ -2,10 +2,15 @@
 
 use App\Models\Departamento;
 use App\Models\Distrito;
+use App\Models\Personal;
 use App\Models\Provincia;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal');
+});
 
 // ---------- Departamentos ----------
 

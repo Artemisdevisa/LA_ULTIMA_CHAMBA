@@ -29,9 +29,7 @@
                     <div class="col-12">
                         <label for="imagen" class="form-label">Imagen <span class="texto-suave fw-normal">(opcional)</span></label>
                         <input type="file" accept="image/png, image/jpeg, image/webp"
-                               class="form-control @error('imagen') is-invalid @enderror" id="imagen" name="imagen"
-                               onchange="document.getElementById('vistaPrevia').src = window.URL.createObjectURL(this.files[0]);
-                                         document.getElementById('vistaPrevia').classList.remove('d-none');">
+                               class="form-control @error('imagen') is-invalid @enderror" id="imagen" name="imagen">
                         <div class="form-text d-none" id="ayudaImagen">Déjalo vacío para conservar la imagen actual.</div>
                         @error('imagen')
                             <div class="invalid-feedback">{{ $message }}</div>

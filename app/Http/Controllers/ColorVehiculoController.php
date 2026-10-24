@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\ColorVehiculo;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -10,37 +11,44 @@ use Illuminate\View\View;
 class ColorVehiculoController extends Controller
 {
     /**
-     * Listado paginado con búsqueda por nombre.
+     * La vista carga los colores por AJAX y DataTables los pagina en el navegador.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        // Filtros de la URL, ej: ?buscar=rojo&filas=10
-        $buscar = trim((string) $request->input('buscar'));
-        $filas = $request->integer('filas');
-        $filas = $filas > 0 ? min($filas, 100) : 10;
-
-        // select * from color_vehicle
-        $consulta = ColorVehiculo::query();
-
-        // ... where nombre like '%rojo%'
-        if ($buscar !== '') {
-            $consulta->where('nombre', 'like', "%{$buscar}%");
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => ColorVehiculo::latest()->orderByDesc('id')->get()->map(fn (ColorVehiculo $color): array => [
+                    'id' => $color->id,
+                    'nombre' => $color->nombre,
+                    'color_rgb' => $color->color_rgb,
+                    'descripcion' => $color->descripcion,
+                    'creacion' => [
+                        'mostrar' => $color->created_at?->format('d/m/Y H:i') ?? '',
+                        'ordenar' => $color->created_at?->getTimestamp() ?? 0,
+                    ],
+                    'actualizacion' => [
+                        'mostrar' => $color->updated_at?->format('d/m/Y H:i') ?? '',
+                        'ordenar' => $color->updated_at?->getTimestamp() ?? 0,
+                    ],
+                    'actualizar_url' => route('panel.vehiculos.colores.update', $color),
+                    'eliminar_url' => route('panel.vehiculos.colores.destroy', $color),
+                ]),
+            ]);
         }
 
-        // ... order by created_at desc limit 10  (aquí se ejecuta)
-        $colores = $consulta->latest()->paginate($filas)->withQueryString();
-
-        return view('panel.vehiculos.colores.Index', [
-            'colores' => $colores,
-        ]);
+        return view('panel.vehiculos.colores.Index');
     }
 
     /**
      * Registra un color nuevo.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         ColorVehiculo::create($this->datosValidados($request));
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Color registrado correctamente.'], 201);
+        }
 
         return redirect()
             ->route('panel.vehiculos.colores')
@@ -50,9 +58,13 @@ class ColorVehiculoController extends Controller
     /**
      * Actualiza el color indicado.
      */
-    public function update(Request $request, ColorVehiculo $color): RedirectResponse
+    public function update(Request $request, ColorVehiculo $color): RedirectResponse|JsonResponse
     {
         $color->update($this->datosValidados($request, $color));
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Color actualizado correctamente.']);
+        }
 
         return redirect()
             ->route('panel.vehiculos.colores')
@@ -62,15 +74,23 @@ class ColorVehiculoController extends Controller
     /**
      * Elimina el color indicado, solo si ningún vehículo lo usa.
      */
-    public function destroy(ColorVehiculo $color): RedirectResponse
+    public function destroy(Request $request, ColorVehiculo $color): RedirectResponse|JsonResponse
     {
         if ($color->vehiculos()->exists()) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'No se puede eliminar: hay vehículos con este color.'], 422);
+            }
+
             return redirect()
                 ->route('panel.vehiculos.colores')
                 ->with('error', 'No se puede eliminar: hay vehículos con este color.');
         }
 
         $color->delete();
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Color eliminado correctamente.']);
+        }
 
         return redirect()
             ->route('panel.vehiculos.colores')

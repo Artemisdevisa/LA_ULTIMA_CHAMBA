@@ -2,12 +2,16 @@
 
 use App\Models\CoordenadasZona;
 use App\Models\Distrito;
+use App\Models\Personal;
 use App\Models\Provincia;
-use App\Models\User;
 use App\Models\Zona;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal');
+});
 
 /**
  * Cuadrado de `$ladoMetros` por lado cerca de Chiclayo, como lista de puntos lat/lng.
@@ -158,7 +162,7 @@ it('muestra el mapa aunque no haya zonas', function () {
 });
 
 it('ofrece el acceso al mapa desde la pantalla de programación', function () {
-    $this->actingAs(User::factory()->create())
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create())
         ->get(route('panel.programaciones.index'))
         ->assertOk()
         ->assertSee('Ver Mapa de Zonas')

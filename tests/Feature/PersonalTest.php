@@ -9,6 +9,10 @@ use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
+beforeEach(function () {
+    $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create(), 'personal');
+});
+
 beforeEach(fn () => Storage::fake('public'));
 
 /**
@@ -127,7 +131,7 @@ it('exige número, clase y categoría de la licencia solo cuando la función es 
     $this->post(route('panel.personal.listado.store'), datosDePersonal(['funcion_id' => $ayudante->id, 'dni' => '87654321', 'email' => 'otro@example.com']))
         ->assertSessionHasNoErrors();
 
-    expect(Personal::count())->toBe(2)
+    expect(Personal::where('id', '!=', auth('personal')->id())->count())->toBe(2)
         ->and(Personal::where('dni', '12345678')->first())
         ->licencia_clase->toBe('A')
         ->licencia_categoria->toBe('IIIc');
@@ -143,7 +147,7 @@ it('rechaza clases y categorías de licencia que no existen o que no van juntas'
         'licencia_categoria' => $categoria,
     ]))->assertSessionHasErrors();
 
-    expect(Personal::count())->toBe(0);
+    expect(Personal::where('id', '!=', auth('personal')->id())->count())->toBe(0);
 })->with([
     'clase inexistente' => ['Z', 'I'],
     'categoría inexistente' => ['A', 'IV'],

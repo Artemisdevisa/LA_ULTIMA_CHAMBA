@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Marca;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -10,36 +12,31 @@ use Illuminate\View\View;
 
 class MarcaController extends Controller
 {
+    use RespondeTabla;
+
     /**
-     * Listado paginado con búsqueda por nombre.
+     * Listado para DataTables con búsqueda y paginación en el navegador.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        // Filtros de la URL, ej: ?buscar=volvo&filas=10
-        $buscar = trim((string) $request->input('buscar'));
-        $filas = $request->integer('filas');
-        $filas = $filas > 0 ? min($filas, 100) : 10;
-
-        // select * from marcas
-        $consulta = Marca::query();
-
-        // ... where nombre like '%volvo%'
-        if ($buscar !== '') {
-            $consulta->where('nombre', 'like', "%{$buscar}%");
+        if ($request->expectsJson()) {
+            return response()->json(['data' => Marca::latest()->orderByDesc('id')->get()->map(fn (Marca $marca): array => [
+                ...$marca->only(['id', 'nombre', 'descripcion', 'estado']),
+                ...$this->fechasTabla($marca),
+                'imagen_url' => $marca->imagen ? Storage::disk('public')->url($marca->imagen) : null,
+                'actualizar_url' => route('panel.vehiculos.marcas.update', $marca),
+                'eliminar_url' => route('panel.vehiculos.marcas.destroy', $marca),
+                'estado_url' => route('panel.vehiculos.marcas.estado', $marca),
+            ])]);
         }
 
-        // ... order by created_at desc limit 10  (aquí se ejecuta)
-        $marcas = $consulta->latest()->paginate($filas)->withQueryString();
-
-        return view('panel.vehiculos.marcas.Index', [
-            'marcas' => $marcas,
-        ]);
+        return view('panel.vehiculos.marcas.Index');
     }
 
     /**
      * Registra una marca nueva con su imagen opcional.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $this->datosValidados($request);
 
@@ -49,15 +46,13 @@ class MarcaController extends Controller
 
         Marca::create($datos);
 
-        return redirect()
-            ->route('panel.vehiculos.marcas')
-            ->with('exito', 'Marca registrada correctamente.');
+        return $this->responderPanel($request, 'Marca registrada correctamente.', 'panel.vehiculos.marcas', 201);
     }
 
     /**
      * Actualiza la marca; si llega una imagen nueva reemplaza la anterior.
      */
-    public function update(Request $request, Marca $marca): RedirectResponse
+    public function update(Request $request, Marca $marca): RedirectResponse|JsonResponse
     {
         $datos = $this->datosValidados($request, $marca);
 
@@ -70,38 +65,32 @@ class MarcaController extends Controller
 
         $marca->update($datos);
 
-        return redirect()
-            ->route('panel.vehiculos.marcas')
-            ->with('exito', 'Marca actualizada correctamente.');
+        return $this->responderPanel($request, 'Marca actualizada correctamente.', 'panel.vehiculos.marcas');
     }
 
     /**
      * Invierte el estado de la marca: Activo pasa a Inactivo y viceversa.
      */
-    public function cambiarEstado(Marca $marca): RedirectResponse
+    public function cambiarEstado(Request $request, Marca $marca): RedirectResponse|JsonResponse
     {
         $marca->update(['estado' => ! $marca->estado]);
 
-        return back()->with('exito', 'Estado actualizado correctamente.');
+        return $this->responderPanel($request, 'Estado actualizado correctamente.');
     }
 
     /**
      * Elimina la marca y su imagen, solo si no tiene modelos.
      */
-    public function destroy(Marca $marca): RedirectResponse
+    public function destroy(Request $request, Marca $marca): RedirectResponse|JsonResponse
     {
         if ($marca->modelos()->exists()) {
-            return redirect()
-                ->route('panel.vehiculos.marcas')
-                ->with('error', 'No se puede eliminar: la marca tiene modelos registrados.');
+            return $this->responderPanel($request, 'No se puede eliminar: la marca tiene modelos registrados.', 'panel.vehiculos.marcas', 422);
         }
 
         $this->eliminarImagen($marca);
         $marca->delete();
 
-        return redirect()
-            ->route('panel.vehiculos.marcas')
-            ->with('exito', 'Marca eliminada correctamente.');
+        return $this->responderPanel($request, 'Marca eliminada correctamente.', 'panel.vehiculos.marcas');
     }
 
     private function eliminarImagen(Marca $marca): void
