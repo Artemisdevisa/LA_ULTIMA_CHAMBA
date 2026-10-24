@@ -8,6 +8,7 @@ use App\Http\Controllers\DepartamentoController;
 use App\Http\Controllers\DistritoController;
 use App\Http\Controllers\FeriadoController;
 use App\Http\Controllers\FuncionController;
+use App\Http\Controllers\GrupoPersonalController;
 use App\Http\Controllers\ImagenVehiculoController;
 use App\Http\Controllers\MarcaController;
 use App\Http\Controllers\ModeloController;
@@ -135,6 +136,10 @@ Route::prefix('panel')->name('panel.')->group(function () {
         ->middleware('auth')
         ->parameters(['programaciones' => 'programacion']);
     Route::get('/programacion', fn () => redirect()->route('panel.programaciones.index'))->name('programacion');
+
+    Route::resource('grupos-personal', GrupoPersonalController::class)
+        ->only(['index', 'store', 'update', 'destroy'])
+        ->parameters(['grupos-personal' => 'grupoPersonal']);
 
     Route::resource('turnos', TurnoController::class)
         ->parameters(['turnos' => 'turno']);

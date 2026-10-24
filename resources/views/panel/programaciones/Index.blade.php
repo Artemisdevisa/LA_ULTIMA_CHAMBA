@@ -40,6 +40,11 @@
             </div>
 
             <div class="col-12 col-lg d-flex flex-wrap gap-2 justify-content-lg-end">
+                {{-- Plantillas de personal para crear programaciones más rápido --}}
+                <a href="{{ route('panel.grupos-personal.index') }}" class="btn btn-outline-neutro">
+                    <i class="bi bi-people me-1"></i> Grupos de Personal
+                </a>
+
                 {{-- Mapa con todas las zonas registradas --}}
                 <a href="{{ route('panel.zonas.mapa') }}" class="btn btn-outline-neutro">
                     <i class="bi bi-map me-1"></i> Ver Mapa de Zonas
