@@ -6,6 +6,35 @@
 
 @push('estilos')
     @include('panel.personal._estilos')
+    <style>
+        /* Tarjetas de resumen: fondo blanco como el resto del panel, con un acento de la paleta (verde, azul marino, ámbar, gris) */
+        .tarjeta-resumen {
+            border-left: 4px solid var(--acento);
+            height: 100%;
+        }
+        .tarjeta-resumen .icono {
+            width: 3rem;
+            height: 3rem;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem;
+            background-color: var(--acento-suave);
+            color: var(--acento);
+            flex-shrink: 0;
+        }
+        .tarjeta-resumen .cifra {
+            font-size: 2rem;
+            font-weight: 700;
+            line-height: 1.1;
+            color: var(--color-dark);
+        }
+        .acento-marino { --acento: var(--color-dark); --acento-suave: #E2E8F0; }
+        .acento-verde { --acento: var(--color-primary); --acento-suave: var(--color-primary-soft); }
+        .acento-ambar { --acento: #B45309; --acento-suave: #FEF3C7; }
+        .acento-gris { --acento: var(--color-muted); --acento-suave: #F1F5F9; }
+    </style>
 @endpush
 
 @section('content')
@@ -15,61 +44,53 @@
     {{-- ============ TARJETAS DE RESUMEN ============ --}}
     <div class="row g-3 mb-4">
         <div class="col-6 col-lg-3">
-            <div class="card border-0 shadow-sm text-white bg-primary h-100">
-                <div class="card-body d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="display-6 fw-bold" data-tarjeta="total">{{ $resumen['total'] }}</div>
-                        <div>Total Feriados</div>
-                        <div class="small opacity-75">de todos los años</div>
-                    </div>
-                    <i class="bi bi-flag fs-1 opacity-50"></i>
+            <div class="tarjeta tarjeta-resumen acento-marino shadow-sm p-3 d-flex justify-content-between align-items-center gap-2">
+                <div>
+                    <div class="cifra" data-tarjeta="total">{{ $resumen['total'] }}</div>
+                    <div class="fw-semibold">Total Feriados</div>
+                    <div class="small texto-suave">de todos los años</div>
                 </div>
+                <span class="icono"><i class="bi bi-flag"></i></span>
             </div>
         </div>
 
         <div class="col-6 col-lg-3">
-            <div class="card border-0 shadow-sm text-white bg-success h-100">
-                <div class="card-body d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="display-6 fw-bold" data-tarjeta="activos">{{ $resumen['activos'] }}</div>
-                        <div>Feriados Activos</div>
-                        <div class="small opacity-75">los que cuentan al programar</div>
-                    </div>
-                    <i class="bi bi-check-circle fs-1 opacity-50"></i>
+            <div class="tarjeta tarjeta-resumen acento-verde shadow-sm p-3 d-flex justify-content-between align-items-center gap-2">
+                <div>
+                    <div class="cifra" data-tarjeta="activos">{{ $resumen['activos'] }}</div>
+                    <div class="fw-semibold">Feriados Activos</div>
+                    <div class="small texto-suave">los que cuentan al programar</div>
                 </div>
+                <span class="icono"><i class="bi bi-check-circle"></i></span>
             </div>
         </div>
 
         <div class="col-6 col-lg-3">
-            <div class="card border-0 shadow-sm bg-warning h-100">
-                <div class="card-body d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="display-6 fw-bold" data-tarjeta="proximos">{{ $resumen['proximos'] }}</div>
-                        <div>Próximos Feriados</div>
-                        <div class="small">en los próximos 90 días</div>
-                        <div class="small" data-tarjeta="siguiente">
-                            @if ($resumen['siguiente'])
-                                Siguiente: {{ $resumen['siguiente']->fecha->format('d/m/Y') }} · {{ $resumen['siguiente']->descripcion }}
-                            @else
-                                No hay feriados activos por venir
-                            @endif
-                        </div>
+            <div class="tarjeta tarjeta-resumen acento-ambar shadow-sm p-3 d-flex justify-content-between align-items-center gap-2">
+                <div>
+                    <div class="cifra" data-tarjeta="proximos">{{ $resumen['proximos'] }}</div>
+                    <div class="fw-semibold">Próximos Feriados</div>
+                    <div class="small texto-suave">en los próximos 90 días</div>
+                    <div class="small" data-tarjeta="siguiente">
+                        @if ($resumen['siguiente'])
+                            Siguiente: {{ $resumen['siguiente']->fecha->format('d/m/Y') }} · {{ $resumen['siguiente']->descripcion }}
+                        @else
+                            No hay feriados activos por venir
+                        @endif
                     </div>
-                    <i class="bi bi-hourglass-split fs-1 opacity-50"></i>
                 </div>
+                <span class="icono"><i class="bi bi-hourglass-split"></i></span>
             </div>
         </div>
 
         <div class="col-6 col-lg-3">
-            <div class="card border-0 shadow-sm text-white bg-info h-100">
-                <div class="card-body d-flex justify-content-between align-items-center">
-                    <div>
-                        <div class="display-6 fw-bold" data-tarjeta="anio">{{ $resumen['anio_actual'] }}</div>
-                        <div>Año Actual</div>
-                        <div class="small opacity-75">{{ $resumen['del_anio'] }} {{ $resumen['del_anio'] === 1 ? 'feriado cargado' : 'feriados cargados' }}</div>
-                    </div>
-                    <i class="bi bi-calendar3 fs-1 opacity-50"></i>
+            <div class="tarjeta tarjeta-resumen acento-gris shadow-sm p-3 d-flex justify-content-between align-items-center gap-2">
+                <div>
+                    <div class="cifra" data-tarjeta="anio">{{ $resumen['anio_actual'] }}</div>
+                    <div class="fw-semibold">Año Actual</div>
+                    <div class="small texto-suave">{{ $resumen['del_anio'] }} {{ $resumen['del_anio'] === 1 ? 'feriado cargado' : 'feriados cargados' }}</div>
                 </div>
+                <span class="icono"><i class="bi bi-calendar3"></i></span>
             </div>
         </div>
     </div>
@@ -127,7 +148,7 @@
             </div>
 
             <div class="col-12 col-lg-2 d-flex gap-2">
-                <button type="submit" class="btn btn-primary flex-grow-1"><i class="bi bi-funnel me-1"></i> Filtrar</button>
+                <button type="submit" class="btn btn-outline-oscuro flex-grow-1"><i class="bi bi-funnel me-1"></i> Filtrar</button>
                 @if ($busqueda !== '' || $desde || $hasta || $estado)
                     <a href="{{ route('panel.feriados.index') }}" class="btn btn-outline-neutro" title="Quitar filtros"><i class="bi bi-x-lg"></i></a>
                 @endif
