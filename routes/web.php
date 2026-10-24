@@ -129,6 +129,15 @@ Route::prefix('panel')->name('panel.')->group(function () {
     Route::get('/programaciones/datos-zona/{zona}', [ProgramacionController::class, 'getDatosPorZona'])
         ->middleware('auth')
         ->name('programaciones.datos-zona');
+    Route::patch('/programaciones/{programacion}/finalizar', [ProgramacionController::class, 'finalizar'])
+        ->middleware('auth')
+        ->name('programaciones.finalizar');
+    Route::get('/programaciones/{programacion}/historial', [ProgramacionController::class, 'historial'])
+        ->middleware('auth')
+        ->name('programaciones.historial');
+    Route::post('/programaciones/validar-disponibilidad', [ProgramacionController::class, 'validarDisponibilidad'])
+        ->middleware('auth')
+        ->name('programaciones.validar-disponibilidad');
     Route::post('/programaciones/actualizacion-masiva', [ProgramacionController::class, 'actualizacionMasiva'])
         ->middleware('auth')
         ->name('programaciones.actualizacion-masiva');

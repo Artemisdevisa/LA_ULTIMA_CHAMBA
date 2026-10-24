@@ -80,6 +80,7 @@
                         <th scope="col">Ayudantes</th>
                         <th scope="col">Zona</th>
                         <th scope="col">Días y Período</th>
+                        <th scope="col">Estado</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
@@ -150,6 +151,16 @@
                                 </div>
                             </td>
                             <td>
+                                @php
+                                    $estadoProg = match ($prog->estado) {
+                                        'finalizada' => ['etiqueta-verde', 'Finalizada'],
+                                        'iniciado' => ['etiqueta-azul', 'Iniciada'],
+                                        default => ['etiqueta-gris', 'Pendiente'],
+                                    };
+                                @endphp
+                                <span class="etiqueta {{ $estadoProg[0] }}">{{ $estadoProg[1] }}</span>
+                            </td>
+                            <td>
                                 <div class="d-flex gap-2 justify-content-end">
                                     <x-boton-ver modal="modalProgramacionVer" :registro="[
                                         'turno' => $prog->turno ? ($prog->turno->nombre . ' (' . substr($prog->turno->hora_inicio, 0, 5) . ' - ' . substr($prog->turno->hora_fin, 0, 5) . ')') : '—',
@@ -163,15 +174,32 @@
                                         'actualizado_en' => optional($prog->actualizado_en)->format('d/m/Y H:i') ?? '—',
                                     ]" />
 
+                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-historial"
+                                            title="Ver historial de cambios"
+                                            data-url="{{ route('panel.programaciones.historial', $prog) }}"
+                                            data-titulo="Programación #{{ $prog->id }}">
+                                        <i class="bi bi-clock-history"></i>
+                                    </button>
+
+                                    @if ($prog->estado !== 'finalizada')
+                                    <form method="POST" action="{{ route('panel.programaciones.finalizar', $prog) }}">
+                                        @csrf
+                                        @method('PATCH')
+                                        <button type="submit" class="btn btn-sm btn-outline-verde" title="Finalizar programación"
+                                                data-finalizar data-nombre="Programación #{{ $prog->id }} ({{ $prog->vehiculo->placa ?? '' }} - {{ $prog->turno->nombre ?? '' }})">
+                                            <i class="bi bi-check2-circle"></i>
+                                        </button>
+                                    </form>
+
                                     <button type="button" class="btn btn-sm btn-outline-oscuro btn-editar-prog"
                                             title="Editar programación"
-                                            data-editar="modalProgramacion"
                                             data-prog="{{ json_encode([
                                                 'id' => $prog->id,
                                                 'turno_id' => $prog->turno_id,
                                                 'vehiculo_id' => $prog->vehiculo_id,
                                                 'conductor_id' => $prog->conductor_id,
                                                 'zona_id' => $prog->zona_id,
+                                                'grupo_personal_id' => $prog->grupo_personal_id,
                                                 'dias_semana' => $prog->dias_semana,
                                                 'fecha_inicio' => $prog->fecha_inicio->format('Y-m-d'),
                                                 'fecha_termino' => $prog->fecha_termino->format('Y-m-d'),
@@ -182,12 +210,13 @@
 
                                     <x-boton-eliminar :ruta="route('panel.programaciones.destroy', $prog)"
                                                       :nombre="'Programación #' . $prog->id . ' (' . ($prog->vehiculo->placa ?? '') . ' - ' . ($prog->turno->nombre ?? '') . ')'" />
+                                    @endif
                                 </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="text-center texto-suave py-4">No hay programaciones registradas.</td>
+                            <td colspan="9" class="text-center texto-suave py-4">No hay programaciones registradas.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -208,9 +237,30 @@
                           :base="route('panel.programaciones.index')">
 
         <div class="row g-3">
-            {{-- Zona / Distrito (Precarga por Zona) --}}
+            {{-- Grupo de personal: plantilla que precarga el resto del formulario --}}
+            <div class="col-12">
+                <label for="grupo_personal_id" class="form-label">
+                    Grupo de personal <span class="texto-suave fw-normal">(opcional)</span>
+                </label>
+                <select name="grupo_personal_id" id="grupo_personal_id"
+                        class="form-select @error('grupo_personal_id') is-invalid @enderror">
+                    <option value="">Sin grupo (programación individual)</option>
+                    @foreach ($grupos as $grupo)
+                        <option value="{{ $grupo->id }}">{{ $grupo->nombre }}</option>
+                    @endforeach
+                </select>
+                @error('grupo_personal_id')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+                <div class="form-text small texto-suave">
+                    Al elegir un grupo se precargan zona, turno, vehículo, conductor, ayudantes y días.
+                    Puedes cambiarlos antes de validar.
+                </div>
+            </div>
+
+            {{-- Zona (Precarga por Zona) --}}
             <div class="col-12 col-md-6">
-                <label for="zona_id" class="form-label">Zona / Distrito <span class="text-danger">*</span></label>
+                <label for="zona_id" class="form-label">Zona <span class="text-danger">*</span></label>
                 <select name="zona_id" id="zona_id" class="form-select @error('zona_id') is-invalid @enderror" required>
                     <option value="">Seleccione una zona</option>
                     @foreach ($zonas as $zona)
@@ -269,7 +319,7 @@
                 @error('conductor_id')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
-                <div class="form-text small texto-suave">Solo personal con contrato vigente (no nombrado) y sin vacaciones.</div>
+                <div class="form-text small texto-suave">Solo personal con contrato vigente y sin vacaciones.</div>
             </div>
 
             {{-- Ayudantes Dinámicos --}}
@@ -345,6 +395,15 @@
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
             </div>
+
+            {{-- Validar disponibilidad: Guardar se habilita solo si no hay inconsistencias --}}
+            <div class="col-12">
+                <button type="button" class="btn btn-outline-oscuro" id="btn-validar-disponibilidad">
+                    <i class="bi bi-shield-check me-1"></i> Validar Disponibilidad
+                </button>
+                <span class="form-text small ms-2">Para poder guardar, primero valida la disponibilidad.</span>
+                <div id="resultado-validacion" class="mt-2" aria-live="polite"></div>
+            </div>
         </div>
 
     </x-modal-crear-editar>
@@ -391,6 +450,19 @@
                     <button type="submit" class="btn btn-verde">Guardar Cambios Masivos</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    {{-- ============ MODAL HISTORIAL DE CAMBIOS ============ --}}
+    <div class="modal fade" id="modalHistorial" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">Historial de cambios <span class="texto-suave fw-normal" id="historial-titulo"></span></h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body" id="historial-contenido"></div>
+            </div>
         </div>
     </div>
 
@@ -506,6 +578,10 @@
                 const datos = JSON.parse(btn.dataset.prog);
                 const modalEl = document.getElementById('modalProgramacion');
 
+                // Primero se abre el modal (limpia, pone el modo editar y rellena los campos simples);
+                // los días y los ayudantes se marcan después porque abrirModal los deja vacíos.
+                abrirModal(modalEl, datos);
+
                 // Rellenar checkboxes de días
                 const dias = Array.isArray(datos.dias_semana) ? datos.dias_semana : [];
                 document.querySelectorAll('.check-dia-semana').forEach(chk => {
@@ -538,11 +614,6 @@
                 });
 
                 actualizarBotonesEliminar();
-
-                // Rellenar demás campos con modal-crear-editar
-                if (typeof abrirModal === 'function') {
-                    abrirModal(modalEl, datos);
-                }
             });
         });
 
@@ -576,6 +647,147 @@
                     .catch(err => console.error('Error precargando datos de zona:', err));
             });
         }
+
+        // ============ GRUPOS DE PERSONAL Y VALIDAR DISPONIBILIDAD ============
+        @php
+            $gruposParaJs = $grupos->mapWithKeys(fn ($grupo) => [$grupo->id => [
+                'zona' => ['id' => $grupo->zona_id, 'texto' => $grupo->zona->nombre],
+                'turno' => ['id' => $grupo->turno_id, 'texto' => $grupo->turno->nombre],
+                'vehiculo' => ['id' => $grupo->vehiculo_id, 'texto' => $grupo->vehiculo->placa],
+                'conductor' => ['id' => $grupo->conductor_id, 'texto' => $grupo->conductor->nombre_completo],
+                'ayudantes' => $grupo->ayudantes->map(fn ($a) => ['id' => $a->id, 'texto' => $a->nombre_completo])->values(),
+                'dias' => $grupo->dias_semana,
+            ]]);
+        @endphp
+        const gruposPersonal = @json($gruposParaJs);
+
+        const modalProg = document.getElementById('modalProgramacion');
+        const formProg = modalProg.querySelector('form');
+        const btnGuardarProg = formProg.querySelector('button[type="submit"]');
+        const btnValidar = document.getElementById('btn-validar-disponibilidad');
+        const resultadoValidacion = document.getElementById('resultado-validacion');
+
+        /** Cualquier cambio en el formulario obliga a validar de nuevo antes de guardar. */
+        function invalidarValidacion() {
+            btnGuardarProg.disabled = true;
+            resultadoValidacion.replaceChildren();
+        }
+
+        /** Si el recurso del grupo no está en la lista (por ejemplo, contrato aún no vigente hoy), se agrega para que la validación decida. */
+        function asegurarOpcion(select, recurso) {
+            if (![...select.options].some(o => o.value === String(recurso.id))) {
+                select.appendChild(new Option(recurso.texto, recurso.id));
+            }
+            select.value = recurso.id;
+        }
+
+        function agregarFilaAyudante(recurso, unico) {
+            const div = document.createElement('div');
+            div.className = 'input-group mb-2 fila-ayudante';
+            div.innerHTML = `
+                <select name="ayudantes[]" class="form-select select-ayudante" required>
+                    <option value="">Seleccione un ayudante</option>
+                    ${opcionesAyudantesHtml}
+                </select>
+                <button type="button" class="btn btn-outline-danger btn-eliminar-ayudante" title="Quitar ayudante" ${unico ? 'disabled' : ''}>
+                    <i class="bi bi-trash"></i>
+                </button>
+            `;
+            asegurarOpcion(div.querySelector('select'), recurso);
+            contenedorAyudantes.appendChild(div);
+        }
+
+        // Al elegir un grupo (solo si lo hace el usuario: el modal también dispara "change" al rellenarse en edición)
+        document.getElementById('grupo_personal_id').addEventListener('change', function (evento) {
+            const grupo = gruposPersonal[this.value];
+            if (!evento.isTrusted || !grupo) return;
+
+            asegurarOpcion(document.getElementById('zona_id'), grupo.zona);
+            asegurarOpcion(document.getElementById('turno_id'), grupo.turno);
+            asegurarOpcion(document.getElementById('vehiculo_id'), grupo.vehiculo);
+            asegurarOpcion(document.getElementById('conductor_id'), grupo.conductor);
+
+            contenedorAyudantes.innerHTML = '';
+            grupo.ayudantes.forEach(ayudante => agregarFilaAyudante(ayudante, grupo.ayudantes.length <= 1));
+            actualizarBotonesEliminar();
+
+            document.querySelectorAll('.check-dia-semana').forEach(chk => {
+                chk.checked = grupo.dias.includes(chk.value);
+            });
+        });
+
+        function mostrarResultado(tipo, titulo, lineas) {
+            const caja = document.createElement('div');
+            caja.className = `alert alert-${tipo} py-2 mb-2`;
+            const encabezado = document.createElement('div');
+            encabezado.className = 'fw-semibold';
+            encabezado.textContent = titulo;
+            caja.appendChild(encabezado);
+
+            if (lineas.length > 0) {
+                const lista = document.createElement('ul');
+                lista.className = 'mb-0 small';
+                lineas.forEach(linea => {
+                    const item = document.createElement('li');
+                    item.textContent = linea;
+                    lista.appendChild(item);
+                });
+                caja.appendChild(lista);
+            }
+            resultadoValidacion.appendChild(caja);
+        }
+
+        btnValidar.addEventListener('click', async function () {
+            btnValidar.disabled = true;
+            invalidarValidacion();
+
+            const datos = new FormData(formProg);
+            datos.delete('_method'); // la ruta de validación es POST aunque se esté editando
+            datos.set('programacion_id', formProg.elements['registro_id'].value);
+
+            try {
+                const respuesta = await fetch(@json(route('panel.programaciones.validar-disponibilidad')), {
+                    method: 'POST',
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    body: datos,
+                });
+                const resultado = await respuesta.json();
+
+                if (!respuesta.ok) {
+                    throw new Error(resultado.message || 'No se pudo validar.');
+                }
+
+                if (!resultado.valido) {
+                    mostrarResultado('danger', 'Hay inconsistencias. Corrígelas y vuelve a validar:', resultado.errores);
+                    return;
+                }
+
+                mostrarResultado('success', `Disponibilidad confirmada: ${resultado.dias_de_recoleccion} día(s) de recolección. Ya puedes guardar.`, []);
+
+                if (resultado.feriados_excluidos.length > 0) {
+                    mostrarResultado(
+                        'warning',
+                        'Estos feriados quedan fuera del calendario (no se recolecta ese día):',
+                        resultado.feriados_excluidos.map(f => `${f.fecha_texto} — ${f.descripcion}`),
+                    );
+                }
+
+                btnGuardarProg.disabled = false;
+            } catch (error) {
+                mostrarResultado('danger', error.message || 'No se pudo validar la disponibilidad.', []);
+            } finally {
+                btnValidar.disabled = false;
+            }
+        });
+
+        formProg.addEventListener('input', invalidarValidacion);
+        formProg.addEventListener('change', invalidarValidacion);
+        modalProg.addEventListener('show.bs.modal', invalidarValidacion);
+        contenedorAyudantes.addEventListener('click', evento => {
+            if (evento.target.closest('.btn-eliminar-ayudante')) invalidarValidacion();
+        });
+        btnAgregarAyudante.addEventListener('click', invalidarValidacion);
+        invalidarValidacion();
 
         // ============ EDICIÓN MASIVA ============
         const checkTodos = document.getElementById('check-todos');
@@ -617,5 +829,101 @@
             });
         });
     });
+</script>
+@endpush
+
+@push('scripts')
+<script>
+    (() => {
+        const ETIQUETAS = { creada: 'Creada', modificada: 'Modificada', iniciada: 'Iniciada', finalizada: 'Finalizada' };
+        const COLORES = { creada: 'success', modificada: 'primary', iniciada: 'info', finalizada: 'dark' };
+
+        function linea(texto, clase = '') {
+            const div = document.createElement('div');
+            div.className = clase;
+            div.textContent = texto;
+            return div;
+        }
+
+        function tarjeta(registro) {
+            const caja = document.createElement('div');
+            caja.className = 'border rounded p-3 mb-3';
+
+            const cabecera = document.createElement('div');
+            cabecera.className = 'd-flex justify-content-between align-items-center flex-wrap gap-2 mb-1';
+            const insignia = document.createElement('span');
+            insignia.className = `badge text-bg-${COLORES[registro.accion] ?? 'secondary'}`;
+            insignia.textContent = ETIQUETAS[registro.accion] ?? registro.accion;
+            cabecera.append(insignia, linea(`${registro.fecha} · ${registro.usuario}`, 'small texto-suave'));
+            caja.appendChild(cabecera);
+
+            if (registro.detalle) {
+                caja.appendChild(linea(registro.detalle, 'small'));
+            }
+
+            registro.cambios.forEach((cambio) => {
+                const fila = document.createElement('div');
+                fila.className = 'small mt-1';
+                const campo = document.createElement('strong');
+                campo.textContent = `${cambio.campo}: `;
+                fila.appendChild(campo);
+
+                if (cambio.antes === null) {
+                    fila.append(cambio.despues);
+                } else {
+                    const antes = document.createElement('span');
+                    antes.className = 'text-decoration-line-through texto-suave';
+                    antes.textContent = cambio.antes;
+                    fila.append(antes, ' → ', cambio.despues);
+                }
+                caja.appendChild(fila);
+            });
+
+            return caja;
+        }
+
+        document.addEventListener('click', async (evento) => {
+            const boton = evento.target.closest('.btn-historial');
+            if (!boton) return;
+
+            const contenido = document.getElementById('historial-contenido');
+            document.getElementById('historial-titulo').textContent = `· ${boton.dataset.titulo}`;
+            contenido.replaceChildren(linea('Cargando…', 'texto-suave'));
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalHistorial')).show();
+
+            try {
+                const respuesta = await fetch(boton.dataset.url, { headers: { Accept: 'application/json' } });
+                if (!respuesta.ok) throw new Error();
+                const registros = await respuesta.json();
+
+                contenido.replaceChildren(...(registros.length
+                    ? registros.map(tarjeta)
+                    : [linea('Esta programación aún no tiene cambios registrados.', 'texto-suave')]));
+            } catch (error) {
+                contenido.replaceChildren(linea('No se pudo cargar el historial.', 'text-danger'));
+            }
+        });
+
+        document.addEventListener('click', (evento) => {
+            const boton = evento.target.closest('[data-finalizar]');
+            if (!boton) return;
+
+            evento.preventDefault();
+
+            Swal.fire({
+                title: '¿Finalizar programación?',
+                text: `${boton.dataset.nombre} ya no admitirá cambios ni recorridos.`,
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, finalizar',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#16A34A',
+            }).then((resultado) => {
+                if (resultado.isConfirmed) {
+                    boton.closest('form').submit();
+                }
+            });
+        });
+    })();
 </script>
 @endpush

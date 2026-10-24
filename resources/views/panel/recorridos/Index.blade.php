@@ -18,6 +18,16 @@
 
     @include('panel.personal._alertas')
 
+    @if ($feriadoHoy)
+        <div class="alert alert-warning d-flex align-items-center gap-2">
+            <i class="bi bi-calendar-event fs-5"></i>
+            <div>
+                El {{ \Carbon\Carbon::parse($fechaHoy)->format('d/m/Y') }} es feriado ({{ $feriadoHoy->descripcion }}):
+                no hay rutas por iniciar este día.
+            </div>
+        </div>
+    @endif
+
     {{-- ============ BARRA DE ACCIONES (CABECERA ESTÁNDAR) ============ --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
         <div class="row g-2 align-items-center">
@@ -361,7 +371,7 @@
                     <strong id="resumen_vehiculo" class="text-dark">—</strong>
                 </div>
                 <div class="col-12 col-sm-4">
-                    <span class="texto-suave small d-block">Zona / Distrito</span>
+                    <span class="texto-suave small d-block">Zona</span>
                     <strong id="resumen_zona" class="text-dark">—</strong>
                 </div>
             </div>
@@ -510,7 +520,7 @@
                     <strong id="manual_resumen_vehiculo" class="text-dark">—</strong>
                 </div>
                 <div class="col-12 col-sm-4">
-                    <span class="texto-suave small d-block">Zona / Distrito</span>
+                    <span class="texto-suave small d-block">Zona</span>
                     <strong id="manual_resumen_zona" class="text-dark">—</strong>
                 </div>
             </div>

@@ -1,13 +1,13 @@
 <?php
 
 use App\Models\CoordenadaRecorrido;
-use App\Models\Distrito;
 use App\Models\Funcion;
 use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Recorrido;
 use App\Models\Turno;
 use App\Models\Vehiculo;
+use App\Models\Zona;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -18,7 +18,7 @@ function crearRecorridoParaApi(string $estado = 'en_curso'): Recorrido
     $conductor = Personal::factory()->create(['funcion_id' => $funcionConductor->id]);
     $vehiculo = Vehiculo::factory()->create(['estado' => true]);
     $turno = Turno::create(['nombre' => 'Turno Día', 'hora_inicio' => '08:00:00', 'hora_fin' => '16:00:00']);
-    $zona = Distrito::factory()->create();
+    $zona = Zona::factory()->create();
 
     $programacion = Programacion::create([
         'zona_id' => $zona->id,

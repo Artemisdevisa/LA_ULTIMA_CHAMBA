@@ -48,7 +48,7 @@ function personalContratado(string $funcion): Personal
 function datosDeProgramacion(array $sobrescribir = []): array
 {
     return array_merge([
-        'zona_id' => Distrito::factory()->create()->id,
+        'zona_id' => Zona::factory()->create()->id,
         'vehiculo_id' => Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 3])->id,
         'conductor_id' => personalContratado('Conductor')->id,
         'ayudantes' => [personalContratado('Ayudante')->id],
@@ -216,7 +216,7 @@ function programacionDeHoyConAsistencia(array $sobrescribir = []): array
     $turno = Turno::firstOrCreate(['nombre' => 'Mañana'], ['hora_inicio' => '07:00', 'hora_fin' => '15:00']);
 
     $programacion = Programacion::create(array_merge([
-        'zona_id' => Distrito::factory()->create()->id,
+        'zona_id' => Zona::factory()->create()->id,
         'vehiculo_id' => Vehiculo::factory()->create(['estado' => true])->id,
         'conductor_id' => $conductor->id,
         'turno_id' => $turno->id,
@@ -413,4 +413,49 @@ it('sí deja desactivar y reactivar una función propia', function () {
 
     $this->patch(route('panel.personal.funciones.estado', $propia));
     expect($propia->refresh()->activo)->toBeTrue();
+});
+
+// Migración de zona_id de programaciones -------------------------------------
+
+it('la migración pasa las programaciones de distrito a la zona de ese distrito', function () {
+    // Distritos de relleno para que el id del distrito no coincida con el de la zona
+    Distrito::factory(3)->create();
+    $distrito = Distrito::factory()->create();
+    $zona = Zona::factory()->create(['distrito_id' => $distrito->id]);
+    $distritoSinZona = Distrito::factory()->create();
+
+    expect($zona->id)->not->toBe($distrito->id);
+
+    $crear = fn (int $zonaId) => Programacion::create([
+        'zona_id' => $zonaId,
+        'vehiculo_id' => Vehiculo::factory()->create(['estado' => true])->id,
+        'conductor_id' => personalContratado('Conductor')->id,
+        'turno_id' => Turno::firstOrCreate(['nombre' => 'Mañana'], ['hora_inicio' => '07:00', 'hora_fin' => '15:00'])->id,
+        'dias_semana' => ['Lunes'],
+        'fecha_inicio' => '2030-01-01',
+        'fecha_termino' => '2030-01-31',
+    ]);
+
+    $conZona = $crear($distrito->id);
+    $sinZona = $crear($distritoSinZona->id);
+
+    (include database_path('migrations/2026_10_23_192758_cambiar_zona_de_programaciones_a_zonas.php'))->up();
+
+    expect($conZona->refresh()->zona_id)->toBe($zona->id)
+        ->and($sinZona->refresh()->zona_id)->toBe($distritoSinZona->id);
+});
+
+it('la programación usa las zonas del módulo de Zonas', function () {
+    $zona = Zona::factory()->create(['nombre' => 'Zona Real', 'estado' => true]);
+    $inactiva = Zona::factory()->create(['nombre' => 'Zona Cerrada', 'estado' => false]);
+
+    $this->get(route('panel.programaciones.index'))
+        ->assertOk()
+        ->assertSee('Zona Real')
+        ->assertDontSee('Zona Cerrada');
+
+    $this->post(route('panel.programaciones.store'), datosDeProgramacion(['zona_id' => $zona->id]))
+        ->assertSessionHasNoErrors();
+
+    expect(Programacion::firstOrFail()->zona->nombre)->toBe('Zona Real');
 });

@@ -2,7 +2,6 @@
 
 use App\Models\Asistencia;
 use App\Models\CoordenadaRecorrido;
-use App\Models\Distrito;
 use App\Models\Funcion;
 use App\Models\Personal;
 use App\Models\Programacion;
@@ -10,6 +9,7 @@ use App\Models\Recorrido;
 use App\Models\Turno;
 use App\Models\User;
 use App\Models\Vehiculo;
+use App\Models\Zona;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -23,7 +23,7 @@ function setupOperacionBase(): array
     $ayudante = Personal::factory()->create(['funcion_id' => $funcionAyudante->id, 'nombres' => 'Mario Ayudante']);
     $vehiculo = Vehiculo::factory()->create(['estado' => true, 'placa' => 'EAA-123']);
     $turno = Turno::create(['nombre' => 'Turno Mañana', 'hora_inicio' => '07:00:00', 'hora_fin' => '15:00:00']);
-    $zona = Distrito::factory()->create(['nombre' => 'Zona Centro']);
+    $zona = Zona::factory()->create(['nombre' => 'Zona Centro']);
 
     $hoy = now()->toDateString();
 

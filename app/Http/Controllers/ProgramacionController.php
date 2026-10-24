@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Models\Contrato;
-use App\Models\Distrito;
+use App\Models\Feriado;
+use App\Models\GrupoPersonal;
 use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Turno;
 use App\Models\Vehiculo;
+use App\Models\Zona;
+use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -60,7 +63,8 @@ class ProgramacionController extends Controller
             ->ordenado()->get();
 
         $turnos = Turno::orderBy('hora_inicio')->get();
-        $zonas = Distrito::orderBy('nombre')->get();
+        $grupos = GrupoPersonal::with(['ayudantes', 'turno', 'zona', 'vehiculo', 'conductor'])->orderBy('nombre')->get();
+        $zonas = Zona::where('estado', true)->orWhereIn('id', $programaciones->pluck('zona_id'))->orderBy('nombre')->get();
 
         return view('panel.programaciones.Index', compact(
             'programaciones',
@@ -69,6 +73,7 @@ class ProgramacionController extends Controller
             'ayudantes',
             'turnos',
             'zonas',
+            'grupos',
             'busqueda'
         ));
     }
@@ -76,7 +81,7 @@ class ProgramacionController extends Controller
     /**
      * Endpoint para precargar y filtrar vehículos, personal y turnos por Zona.
      */
-    public function getDatosPorZona(Request $request, Distrito $zona): JsonResponse
+    public function getDatosPorZona(Request $request, Zona $zona): JsonResponse
     {
         $desde = $request->query('fecha_inicio', now()->toDateString());
         $hasta = $request->query('fecha_termino', $desde);
@@ -135,6 +140,13 @@ class ProgramacionController extends Controller
         $programacion = Programacion::create($datos);
         $programacion->ayudantes()->sync($ayudantes);
 
+        $resumen = $programacion->resumenParaHistorial();
+        $programacion->registrarHistorial(
+            'creada',
+            $programacion->grupo ? "Creada a partir del grupo «{$programacion->grupo->nombre}»." : 'Creada de forma individual.',
+            Programacion::diferencias([], $resumen),
+        );
+
         return redirect()->route('panel.programaciones.index')->with('exito', 'Programación registrada correctamente.');
     }
 
@@ -153,14 +165,127 @@ class ProgramacionController extends Controller
      */
     public function update(Request $request, Programacion $programacion): RedirectResponse
     {
+        if ($error = $this->errorSiEstaFinalizada($programacion)) {
+            return back()->with('error', $error);
+        }
+
         $datos = $this->validar($request, $programacion);
         $ayudantes = $datos['ayudantes'] ?? [];
         unset($datos['ayudantes']);
 
+        $antes = $programacion->resumenParaHistorial();
+
         $programacion->update($datos);
         $programacion->ayudantes()->sync($ayudantes);
 
+        $cambios = Programacion::diferencias($antes, $programacion->resumenParaHistorial());
+
+        if ($cambios !== []) {
+            $programacion->registrarHistorial('modificada', null, $cambios);
+        }
+
         return redirect()->route('panel.programaciones.index')->with('exito', 'Programación actualizada correctamente.');
+    }
+
+    /**
+     * Cierra la programación: ya no admite cambios ni recorridos y libera sus recursos.
+     */
+    public function finalizar(Programacion $programacion): RedirectResponse
+    {
+        if ($error = $this->errorSiEstaFinalizada($programacion)) {
+            return back()->with('error', $error);
+        }
+
+        if ($programacion->recorridos()->where('estado', 'en_curso')->exists()) {
+            return back()->with('error', 'No se puede finalizar: tiene un recorrido en curso. Complétalo o cancélalo primero.');
+        }
+
+        $programacion->update(['estado' => Programacion::ESTADO_FINALIZADA]);
+        $programacion->registrarHistorial('finalizada', 'Programación finalizada.');
+
+        return redirect()->route('panel.programaciones.index')->with('exito', 'Programación finalizada correctamente.');
+    }
+
+    /**
+     * Historial de cambios de la programación, del más reciente al más antiguo.
+     */
+    public function historial(Programacion $programacion): JsonResponse
+    {
+        return response()->json($programacion->historial->map(fn ($registro) => [
+            'accion' => $registro->accion,
+            'detalle' => $registro->detalle,
+            'usuario' => $registro->usuario_nombre ?? 'Sistema',
+            'fecha' => $registro->created_at->format('d/m/Y H:i'),
+            'cambios' => collect($registro->cambios ?? [])->map(fn ($cambio, $campo) => [
+                'campo' => $campo,
+                'antes' => $cambio['antes'],
+                'despues' => $cambio['despues'],
+            ])->values(),
+        ])->values());
+    }
+
+    private function errorSiEstaFinalizada(Programacion $programacion): ?string
+    {
+        return $programacion->estado === Programacion::ESTADO_FINALIZADA
+            ? 'La programación está finalizada y ya no se puede modificar ni eliminar.'
+            : null;
+    }
+
+    /**
+     * "Validar Disponibilidad": corre las mismas reglas del guardado sin guardar y avisa qué feriados
+     * quedan fuera del calendario de recolección. El formulario solo habilita Guardar si no hay errores.
+     */
+    public function validarDisponibilidad(Request $request): JsonResponse
+    {
+        $programacion = $request->filled('programacion_id') ? Programacion::find($request->input('programacion_id')) : null;
+        $errores = collect($this->validador($request, $programacion)->errors()->all())->unique()->values();
+
+        $respuesta = ['valido' => $errores->isEmpty(), 'errores' => $errores];
+
+        if ($errores->isEmpty()) {
+            $dias = (array) $request->input('dias_semana', []);
+            $inicio = (string) $request->input('fecha_inicio');
+            $fin = (string) $request->input('fecha_termino');
+
+            $respuesta['dias_de_recoleccion'] = count($this->diasEfectivos($inicio, $fin, $dias));
+            $respuesta['feriados_excluidos'] = $this->feriadosExcluidos($inicio, $fin, $dias);
+        }
+
+        return response()->json($respuesta);
+    }
+
+    /**
+     * Fechas del rango que sí se recolecta: caen en los días elegidos y no son feriado activo.
+     *
+     * @param  array<int, string>  $dias
+     * @return array<int, string>
+     */
+    private function diasEfectivos(string $inicio, string $fin, array $dias): array
+    {
+        $feriados = array_column($this->feriadosExcluidos($inicio, $fin, $dias), 'fecha');
+
+        return array_values(array_diff(Programacion::fechasDeRecoleccion($inicio, $fin, $dias), $feriados));
+    }
+
+    /**
+     * Feriados activos que caen en los días de recolección del rango y por eso se descartan.
+     *
+     * @param  array<int, string>  $dias
+     * @return array<int, array{fecha: string, fecha_texto: string, descripcion: string}>
+     */
+    private function feriadosExcluidos(string $inicio, string $fin, array $dias): array
+    {
+        $fechas = Programacion::fechasDeRecoleccion($inicio, $fin, $dias);
+
+        return Feriado::activosEntre($inicio, $fin)
+            ->filter(fn (Feriado $feriado) => in_array($feriado->fecha->toDateString(), $fechas, true))
+            ->map(fn (Feriado $feriado) => [
+                'fecha' => $feriado->fecha->toDateString(),
+                'fecha_texto' => $feriado->fecha->format('d/m/Y'),
+                'descripcion' => $feriado->descripcion,
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -194,7 +319,15 @@ class ProgramacionController extends Controller
             return back()->withErrors(['programacion_ids' => $problemas]);
         }
 
-        Programacion::whereIn('id', $datos['programacion_ids'])->update($campos);
+        foreach ($seleccionadas as $programacion) {
+            $antes = $programacion->resumenParaHistorial();
+            $programacion->update($campos);
+            $cambiosDeLaProgramacion = Programacion::diferencias($antes, $programacion->resumenParaHistorial());
+
+            if ($cambiosDeLaProgramacion !== []) {
+                $programacion->registrarHistorial('modificada', 'Modificación masiva.', $cambiosDeLaProgramacion);
+            }
+        }
 
         $total = count($datos['programacion_ids']);
 
@@ -207,6 +340,10 @@ class ProgramacionController extends Controller
      */
     public function destroy(Programacion $programacion): RedirectResponse
     {
+        if ($error = $this->errorSiEstaFinalizada($programacion)) {
+            return back()->with('error', $error);
+        }
+
         if ($programacion->recorridos()->exists()) {
             return back()->with('error', 'No se puede eliminar una programación que tiene recorridos registrados.');
         }
@@ -224,8 +361,17 @@ class ProgramacionController extends Controller
      */
     private function validar(Request $request, ?Programacion $programacion = null): array
     {
+        return $this->validador($request, $programacion)->validate();
+    }
+
+    /**
+     * Construye el validador sin ejecutarlo: lo usan el guardado (que lanza los errores) y
+     * "Validar Disponibilidad" (que solo los informa).
+     */
+    private function validador(Request $request, ?Programacion $programacion = null): ValidatorContract
+    {
         $reglas = [
-            'zona_id' => ['required', 'exists:distritos,id'],
+            'zona_id' => ['required', 'exists:zonas,id'],
             'vehiculo_id' => ['required', 'exists:vehicle,id'],
             'conductor_id' => ['required', 'exists:personal,id'],
             'ayudantes' => ['required', 'array', 'min:1'],
@@ -235,6 +381,7 @@ class ProgramacionController extends Controller
             'dias_semana.*' => ['required', Rule::in(Programacion::DIAS_SEMANA), 'distinct'],
             'fecha_inicio' => ['required', 'date'],
             'fecha_termino' => ['required', 'date', 'after_or_equal:fecha_inicio'],
+            'grupo_personal_id' => ['nullable', 'exists:grupos_personal,id'],
         ];
 
         $mensajes = [
@@ -258,6 +405,13 @@ class ProgramacionController extends Controller
 
             if (! $turnoId || ! $fechaInicio || ! $fechaTermino) {
                 return;
+            }
+
+            // 0. Debe quedar al menos un día de recolección: coincidir con los días elegidos y no ser feriado
+            if (! $validador->errors()->hasAny(['fecha_inicio', 'fecha_termino', 'dias_semana', 'dias_semana.*'])) {
+                if ($this->diasEfectivos($fechaInicio, $fechaTermino, (array) $request->input('dias_semana', [])) === []) {
+                    $validador->errors()->add('dias_semana', 'En ese rango no queda ningún día de recolección: los días elegidos no coinciden con las fechas o todas son feriados.');
+                }
             }
 
             // 1. Conductor no puede estar en la lista de ayudantes
@@ -342,6 +496,7 @@ class ProgramacionController extends Controller
 
             // 3. Unicidad Compuesta: no coincidir en Turno, Vehículo, Conductor ni Ayudantes para fechas superpuestas
             $superpuestas = Programacion::with('ayudantes')
+                ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
                 ->where('turno_id', $turnoId)
                 ->whereDate('fecha_inicio', '<=', $fechaTermino)
                 ->whereDate('fecha_termino', '>=', $fechaInicio)
@@ -355,7 +510,7 @@ class ProgramacionController extends Controller
             }
         });
 
-        return $validador->validate();
+        return $validador;
     }
 
     private function tieneFuncion(mixed $personalId, string $funcion): bool
@@ -406,6 +561,10 @@ class ProgramacionController extends Controller
     {
         $problemas = [];
 
+        foreach ($seleccionadas->where('estado', Programacion::ESTADO_FINALIZADA) as $finalizada) {
+            $problemas[] = "Programación #{$finalizada->id}: está finalizada y no se puede modificar.";
+        }
+
         if (isset($cambios['vehiculo_id']) && ! Vehiculo::whereKey($cambios['vehiculo_id'])->where('estado', true)->exists()) {
             $problemas[] = 'El vehículo seleccionado está inactivo.';
         }
@@ -432,6 +591,7 @@ class ProgramacionController extends Controller
                 ->whereDate('fecha_inicio', '<=', $original->fecha_termino)
                 ->whereDate('fecha_termino', '>=', $original->fecha_inicio)
                 ->whereNotIn('id', $seleccionadas->pluck('id'))
+                ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
                 ->get();
 
             // Las otras seleccionadas, con el turno y vehículo que tendrían después del cambio

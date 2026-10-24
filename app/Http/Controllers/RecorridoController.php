@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Asistencia;
+use App\Models\Feriado;
 use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Recorrido;
@@ -21,11 +22,14 @@ class RecorridoController extends Controller
     public function index(Request $request): View
     {
         $hoy = $request->query('fecha', now()->toDateString());
+        $feriadoHoy = Feriado::activos()->whereDate('fecha', $hoy)->first();
 
-        // Programaciones vigentes para HOY que aún no han iniciado su recorrido
+        // Programaciones vigentes para HOY que aún no han iniciado su recorrido (ninguna si es feriado)
         $programacionesPendientes = Programacion::with(['vehiculo.modelo', 'conductor', 'ayudantes', 'turno', 'zona'])
             ->whereDate('fecha_inicio', '<=', $hoy)
             ->whereDate('fecha_termino', '>=', $hoy)
+            ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
+            ->when($feriadoHoy, fn ($consulta) => $consulta->whereRaw('1 = 0'))
             ->whereDoesntHave('recorridos', function ($consulta) use ($hoy) {
                 $consulta->whereDate('fecha_ejecucion', $hoy);
             })
@@ -98,6 +102,7 @@ class RecorridoController extends Controller
             'conductoresReten' => $conductoresReten,
             'ayudantesReten' => $ayudantesReten,
             'fechaHoy' => $hoy,
+            'feriadoHoy' => $feriadoHoy,
         ]);
     }
 
@@ -293,7 +298,10 @@ class RecorridoController extends Controller
             'ayudantes_finales' => $ayudantesFinales,
         ]);
 
-        $programacion->update(['estado' => Programacion::ESTADO_INICIADO]);
+        if ($programacion->estado === Programacion::ESTADO_PENDIENTE) {
+            $programacion->update(['estado' => Programacion::ESTADO_INICIADO]);
+            $programacion->registrarHistorial('iniciada', 'Primer recorrido iniciado el '.Carbon::parse($hoy)->format('d/m/Y').'.');
+        }
 
         if ($request->wantsJson()) {
             return response()->json([
@@ -381,6 +389,14 @@ class RecorridoController extends Controller
 
         if (! in_array($diaDeLaSemana, $diasProgramados, true)) {
             return ['programacion_id' => 'Esta programación no corre los '.$dia->locale('es')->dayName.'.'];
+        }
+
+        if ($programacion->estado === Programacion::ESTADO_FINALIZADA) {
+            return ['programacion_id' => 'Esta programación está finalizada: ya no admite recorridos.'];
+        }
+
+        if ($feriado = Feriado::activos()->whereDate('fecha', $fecha)->first()) {
+            return ['fecha_ejecucion' => "El {$dia->format('d/m/Y')} es feriado ({$feriado->descripcion}): no se inician recorridos."];
         }
 
         if (! $programacion->vehiculo?->estado) {

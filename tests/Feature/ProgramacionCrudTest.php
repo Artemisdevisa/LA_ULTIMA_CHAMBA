@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\Contrato;
-use App\Models\Distrito;
 use App\Models\Funcion;
 use App\Models\Personal;
 use App\Models\Programacion;
@@ -10,6 +9,7 @@ use App\Models\Turno;
 use App\Models\User;
 use App\Models\Vacacion;
 use App\Models\Vehiculo;
+use App\Models\Zona;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -39,7 +39,7 @@ function crearEntidadesBase(): array
 
     $vehiculo = Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 4]);
     $turno = Turno::create(['nombre' => 'Mañana', 'hora_inicio' => '07:00:00', 'hora_fin' => '15:00:00']);
-    $zona = Distrito::factory()->create();
+    $zona = Zona::factory()->create();
 
     return compact('conductor', 'ayudante', 'vehiculo', 'turno', 'zona', 'funcionConductor', 'funcionAyudante');
 }
