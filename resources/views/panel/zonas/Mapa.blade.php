@@ -18,22 +18,10 @@
 
 @section('content')
 
-    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
-        <div class="d-flex align-items-center gap-2">
-            <span class="badge bg-primary">Mapa de Zonas</span>
-            <span class="small texto-suave" id="textoContadorZonas">
-                {{ count($perimetros) }} {{ count($perimetros) === 1 ? 'zona registrada' : 'zonas registradas' }}.
-                Selecciona una de la lista para ubicarla; las inactivas se ven en gris.
-            </span>
-        </div>
-        <div class="d-flex gap-2">
-            <a href="{{ route('panel.programaciones.index') }}" class="btn btn-outline-neutro">
-                <i class="bi bi-arrow-left me-1"></i> Volver a Programación
-            </a>
-            <a href="{{ route('panel.zonas.zonas-servicio.index') }}" class="btn btn-outline-neutro">
-                <i class="bi bi-geo-alt me-1"></i> Gestionar Zonas
-            </a>
-        </div>
+    <div class="d-flex justify-content-end mb-3">
+        <a href="{{ route('panel.zonas.zonas-servicio.index') }}" class="btn btn-outline-neutro">
+            <i class="bi bi-arrow-left me-1"></i> Volver a Zonas
+        </a>
     </div>
 
     <div class="row g-3">
@@ -146,7 +134,6 @@
             const statArea = document.getElementById('statAreaTotal');
             const statActivas = document.getElementById('statActivas');
             const statInactivas = document.getElementById('statInactivas');
-            const textoContador = document.getElementById('textoContadorZonas');
 
             // Guardar opciones completas para filtrado en cascada
             const opcionesProvincias = Array.from(selectProv.options).map(o => ({
@@ -251,7 +238,6 @@
                 statActivas.textContent = datos.activas;
                 statInactivas.textContent = datos.inactivas;
                 statArea.textContent = datos.area_total.toFixed(2);
-                textoContador.textContent = `${datos.total} ${datos.total === 1 ? 'zona registrada' : 'zonas registradas'}.`;
             }
 
             async function filtrarZonas() {
@@ -281,6 +267,14 @@
 
             // Cascada Departamento -> Provincia
             selectDep.addEventListener('change', () => {
+                llenarProvincias();
+
+                // Resetear distritos
+                actualizarDistritos();
+                filtrarZonas();
+            });
+
+            function llenarProvincias() {
                 const depId = selectDep.value;
                 selectProv.innerHTML = '<option value="">Todas las provincias</option>';
                 const provFiltradas = depId
@@ -294,11 +288,7 @@
                         selectProv.add(opt);
                     }
                 });
-
-                // Resetear distritos
-                actualizarDistritos();
-                filtrarZonas();
-            });
+            }
 
             // Cascada Provincia -> Distrito
             selectProv.addEventListener('change', () => {
@@ -344,6 +334,17 @@
                 });
                 filtrarZonas();
             });
+
+            // Los filtros muestran la ubicación con la que el servidor cargó las zonas (José Leonardo Ortiz)
+            const ubicacionPorDefecto = @json($ubicacionPorDefecto);
+
+            if (ubicacionPorDefecto) {
+                selectDep.value = String(ubicacionPorDefecto.departamento_id);
+                llenarProvincias();
+                selectProv.value = String(ubicacionPorDefecto.provincia_id);
+                actualizarDistritos();
+                selectDist.value = String(ubicacionPorDefecto.distrito_id);
+            }
 
             // Inicialización con datos cargados del servidor
             renderizarPoligonos(perimetros);
