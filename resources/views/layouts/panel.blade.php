@@ -321,10 +321,11 @@
             ['ruta' => 'panel.zonas.index',    'icono' => 'bi-geo-alt',            'texto' => 'Zonas', 'activo' => 'panel.zonas.*'],
             ['ruta' => 'panel.programaciones.index', 'icono' => 'bi-calendar',         'texto' => 'Programación', 'activo' => 'panel.programaciones.*'],
             ['ruta' => 'panel.turnos.index',   'icono' => 'bi-clock',              'texto' => 'Turnos', 'activo' => 'panel.turnos.*'],
+            ['ruta' => 'panel.feriados.index', 'icono' => 'bi-calendar-event',     'texto' => 'Feriados', 'activo' => 'panel.feriados.*'],
             ['ruta' => 'panel.recorridos.index', 'icono' => 'bi-signpost',         'texto' => 'Recorridos', 'activo' => 'panel.recorridos.*'],
             ['ruta' => 'panel.usuarios-roles.index', 'icono' => 'bi-people',        'texto' => 'Usuarios', 'activo' => 'panel.usuarios-roles.*'],
             ['ruta' => 'panel.resenas',        'icono' => 'bi-star',               'texto' => 'Reseñas'],
-            ['ruta' => 'panel.reportes',       'icono' => 'bi-file-earmark-text',  'texto' => 'Reportes', 'ancho' => true],
+            ['ruta' => 'panel.reportes',       'icono' => 'bi-file-earmark-text',  'texto' => 'Reportes'],
         ];
     @endphp
 

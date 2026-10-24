@@ -6,6 +6,7 @@ use App\Http\Controllers\ColorVehiculoController;
 use App\Http\Controllers\ContratoController;
 use App\Http\Controllers\DepartamentoController;
 use App\Http\Controllers\DistritoController;
+use App\Http\Controllers\FeriadoController;
 use App\Http\Controllers\FuncionController;
 use App\Http\Controllers\ImagenVehiculoController;
 use App\Http\Controllers\MarcaController;
@@ -135,6 +136,12 @@ Route::prefix('panel')->name('panel.')->group(function () {
 
     Route::resource('turnos', TurnoController::class)
         ->parameters(['turnos' => 'turno']);
+
+    Route::post('/feriados/cargar', [FeriadoController::class, 'cargar'])->name('feriados.cargar');
+    Route::resource('feriados', FeriadoController::class)
+        ->only(['index', 'store', 'update', 'destroy'])
+        ->parameters(['feriados' => 'feriado']);
+    Route::patch('/feriados/{feriado}/estado', [FeriadoController::class, 'cambiarEstado'])->name('feriados.estado');
 
     Route::resource('recorridos', RecorridoController::class)
         ->middleware('auth')
