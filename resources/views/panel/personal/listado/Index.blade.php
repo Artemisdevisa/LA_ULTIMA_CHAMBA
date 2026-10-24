@@ -227,6 +227,13 @@
 
     </x-modal-crear-editar>
 
+    {{-- Valida cada campo al salir de él con las reglas del servidor (DNI o correo repetidos, mayoría de edad, licencia...) --}}
+    <x-validacion-en-vivo formulario="#modalPersonal form"
+                          :ruta="route('panel.personal.listado.validar-campo')"
+                          :campos="['nombres', 'apellido_paterno', 'apellido_materno', 'dni', 'email', 'telefono', 'fecha_nacimiento', 'funcion_id', 'password', 'licencia', 'licencia_clase', 'licencia_categoria', 'direccion']"
+                          campo-id="registro_id"
+                          :dependencias="['funcion_id' => ['licencia', 'licencia_clase', 'licencia_categoria'], 'licencia_clase' => ['licencia_categoria']]" />
+
     {{-- Modal para ver el detalle de una persona: foto, datos, contratos y vacaciones --}}
     <x-modal-detalle id="modalPersonalVer" titulo="Detalle del personal" tamano="modal-lg">
         <div class="d-flex flex-column flex-sm-row gap-4 mb-4">
@@ -451,7 +458,6 @@
                 if (campo.id === 'persona_licencia') {
                     campo.value = campo.value.toUpperCase();
                 }
-                campo.classList.toggle('is-invalid', campo.value !== '' && !campo.checkValidity());
             });
         });
 

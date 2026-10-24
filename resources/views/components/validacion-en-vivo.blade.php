@@ -10,23 +10,29 @@
         campos      names de los campos que se validan.
         campo-id    name del campo oculto con el id del registro al editar (para que un valor único
                     no choque consigo mismo). Opcional.
+        dependencias  campo => [campos que se vuelven a validar cuando ese cambia], para reglas que dependen
+                    de otro campo (por ejemplo, la licencia depende de la función). Opcional.
+
+    Cada consulta lleva también lo que hay en los demás campos (contexto), y los campos ocultos no se validan.
+    "formulario" puede ser un id o un selector CSS (por ejemplo "#modalPersonal form").
 
     USO
         <x-validacion-en-vivo formulario="formularioVehiculo"
                               :ruta="route('panel.vehiculos.listado.validar-campo')"
                               :campos="['placa', 'nombre']" campo-id="vehiculo_id" />
 --}}
-@props(['formulario', 'ruta', 'campos', 'campoId' => null])
+@props(['formulario', 'ruta', 'campos', 'campoId' => null, 'dependencias' => []])
 
 @push('scripts')
     <script>
         (() => {
-            const formulario = document.getElementById(@json($formulario));
+            const formulario = document.getElementById(@json($formulario)) ?? document.querySelector(@json($formulario));
             if (!formulario) return;
 
             const ruta = @json($ruta);
             const campos = @json($campos);
             const campoId = @json($campoId);
+            const dependencias = @json($dependencias);
             const token = document.querySelector('meta[name="csrf-token"]')?.content;
 
             const versiones = {}; // última consulta de cada campo: se ignoran las respuestas atrasadas
@@ -51,6 +57,11 @@
                 aviso.textContent = mensaje ?? '';
             }
 
+            /** Lo que hay en cada campo del formulario: algunas reglas dependen de otros campos. */
+            function contextoDelFormulario() {
+                return Object.fromEntries(campos.map((campo) => [campo, formulario.elements[campo]?.value ?? '']));
+            }
+
             async function validar(control, { ignorarVacio = false } = {}) {
                 const campo = control.name;
 
@@ -73,6 +84,7 @@
                             campo,
                             valor: control.value,
                             id: campoId ? (formulario.elements[campoId]?.value || null) : null,
+                            contexto: contextoDelFormulario(),
                         }),
                     });
 
@@ -88,13 +100,29 @@
                 }
             }
 
-            const esValidable = (control) => control?.name && campos.includes(control.name) && !control.disabled && !control.readOnly;
+            // Se validan solo los campos de la lista que se ven y se pueden editar
+            const esValidable = (control) => control?.name && campos.includes(control.name) && !control.disabled
+                && !control.readOnly && !control.closest('.d-none');
+
+            /** Cuando cambia un campo se vuelven a revisar los que dependen de él, si ya tenían algo escrito o marcado. */
+            function revalidarDependientes(control) {
+                (dependencias[control.name] ?? []).forEach((nombre) => {
+                    const dependiente = formulario.elements[nombre];
+                    const yaTocado = dependiente && (dependiente.value !== '' || dependiente.classList.contains('is-valid') || dependiente.classList.contains('is-invalid'));
+
+                    if (dependiente && esValidable(dependiente) && yaTocado) {
+                        validar(dependiente);
+                    } else if (dependiente) {
+                        limpiar(dependiente);
+                    }
+                });
+            }
 
             // Al salir del campo
             formulario.addEventListener('focusout', (evento) => {
                 if (esValidable(evento.target)) {
                     clearTimeout(esperas[evento.target.name]);
-                    validar(evento.target);
+                    validar(evento.target).then(() => revalidarDependientes(evento.target));
                 }
             });
 
@@ -102,7 +130,9 @@
             formulario.addEventListener('change', (evento) => {
                 if (esValidable(evento.target) && evento.target.tagName === 'SELECT') {
                     limpiar(evento.target);
-                    validar(evento.target);
+                    validar(evento.target).then(() => revalidarDependientes(evento.target));
+                } else if (dependencias[evento.target?.name]) {
+                    revalidarDependientes(evento.target);
                 }
             });
 

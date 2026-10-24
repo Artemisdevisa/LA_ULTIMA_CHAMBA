@@ -180,7 +180,7 @@ class VehiculoController extends Controller
     /**
      * @return array<string, mixed>
      */
-    protected function reglasPorCampo(?int $id = null): array
+    protected function reglasPorCampo(?int $id = null, array $contexto = []): array
     {
         return $this->reglas($id ? Vehiculo::find($id) : null);
     }

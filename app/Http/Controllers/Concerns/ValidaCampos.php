@@ -16,11 +16,24 @@ trait ValidaCampos
 {
     /**
      * Reglas de cada campo del formulario. Con $id se piden las de la edición de ese registro
-     * (por ejemplo, para que una placa no choque consigo misma).
+     * (por ejemplo, para que una placa no choque consigo misma). $contexto trae lo que hay en los demás
+     * campos del formulario, para las reglas que dependen de ellos (por ejemplo, la licencia solo se pide
+     * si la función es Conductor).
      *
+     * @param  array<string, mixed>  $contexto
      * @return array<string, mixed>
      */
-    abstract protected function reglasPorCampo(?int $id = null): array;
+    abstract protected function reglasPorCampo(?int $id = null, array $contexto = []): array;
+
+    /**
+     * Mensajes propios por regla ("campo.regla" => texto). Sin ellos se usan los de Laravel.
+     *
+     * @return array<string, string>
+     */
+    protected function mensajesDeValidacion(): array
+    {
+        return [];
+    }
 
     /**
      * Deja el valor como lo guardará el controlador (por ejemplo, la placa en mayúsculas).
@@ -36,9 +49,10 @@ trait ValidaCampos
             'campo' => ['required', 'string'],
             'valor' => ['nullable'],
             'id' => ['nullable', 'integer'],
+            'contexto' => ['nullable', 'array'],
         ]);
 
-        $reglas = $this->reglasPorCampo($datos['id'] ?? null);
+        $reglas = $this->reglasPorCampo($datos['id'] ?? null, $datos['contexto'] ?? []);
 
         abort_unless(array_key_exists($datos['campo'], $reglas), 422, 'Campo no válido.');
 
@@ -46,6 +60,7 @@ trait ValidaCampos
         $validador = Validator::make(
             [$campo => $this->normalizarCampo($campo, $datos['valor'] ?? null)],
             [$campo => $reglas[$campo]],
+            $this->mensajesDeValidacion(),
         );
 
         return response()->json([

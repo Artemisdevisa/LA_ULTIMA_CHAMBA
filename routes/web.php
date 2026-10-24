@@ -81,6 +81,9 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::resource('listado', PersonalController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['listado' => 'personal']);
+        Route::post('/listado/validar-campo', [PersonalController::class, 'validarCampo'])
+            ->middleware('throttle:120,1')
+            ->name('listado.validar-campo');
         Route::patch('/listado/{personal}/estado', [PersonalController::class, 'cambiarEstado'])->name('listado.estado');
         Route::post('/listado/{personal}/foto', [PersonalController::class, 'actualizarFoto'])->name('listado.foto');
 

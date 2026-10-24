@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ValidaCampos;
 use App\Models\Funcion;
 use App\Models\Personal;
 use Closure;
@@ -15,6 +16,8 @@ use Illuminate\View\View;
 
 class PersonalController extends Controller
 {
+    use ValidaCampos;
+
     public function index(Request $request): View
     {
         $busqueda = trim((string) $request->query('q'));
@@ -38,7 +41,7 @@ class PersonalController extends Controller
 
     public function store(Request $request): RedirectResponse|JsonResponse
     {
-        $datos = $request->validate($this->reglas($request));
+        $datos = $request->validate($this->reglas($request->all()), $this->mensajesDeValidacion());
         $datos = $this->conContrasena($datos);
 
         DB::transaction(function () use ($request, $datos) {
@@ -56,7 +59,7 @@ class PersonalController extends Controller
 
     public function update(Request $request, Personal $personal): RedirectResponse|JsonResponse
     {
-        $datos = $request->validate($this->reglas($request, $personal));
+        $datos = $request->validate($this->reglas($request->all(), $personal), $this->mensajesDeValidacion());
         $datos = $this->conContrasena($datos);
 
         if ($request->hasFile('imagen')) {
@@ -138,9 +141,15 @@ class PersonalController extends Controller
         return Funcion::whereKey($funcionId)->where('nombre', 'Conductor')->exists();
     }
 
-    private function reglas(Request $request, ?Personal $personal = null): array
+    /**
+     * Reglas de cada campo. $valores trae lo que hay en el formulario (las de la licencia dependen de la función y de la clase).
+     *
+     * @param  array<string, mixed>  $valores
+     * @return array<string, mixed>
+     */
+    private function reglas(array $valores, ?Personal $personal = null): array
     {
-        $esConductor = $this->esConductor($request->input('funcion_id'));
+        $esConductor = $this->esConductor($valores['funcion_id'] ?? null);
 
         return [
             'nombres' => 'required|string|max:150',
@@ -162,8 +171,8 @@ class PersonalController extends Controller
                 Rule::requiredIf($esConductor),
                 'nullable',
                 Rule::in(array_keys(Personal::CATEGORIAS_DE_LICENCIA)),
-                function (string $atributo, mixed $categoria, Closure $fallar) use ($request) {
-                    $clase = $request->input('licencia_clase');
+                function (string $atributo, mixed $categoria, Closure $fallar) use ($valores) {
+                    $clase = $valores['licencia_clase'] ?? null;
                     $clasesDeLaCategoria = Personal::CATEGORIAS_DE_LICENCIA[$categoria] ?? [];
 
                     if ($clase && ! in_array($clase, $clasesDeLaCategoria)) {
@@ -179,6 +188,62 @@ class PersonalController extends Controller
             'activo' => 'required|boolean',
             'password' => [Rule::requiredIf($personal?->password === null), 'nullable', 'string', 'min:6'],
             'imagen' => [Rule::requiredIf($personal === null), 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $contexto
+     * @return array<string, mixed>
+     */
+    protected function reglasPorCampo(?int $id = null, array $contexto = []): array
+    {
+        return $this->reglas($contexto, $id ? Personal::find($id) : null);
+    }
+
+    /**
+     * La contraseña no se recorta (como en el guardado) y la licencia va en mayúsculas.
+     */
+    protected function normalizarCampo(string $campo, mixed $valor): mixed
+    {
+        return match (true) {
+            $campo === 'password' => $valor,
+            $campo === 'licencia' && is_string($valor) => strtoupper(trim($valor)),
+            is_string($valor) => trim($valor),
+            default => $valor,
+        };
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function mensajesDeValidacion(): array
+    {
+        return [
+            'nombres.required' => 'Escribe los nombres.',
+            'apellido_paterno.required' => 'Escribe el apellido paterno.',
+            'apellido_materno.required' => 'Escribe el apellido materno.',
+            'dni.required' => 'Escribe el DNI.',
+            'dni.digits' => 'El DNI debe tener 8 dígitos.',
+            'dni.unique' => 'Ya hay una persona registrada con este DNI.',
+            'email.required' => 'Escribe el correo.',
+            'email.email' => 'Escribe un correo válido (ej. nombre@correo.com).',
+            'email.unique' => 'Ya hay una persona registrada con este correo.',
+            'telefono.digits' => 'El teléfono debe tener 9 dígitos.',
+            'direccion.required' => 'Escribe la dirección.',
+            'direccion.min' => 'La dirección debe tener al menos 10 caracteres.',
+            'fecha_nacimiento.required' => 'Indica la fecha de nacimiento.',
+            'fecha_nacimiento.before_or_equal' => 'La persona debe ser mayor de 18 años.',
+            'funcion_id.required' => 'Elige la función.',
+            'funcion_id.exists' => 'Elige una función válida.',
+            'password.required' => 'Escribe una contraseña.',
+            'password.min' => 'La contraseña debe tener al menos 6 caracteres.',
+            'licencia.required' => 'Los conductores necesitan número de licencia.',
+            'licencia.regex' => 'Formato: una letra y 8 dígitos (ej. Q12345678).',
+            'licencia.unique' => 'Ya hay una persona registrada con este número de licencia.',
+            'licencia_clase.required' => 'Elige la clase de la licencia.',
+            'licencia_clase.in' => 'Elige una clase válida.',
+            'licencia_categoria.required' => 'Elige la categoría de la licencia.',
+            'licencia_categoria.in' => 'Elige una categoría válida.',
         ];
     }
 }
