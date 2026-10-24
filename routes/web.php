@@ -133,6 +133,12 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::patch('/zonas-servicio/{zona}/estado', [ZonaController::class, 'cambiarEstado'])->name('zonas-servicio.estado');
     });
 
+    Route::get('/programaciones/exportar', [ProgramacionController::class, 'exportar'])
+        ->middleware('auth')
+        ->name('programaciones.exportar');
+    Route::get('/programaciones/imprimir', [ProgramacionController::class, 'imprimir'])
+        ->middleware('auth')
+        ->name('programaciones.imprimir');
     Route::get('/programaciones/datos-zona/{zona}', [ProgramacionController::class, 'getDatosPorZona'])
         ->middleware('auth')
         ->name('programaciones.datos-zona');

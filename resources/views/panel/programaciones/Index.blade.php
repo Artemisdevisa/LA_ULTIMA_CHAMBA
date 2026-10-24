@@ -28,18 +28,87 @@
 
     {{-- ============ BARRA DE ACCIONES ============ --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
-        <div class="row g-2 align-items-center">
-            <div class="col-12 col-lg-5">
-                <form method="GET" action="{{ route('panel.programaciones.index') }}">
-                    <div class="input-group">
-                        <span class="input-group-text bg-white"><i class="bi bi-search texto-suave"></i></span>
-                        <input type="text" name="q" value="{{ $busqueda }}" class="form-control border-start-0 ps-0"
-                               placeholder="Buscar por conductor, placa o turno">
-                    </div>
-                </form>
+        @if ($erroresDeFiltro->any())
+            <div class="alert alert-warning py-2" role="alert">
+                <div class="fw-semibold">Se ignoró un filtro:</div>
+                <ul class="mb-0 small">
+                    @foreach ($erroresDeFiltro->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
             </div>
+        @endif
 
-            <div class="col-12 col-lg d-flex flex-wrap gap-2 justify-content-lg-end">
+        @php
+            $hayFiltros = collect($filtros)->filter()->isNotEmpty();
+        @endphp
+
+        <form method="GET" action="{{ route('panel.programaciones.index') }}" class="row g-2 align-items-end mb-3">
+            <div class="col-12 col-lg-3">
+                <label for="filtro_q" class="form-label small mb-1">Búsqueda</label>
+                <div class="input-group">
+                    <span class="input-group-text bg-white"><i class="bi bi-search texto-suave"></i></span>
+                    <input type="text" id="filtro_q" name="q" value="{{ $busqueda }}" class="form-control border-start-0 ps-0"
+                           placeholder="Conductor, placa o turno">
+                </div>
+            </div>
+            <div class="col-6 col-lg-2">
+                <label for="filtro_desde" class="form-label small mb-1">Fecha inicio</label>
+                <input type="date" class="form-control" id="filtro_desde" name="desde" value="{{ $filtros['desde'] }}">
+            </div>
+            <div class="col-6 col-lg-2">
+                <label for="filtro_hasta" class="form-label small mb-1">Fecha fin</label>
+                <input type="date" class="form-control" id="filtro_hasta" name="hasta" value="{{ $filtros['hasta'] }}">
+            </div>
+            <div class="col-6 col-lg-2">
+                <label for="filtro_zona" class="form-label small mb-1">Zona</label>
+                <select class="form-select" id="filtro_zona" name="zona_id">
+                    <option value="">Todas</option>
+                    @foreach ($zonas as $zona)
+                        <option value="{{ $zona->id }}" @selected((string) $zona->id === $filtros['zona_id'])>{{ $zona->nombre }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-6 col-lg-1">
+                <label for="filtro_turno" class="form-label small mb-1">Turno</label>
+                <select class="form-select" id="filtro_turno" name="turno_id">
+                    <option value="">Todos</option>
+                    @foreach ($turnos as $turno)
+                        <option value="{{ $turno->id }}" @selected((string) $turno->id === $filtros['turno_id'])>{{ $turno->nombre }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-6 col-lg-1">
+                <label for="filtro_estado" class="form-label small mb-1">Estado</label>
+                <select class="form-select" id="filtro_estado" name="estado">
+                    <option value="">Todos</option>
+                    <option value="pendiente" @selected($filtros['estado'] === 'pendiente')>Pendiente</option>
+                    <option value="iniciado" @selected($filtros['estado'] === 'iniciado')>Iniciada</option>
+                    <option value="finalizada" @selected($filtros['estado'] === 'finalizada')>Finalizada</option>
+                </select>
+            </div>
+            <div class="col-6 col-lg-1 d-flex gap-2">
+                <button type="submit" class="btn btn-primary flex-grow-1" title="Filtrar"><i class="bi bi-funnel"></i></button>
+                @if ($hayFiltros)
+                    <a href="{{ route('panel.programaciones.index') }}" class="btn btn-outline-neutro" title="Quitar filtros"><i class="bi bi-x-lg"></i></a>
+                @endif
+            </div>
+        </form>
+
+        <div class="row g-2 align-items-center">
+            <div class="col-12 d-flex flex-wrap gap-2 justify-content-lg-end">
+                <a href="{{ route('panel.dashboard') }}" class="btn btn-outline-neutro">
+                    <i class="bi bi-speedometer2 me-1"></i> Ir al Dashboard
+                </a>
+
+                {{-- Exportan lo que cumple los filtros actuales, no solo la página visible --}}
+                <a href="{{ route('panel.programaciones.exportar', request()->query()) }}" class="btn btn-outline-neutro">
+                    <i class="bi bi-file-earmark-excel me-1"></i> Exportar Excel
+                </a>
+                <a href="{{ route('panel.programaciones.imprimir', request()->query()) }}" target="_blank" class="btn btn-outline-neutro">
+                    <i class="bi bi-printer me-1"></i> Imprimir / PDF
+                </a>
+
                 {{-- Plantillas de personal para crear programaciones más rápido --}}
                 <a href="{{ route('panel.grupos-personal.index') }}" class="btn btn-outline-neutro">
                     <i class="bi bi-people me-1"></i> Grupos de Personal

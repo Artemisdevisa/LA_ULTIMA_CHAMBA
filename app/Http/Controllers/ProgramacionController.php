@@ -12,14 +12,17 @@ use App\Models\Vacacion;
 use App\Models\Vehiculo;
 use App\Models\Zona;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProgramacionController extends Controller
 {
@@ -28,21 +31,11 @@ class ProgramacionController extends Controller
      */
     public function index(Request $request): View
     {
-        $busqueda = trim((string) $request->query('q'));
+        [$filtradas, $filtros, $erroresDeFiltro] = $this->programacionesFiltradas($request);
+        $busqueda = $filtros['q'];
 
-        $programaciones = Programacion::with(['vehiculo.modelo', 'conductor', 'ayudantes', 'turno', 'zona'])
-            ->when($busqueda !== '', function ($query) use ($busqueda) {
-                $query->whereHas('conductor', function ($q) use ($busqueda) {
-                    $q->where('nombres', 'like', "%{$busqueda}%")
-                        ->orWhere('apellido_paterno', 'like', "%{$busqueda}%")
-                        ->orWhere('apellido_materno', 'like', "%{$busqueda}%")
-                        ->orWhere('dni', 'like', "%{$busqueda}%");
-                })->orWhereHas('vehiculo', function ($q) use ($busqueda) {
-                    $q->where('placa', 'like', "%{$busqueda}%");
-                })->orWhereHas('turno', function ($q) use ($busqueda) {
-                    $q->where('nombre', 'like', "%{$busqueda}%");
-                });
-            })
+        $programaciones = $filtradas
+            ->with(['vehiculo.modelo', 'conductor', 'ayudantes', 'turno', 'zona'])
             ->latest('id')
             ->paginate(10)
             ->withQueryString();
@@ -80,8 +73,126 @@ class ProgramacionController extends Controller
             'turnos',
             'zonas',
             'grupos',
-            'busqueda'
+            'busqueda',
+            'filtros',
+            'erroresDeFiltro'
         ));
+    }
+
+    /**
+     * Descarga en CSV (se abre en Excel) todas las programaciones que cumplen los filtros, sin paginar.
+     */
+    public function exportar(Request $request): StreamedResponse
+    {
+        [$filtradas] = $this->programacionesFiltradas($request);
+        $programaciones = $filtradas->with(['vehiculo', 'conductor', 'ayudantes', 'turno', 'zona'])->latest('id')->get();
+
+        return response()->streamDownload(function () use ($programaciones) {
+            $salida = fopen('php://output', 'w');
+            fwrite($salida, "\xEF\xBB\xBF");
+            fputcsv($salida, ['Turno', 'Horario', 'Vehículo', 'Conductor', 'Ayudantes', 'Zona', 'Días', 'Desde', 'Hasta', 'Estado'], ';');
+
+            foreach ($programaciones as $programacion) {
+                fputcsv($salida, $this->filaParaExportar($programacion), ';');
+            }
+
+            fclose($salida);
+        }, 'programaciones-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Vista de impresión (o "Guardar como PDF" desde el navegador) con las programaciones filtradas.
+     */
+    public function imprimir(Request $request): View
+    {
+        [$filtradas, $filtros] = $this->programacionesFiltradas($request);
+
+        return view('panel.programaciones.Imprimir', [
+            'filas' => $filtradas->with(['vehiculo', 'conductor', 'ayudantes', 'turno', 'zona'])->latest('id')->get()
+                ->map(fn (Programacion $programacion) => $this->filaParaExportar($programacion)),
+            'filtros' => $filtros,
+        ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function filaParaExportar(Programacion $programacion): array
+    {
+        return [
+            $programacion->turno?->nombre ?? '—',
+            $programacion->turno ? substr($programacion->turno->hora_inicio, 0, 5).' - '.substr($programacion->turno->hora_fin, 0, 5) : '—',
+            $programacion->vehiculo?->placa ?? '—',
+            $programacion->conductor?->nombre_completo ?? '—',
+            $programacion->ayudantes->pluck('nombre_completo')->implode(', ') ?: 'Sin ayudantes',
+            $programacion->zona?->nombre ?? '—',
+            implode(', ', (array) $programacion->dias_semana),
+            $programacion->fecha_inicio->format('d/m/Y'),
+            $programacion->fecha_termino->format('d/m/Y'),
+            match ($programacion->estado) {
+                'finalizada' => 'Finalizada',
+                'iniciado' => 'Iniciada',
+                default => 'Pendiente',
+            },
+        ];
+    }
+
+    /**
+     * Aplica la búsqueda y los filtros (fechas, zona, turno, estado). Un filtro inválido se ignora y se avisa.
+     *
+     * @return array{0: Builder, 1: array{q: string, desde: ?string, hasta: ?string, zona_id: ?string, turno_id: ?string, estado: ?string}, 2: MessageBag}
+     */
+    private function programacionesFiltradas(Request $request): array
+    {
+        $errores = Validator::make($request->query(), [
+            'desde' => ['nullable', 'date'],
+            'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
+            'zona_id' => ['nullable', 'integer'],
+            'turno_id' => ['nullable', 'integer'],
+            'estado' => ['nullable', Rule::in(['pendiente', 'iniciado', 'finalizada'])],
+        ], [
+            'desde.date' => 'La fecha «desde» no es válida.',
+            'hasta.date' => 'La fecha «hasta» no es válida.',
+            'hasta.after_or_equal' => 'La fecha «hasta» debe ser igual o posterior a «desde».',
+            'zona_id.integer' => 'La zona elegida no es válida.',
+            'turno_id.integer' => 'El turno elegido no es válido.',
+            'estado.in' => 'El estado elegido no es válido.',
+        ])->errors();
+
+        $valor = fn (string $campo): ?string => $errores->has($campo) ? null : ($request->query($campo) ?: null);
+        $filtros = [
+            'q' => trim((string) $request->query('q')),
+            'desde' => $valor('desde'),
+            'hasta' => $valor('hasta'),
+            'zona_id' => $valor('zona_id'),
+            'turno_id' => $valor('turno_id'),
+            'estado' => $valor('estado'),
+        ];
+        $busqueda = $filtros['q'];
+
+        $consulta = Programacion::query()
+            ->when($busqueda !== '', function ($query) use ($busqueda) {
+                $query->where(function ($grupo) use ($busqueda) {
+                    $grupo->whereHas('conductor', function ($q) use ($busqueda) {
+                        $q->where('nombres', 'like', "%{$busqueda}%")
+                            ->orWhere('apellido_paterno', 'like', "%{$busqueda}%")
+                            ->orWhere('apellido_materno', 'like', "%{$busqueda}%")
+                            ->orWhere('dni', 'like', "%{$busqueda}%");
+                    })->orWhereHas('vehiculo', function ($q) use ($busqueda) {
+                        $q->where('placa', 'like', "%{$busqueda}%");
+                    })->orWhereHas('turno', function ($q) use ($busqueda) {
+                        $q->where('nombre', 'like', "%{$busqueda}%");
+                    });
+                });
+            })
+            // Con fechas se muestran las programaciones cuyo período toca ese rango
+            ->when($filtros['desde'], fn ($query, $desde) => $query->whereDate('fecha_termino', '>=', $desde))
+            ->when($filtros['hasta'], fn ($query, $hasta) => $query->whereDate('fecha_inicio', '<=', $hasta))
+            ->when($filtros['zona_id'], fn ($query, $zona) => $query->where('zona_id', $zona))
+            ->when($filtros['turno_id'], fn ($query, $turno) => $query->where('turno_id', $turno))
+            ->when($filtros['estado'], fn ($query, $estado) => $query->where('estado', $estado));
+
+        return [$consulta, $filtros, $errores];
     }
 
     /**
