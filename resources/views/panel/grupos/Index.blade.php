@@ -221,21 +221,17 @@
                 <div class="small texto-suave" id="avisoPersonal">Elige el turno y al menos un día para ver el personal disponible.</div>
             </div>
 
-            <div class="col-12 col-md-6">
-                <label for="conductor_id" class="form-label">Conductor <span class="text-danger">*</span></label>
-                <select name="conductor_id" id="conductor_id" class="form-select @error('conductor_id') is-invalid @enderror" required disabled>
-                    <option value="">Seleccione un conductor</option>
-                </select>
+            <div class="col-12">
+                <label class="form-label fw-semibold">Conductor <span class="text-danger">*</span></label>
+                <div id="zonaConductor"></div>
                 @error('conductor_id')
-                    <div class="invalid-feedback">{{ $message }}</div>
+                    <div class="text-danger small mt-1">{{ $message }}</div>
                 @enderror
             </div>
 
             <div class="col-12">
-                <label class="form-label d-block fw-semibold">Ayudantes <span class="text-danger">*</span></label>
-                <div class="border rounded p-2 bg-light overflow-auto" style="max-height: 170px;" id="listaAyudantes">
-                    <span class="small texto-suave">Se mostrarán al elegir el turno y los días.</span>
-                </div>
+                <label class="form-label fw-semibold">Ayudantes <span class="text-danger">*</span></label>
+                <div id="zonaAyudantes"></div>
                 <div class="form-text" id="resumenCapacidad">Selecciona al menos un ayudante.</div>
                 @error('ayudantes')
                     <div class="text-danger small mt-1">{{ $message }}</div>
@@ -257,21 +253,26 @@
             const formulario = modal.querySelector('form');
             const selectTurno = modal.querySelector('#turno_id');
             const selectVehiculo = modal.querySelector('#vehiculo_id');
-            const selectConductor = modal.querySelector('#conductor_id');
-            const cajaAyudantes = modal.querySelector('#listaAyudantes');
+            const zonaConductor = modal.querySelector('#zonaConductor');
+            const zonaAyudantes = modal.querySelector('#zonaAyudantes');
             const aviso = modal.querySelector('#avisoPersonal');
             const resumen = modal.querySelector('#resumenCapacidad');
             const capacidadVehiculo = modal.querySelector('#capacidadVehiculo');
             const rutaDisponibles = @json(route('panel.grupos-personal.disponibles'));
 
-            const ayudantes = () => modal.querySelectorAll('.check-ayudante');
             const diasElegidos = () => [...modal.querySelectorAll('.check-dia:checked')].map((c) => c.value);
+            const hayTurnoYDias = () => Boolean(selectTurno.value) && diasElegidos().length > 0;
+            const capacidad = () => Number(selectVehiculo.selectedOptions[0]?.dataset.capacidad || 0);
+            const sinTildes = (texto) => texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-            // Lo que se debe dejar marcado cuando llegue la lista: al editar, lo del grupo; al volver por un error, lo que se había escrito
+            // Lo que debe quedar elegido cuando llegue la lista: al editar, lo del grupo; al volver por un error, lo que se había escrito
             let seleccion = {
                 conductor: @json(old('conductor_id')),
                 ayudantes: @json(array_map('intval', (array) old('ayudantes', []))),
             };
+            let disponibles = { conductores: [], ayudantes: [] };
+            let selectorConductor;
+            let selectoresAyudantes = [];
             let version = 0;
             let espera = null;
 
@@ -280,107 +281,256 @@
                 elemento.className = `small ${clase}`;
             }
 
+            /**
+             * Campo con buscador: se escribe nombre, apellido o DNI, se elige de la lista y queda una tarjeta verde con la
+             * persona. El campo oculto (con el name del formulario) solo se envía si hay alguien elegido.
+             */
+            function crearSelector({ titulo, campo, placeholder, rol, opciones }) {
+                const raiz = document.createElement('div');
+                raiz.className = 'mb-2';
+
+                if (titulo) {
+                    const etiqueta = document.createElement('label');
+                    etiqueta.className = 'form-label small mb-1';
+                    etiqueta.textContent = titulo;
+                    raiz.appendChild(etiqueta);
+                }
+
+                const buscador = document.createElement('div');
+                buscador.className = 'position-relative';
+                const entrada = document.createElement('input');
+                entrada.type = 'text';
+                entrada.className = 'form-control';
+                entrada.placeholder = placeholder;
+                entrada.autocomplete = 'off';
+                const lista = document.createElement('div');
+                lista.className = 'lista-sugerencias d-none';
+                buscador.append(entrada, lista);
+
+                const oculto = document.createElement('input');
+                oculto.type = 'hidden';
+                oculto.name = campo;
+                oculto.disabled = true;
+
+                const tarjeta = document.createElement('div');
+                tarjeta.className = 'alert alert-success py-2 px-3 mb-0 d-none';
+
+                raiz.append(buscador, oculto, tarjeta);
+
+                let elegido = null;
+
+                function ocultarLista() {
+                    lista.classList.add('d-none');
+                    lista.replaceChildren();
+                }
+
+                function mostrarLista() {
+                    const buscado = sinTildes(entrada.value.trim());
+                    const coincidencias = opciones()
+                        .filter((opcion) => buscado === '' || sinTildes(`${opcion.nombre} ${opcion.dni}`).includes(buscado))
+                        .slice(0, 8);
+
+                    lista.replaceChildren();
+
+                    if (coincidencias.length === 0) {
+                        const vacia = document.createElement('div');
+                        vacia.className = 'px-3 py-2 small texto-suave';
+                        vacia.textContent = 'Sin coincidencias disponibles.';
+                        lista.appendChild(vacia);
+                    }
+
+                    coincidencias.forEach((opcion) => {
+                        const boton = document.createElement('button');
+                        boton.type = 'button';
+                        boton.textContent = `${opcion.nombre} (DNI ${opcion.dni})`;
+                        boton.addEventListener('mousedown', (evento) => {
+                            evento.preventDefault();
+                            poner(opcion);
+                        });
+                        lista.appendChild(boton);
+                    });
+
+                    lista.classList.remove('d-none');
+                }
+
+                function poner(opcion) {
+                    elegido = opcion;
+                    oculto.value = opcion ? opcion.id : '';
+                    oculto.disabled = !opcion;
+                    entrada.value = '';
+                    ocultarLista();
+                    buscador.classList.toggle('d-none', Boolean(opcion));
+                    tarjeta.classList.toggle('d-none', !opcion);
+                    tarjeta.replaceChildren();
+
+                    if (opcion) {
+                        const cuerpo = document.createElement('div');
+                        cuerpo.className = 'd-flex justify-content-between align-items-start gap-2';
+
+                        const datos = document.createElement('div');
+                        const nombre = document.createElement('div');
+                        nombre.className = 'fw-semibold';
+                        nombre.textContent = `✔ ${opcion.nombre}`;
+                        const detalle = document.createElement('div');
+                        detalle.className = 'small';
+                        detalle.textContent = `DNI: ${opcion.dni} | ${rol}`;
+                        const disponible = document.createElement('div');
+                        disponible.className = 'small';
+                        disponible.textContent = '✓ Disponible para los días seleccionados';
+                        datos.append(nombre, detalle, disponible);
+
+                        const quitar = document.createElement('button');
+                        quitar.type = 'button';
+                        quitar.className = 'btn-close';
+                        quitar.title = 'Quitar y elegir a otra persona';
+                        quitar.addEventListener('click', () => {
+                            poner(null);
+                            entrada.focus();
+                        });
+
+                        cuerpo.append(datos, quitar);
+                        tarjeta.appendChild(cuerpo);
+                    }
+
+                    oculto.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                entrada.addEventListener('focus', mostrarLista);
+                entrada.addEventListener('input', mostrarLista);
+                entrada.addEventListener('blur', ocultarLista);
+
+                return {
+                    raiz,
+                    poner,
+                    elegido: () => (oculto.value ? elegido : null),
+                    valor: () => (oculto.value ? Number(oculto.value) : null),
+                    bloquear: (bloqueado) => {
+                        entrada.disabled = bloqueado;
+                        if (bloqueado) ocultarLista();
+                    },
+                };
+            }
+
+            const ayudantesElegidos = () => selectoresAyudantes.map((selector) => selector.elegido()).filter(Boolean);
+
             /** Debajo del vehículo: cuántas personas lleva y cómo se reparten. */
             function mostrarCapacidadDelVehiculo() {
-                const capacidad = Number(selectVehiculo.selectedOptions[0]?.dataset.capacidad || 0);
+                const cupo = capacidad();
 
-                if (!capacidad) {
+                if (!cupo) {
                     capacidadVehiculo.textContent = '';
                     return;
                 }
 
-                const personas = capacidad === 1 ? 'persona' : 'personas';
-                capacidadVehiculo.textContent = capacidad === 1
+                capacidadVehiculo.textContent = cupo === 1
                     ? 'Capacidad: 1 persona (solo el conductor: no admite ayudantes)'
-                    : `Capacidad: ${capacidad} ${personas} (1 conductor + ${capacidad - 1} ${capacidad - 1 === 1 ? 'ayudante' : 'ayudantes'})`;
+                    : `Capacidad: ${cupo} personas (1 conductor + ${cupo - 1} ${cupo - 1 === 1 ? 'ayudante' : 'ayudantes'})`;
             }
 
-            /** Cuenta conductor + ayudantes marcados y lo compara con la capacidad del vehículo. */
+            /** Cuenta conductor + ayudantes elegidos y lo compara con la capacidad del vehículo. */
             function actualizarResumen() {
-                const marcados = [...ayudantes()].filter((c) => c.checked).length;
-                const capacidad = Number(selectVehiculo.selectedOptions[0]?.dataset.capacidad || 0);
+                const marcados = ayudantesElegidos().length;
+                const cupo = capacidad();
                 const personas = marcados + 1;
 
                 resumen.classList.remove('text-danger');
                 if (marcados === 0) {
                     resumen.textContent = 'Selecciona al menos un ayudante.';
-                } else if (capacidad && personas > capacidad) {
-                    resumen.textContent = `${personas} personas con el conductor: el vehículo solo admite ${capacidad}.`;
+                } else if (cupo && personas > cupo) {
+                    resumen.textContent = `${personas} personas con el conductor: el vehículo solo admite ${cupo}.`;
                     resumen.classList.add('text-danger');
                 } else {
-                    resumen.textContent = capacidad
-                        ? `${personas} de ${capacidad} personas con el conductor.`
+                    resumen.textContent = cupo
+                        ? `${personas} de ${cupo} personas con el conductor.`
                         : `${marcados} ayudante(s) seleccionado(s).`;
                 }
             }
 
+            /**
+             * Un campo por ayudante: tantos como caben en el vehículo (capacidad menos el conductor). Se vuelven a
+             * llenar con los ya elegidos; los que no quepan se devuelven para avisar.
+             */
+            function reconstruirCamposDeAyudantes(elegidos) {
+                zonaAyudantes.replaceChildren();
+                selectoresAyudantes = [];
+
+                const cupo = capacidad();
+
+                if (!cupo) {
+                    zonaAyudantes.appendChild(Object.assign(document.createElement('div'), {
+                        className: 'small texto-suave',
+                        textContent: 'Elige el vehículo para saber cuántos ayudantes caben.',
+                    }));
+                    return elegidos;
+                }
+
+                if (cupo === 1) {
+                    zonaAyudantes.appendChild(Object.assign(document.createElement('div'), {
+                        className: 'small text-danger',
+                        textContent: 'Este vehículo solo lleva al conductor: no admite ayudantes. Elige otro vehículo.',
+                    }));
+                    return elegidos;
+                }
+
+                for (let numero = 1; numero <= cupo - 1; numero++) {
+                    const selector = crearSelector({
+                        titulo: `Ayudante ${numero}${numero === 1 ? ' *' : ''}`,
+                        campo: 'ayudantes[]',
+                        placeholder: 'Buscar ayudante por nombre, apellido o DNI...',
+                        rol: 'Ayudante',
+                        // No se ofrece a quien ya está en otro campo de ayudante
+                        opciones: () => disponibles.ayudantes.filter((ayudante) => !ayudantesElegidos().some((elegido) => elegido.id === ayudante.id)),
+                    });
+                    selector.bloquear(!hayTurnoYDias());
+                    selectoresAyudantes.push(selector);
+                    zonaAyudantes.appendChild(selector.raiz);
+                }
+
+                elegidos.slice(0, cupo - 1).forEach((ayudante, indice) => selectoresAyudantes[indice].poner(ayudante));
+
+                return elegidos.slice(cupo - 1);
+            }
+
             function vaciarPersonal(mensaje) {
-                selectConductor.replaceChildren(new Option('Seleccione un conductor', ''));
-                selectConductor.disabled = true;
-                const vacio = document.createElement('span');
-                vacio.className = 'small texto-suave';
-                vacio.textContent = 'Se mostrarán al elegir el turno y los días.';
-                cajaAyudantes.replaceChildren(vacio);
+                disponibles = { conductores: [], ayudantes: [] };
+                selectorConductor.poner(null);
+                selectorConductor.bloquear(true);
+                reconstruirCamposDeAyudantes([]);
                 texto(aviso, mensaje);
                 actualizarResumen();
             }
 
-            /** Pinta las listas con el personal disponible y conserva lo que estaba elegido si sigue disponible. */
+            /** Carga las listas con el personal disponible y conserva lo que estaba elegido si sigue disponible. */
             function pintarPersonal(datos) {
-                const conductorAnterior = String(selectConductor.value || seleccion.conductor || '');
-                const ayudantesAnteriores = new Set([...[...ayudantes()].filter((c) => c.checked).map((c) => Number(c.value)), ...seleccion.ayudantes]);
-                const nombresAnteriores = new Map([
-                    ...[...selectConductor.options].filter((o) => o.value).map((o) => [Number(o.value), o.textContent]),
-                    ...[...ayudantes()].map((c) => [Number(c.value), c.nextElementSibling.textContent]),
+                const conductorAnterior = selectorConductor.valor() ?? (seleccion.conductor ? Number(seleccion.conductor) : null);
+                const ayudantesAnteriores = [...new Set([...ayudantesElegidos().map((a) => a.id), ...seleccion.ayudantes])];
+                const nombres = new Map([
+                    ...disponibles.conductores.map((c) => [c.id, c.nombre]),
+                    ...disponibles.ayudantes.map((a) => [a.id, a.nombre]),
+                    ...ayudantesElegidos().map((a) => [a.id, a.nombre]),
+                    ...(selectorConductor.elegido() ? [[selectorConductor.elegido().id, selectorConductor.elegido().nombre]] : []),
                 ]);
 
-                selectConductor.replaceChildren(new Option('Seleccione un conductor', ''));
-                datos.conductores.forEach((c) => selectConductor.add(new Option(`${c.nombre} (DNI ${c.dni})`, c.id)));
-                selectConductor.disabled = false;
-                selectConductor.value = datos.conductores.some((c) => String(c.id) === conductorAnterior) ? conductorAnterior : '';
+                disponibles = datos;
+                selectorConductor.bloquear(false);
 
-                cajaAyudantes.replaceChildren();
-                datos.ayudantes.forEach((a) => {
-                    const fila = document.createElement('div');
-                    fila.className = 'form-check';
+                const conductor = datos.conductores.find((c) => c.id === conductorAnterior) ?? null;
+                selectorConductor.poner(conductor);
 
-                    const casilla = document.createElement('input');
-                    casilla.type = 'checkbox';
-                    casilla.className = 'form-check-input check-ayudante';
-                    casilla.name = 'ayudantes[]';
-                    casilla.value = a.id;
-                    casilla.id = `ayudante_${a.id}`;
-                    casilla.checked = ayudantesAnteriores.has(a.id);
+                const vigentes = ayudantesAnteriores.map((id) => datos.ayudantes.find((a) => a.id === id)).filter(Boolean);
+                const sobrantes = reconstruirCamposDeAyudantes(vigentes);
 
-                    const etiqueta = document.createElement('label');
-                    etiqueta.className = 'form-check-label small';
-                    etiqueta.htmlFor = casilla.id;
-                    etiqueta.textContent = `${a.nombre} (DNI ${a.dni})`;
-
-                    fila.append(casilla, etiqueta);
-                    cajaAyudantes.appendChild(fila);
-                });
-
-                if (datos.ayudantes.length === 0) {
-                    const vacio = document.createElement('span');
-                    vacio.className = 'small text-danger';
-                    vacio.textContent = 'No hay ayudantes disponibles para ese turno y esos días.';
-                    cajaAyudantes.appendChild(vacio);
-                }
-
-                // Quienes estaban elegidos y ya no están disponibles se avisan, no se quitan en silencio
+                // Quienes estaban elegidos y ya no pueden quedar se avisan, no se quitan en silencio
                 const quitados = [];
-                if (conductorAnterior && selectConductor.value === '') {
-                    quitados.push(nombresAnteriores.get(Number(conductorAnterior)) ?? 'el conductor');
-                }
-                ayudantesAnteriores.forEach((id) => {
-                    if (!datos.ayudantes.some((a) => a.id === id)) quitados.push(nombresAnteriores.get(id) ?? 'un ayudante');
-                });
+                if (conductorAnterior && !conductor) quitados.push(nombres.get(conductorAnterior) ?? 'el conductor');
+                ayudantesAnteriores.filter((id) => !datos.ayudantes.some((a) => a.id === id)).forEach((id) => quitados.push(nombres.get(id) ?? 'un ayudante'));
 
                 seleccion = { conductor: null, ayudantes: [] };
 
                 if (quitados.length > 0) {
                     texto(aviso, `Se quitó a ${quitados.join(', ')} porque no está disponible para ese turno y esos días.`, 'text-warning-emphasis');
+                } else if (sobrantes.length > 0) {
+                    texto(aviso, `Se quitó a ${sobrantes.map((a) => a.nombre).join(', ')} porque no caben en el vehículo.`, 'text-warning-emphasis');
                 } else {
                     texto(aviso, `Disponibles para esos días y ese turno: ${datos.conductores.length} ${datos.conductores.length === 1 ? 'conductor' : 'conductores'} y ${datos.ayudantes.length} ${datos.ayudantes.length === 1 ? 'ayudante' : 'ayudantes'}.`, 'text-success');
                 }
@@ -390,9 +540,7 @@
 
             /** Pide al servidor el personal disponible para el turno y los días elegidos. */
             async function cargarDisponibles() {
-                const dias = diasElegidos();
-
-                if (!selectTurno.value || dias.length === 0) {
+                if (!hayTurnoYDias()) {
                     vaciarPersonal('Elige el turno y al menos un día para ver el personal disponible.');
                     return;
                 }
@@ -401,7 +549,7 @@
                 texto(aviso, 'Buscando personal disponible…');
 
                 const consulta = new URLSearchParams({ turno_id: selectTurno.value });
-                dias.forEach((dia) => consulta.append('dias[]', dia));
+                diasElegidos().forEach((dia) => consulta.append('dias[]', dia));
                 const grupoId = formulario.elements['registro_id']?.value;
                 if (grupoId) consulta.set('grupo_id', grupoId);
 
@@ -420,20 +568,34 @@
                 espera = setTimeout(cargarDisponibles, 200);
             }
 
+            selectorConductor = crearSelector({
+                titulo: null,
+                campo: 'conductor_id',
+                placeholder: 'Escriba nombre, apellido o DNI para buscar conductores...',
+                rol: 'Conductor',
+                opciones: () => disponibles.conductores,
+            });
+            zonaConductor.appendChild(selectorConductor.raiz);
+
             modal.addEventListener('change', (evento) => {
-                if (evento.target.matches('.check-ayudante') || evento.target === selectVehiculo) {
+                if (evento.target.name === 'ayudantes[]' || evento.target === selectVehiculo) {
                     actualizarResumen();
                 }
                 if (evento.target === selectVehiculo) {
                     mostrarCapacidadDelVehiculo();
+                    const sobrantes = reconstruirCamposDeAyudantes(ayudantesElegidos());
+                    if (sobrantes.length > 0) {
+                        texto(aviso, `Se quitó a ${sobrantes.map((a) => a.nombre).join(', ')} porque no caben en el vehículo.`, 'text-warning-emphasis');
+                    }
+                    actualizarResumen();
                 }
                 if (evento.target === selectTurno || evento.target.matches('.check-dia')) {
                     programarCarga();
                 }
             });
 
-            // El modal genérico no rellena grupos de casillas: los días se marcan aquí, ya sea al crear (vacíos) o al
-            // editar (los del registro), y con ellos se carga el personal disponible. El setTimeout deja que el modal termine antes.
+            // El modal genérico no rellena grupos de casillas ni estos buscadores: los días se marcan aquí, ya sea al crear
+            // (vacíos) o al editar (los del registro), y con ellos se carga el personal disponible. El setTimeout deja que el modal termine antes.
             document.addEventListener('click', (evento) => {
                 const boton = evento.target.closest('[data-crear="modalGrupo"], [data-editar="modalGrupo"]');
                 if (!boton) return;
@@ -441,16 +603,30 @@
                 const registro = boton.dataset.registro ? JSON.parse(boton.dataset.registro) : {};
                 setTimeout(() => {
                     modal.querySelectorAll('.check-dia').forEach((c) => { c.checked = (registro.dias_semana ?? []).includes(c.value); });
+                    selectorConductor.poner(null);
+                    reconstruirCamposDeAyudantes([]);
                     seleccion = { conductor: registro.conductor_id ?? null, ayudantes: (registro.ayudantes ?? []).map(Number) };
                     mostrarCapacidadDelVehiculo();
                     cargarDisponibles();
                 }, 0);
             });
 
+            // Sin conductor o sin ayudantes no se envía el formulario
+            formulario.addEventListener('submit', (evento) => {
+                if (selectorConductor.valor() === null) {
+                    evento.preventDefault();
+                    texto(aviso, 'Elige un conductor.', 'text-danger');
+                } else if (ayudantesElegidos().length === 0) {
+                    evento.preventDefault();
+                    texto(aviso, 'Elige al menos un ayudante.', 'text-danger');
+                }
+            });
+
             mostrarCapacidadDelVehiculo();
 
             // Si el formulario volvió con errores, se repite la consulta con lo que ya estaba escrito
             if (modal.dataset.reabrir === '1') {
+                reconstruirCamposDeAyudantes([]);
                 cargarDisponibles();
             } else {
                 vaciarPersonal('Elige el turno y al menos un día para ver el personal disponible.');

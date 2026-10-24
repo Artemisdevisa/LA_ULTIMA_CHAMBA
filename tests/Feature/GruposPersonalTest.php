@@ -411,7 +411,7 @@ it('el formulario pide primero los días y después el personal, y muestra la ca
 
     $this->get(route('panel.grupos-personal.index'))
         ->assertOk()
-        ->assertSeeInOrder(['id="vehiculo_id"', 'capacidadVehiculo', 'Días de trabajo', 'avisoPersonal', 'id="conductor_id"', 'id="listaAyudantes"'], false)
+        ->assertSeeInOrder(['id="vehiculo_id"', 'capacidadVehiculo', 'Días de trabajo', 'avisoPersonal', 'zonaConductor', 'zonaAyudantes'], false)
         ->assertSee('(Capacidad: ', false)
         ->assertSee('grupos-personal\\/disponibles', false)
         ->assertSee('Elige el turno y al menos un día para ver el personal disponible.');
