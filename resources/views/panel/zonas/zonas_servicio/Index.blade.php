@@ -13,6 +13,16 @@
             z-index: 0;
         }
 
+        /* Modal de registrar/editar zona: casi todo el ancho de la pantalla y un mapa alto para dibujar con comodidad */
+        .modal-zona {
+            max-width: min(96vw, 1600px);
+        }
+
+        #mapaZona {
+            height: calc(100vh - 360px);
+            min-height: 440px;
+        }
+
         .mapa-zona.agregando,
         .mapa-zona.agregando .leaflet-grab {
             cursor: crosshair;
@@ -219,14 +229,14 @@
     </div>
 
     {{-- ============ MODAL: CREAR / EDITAR ZONA (con dibujo de perímetro) ============ --}}
-    <x-modal-crear-editar id="modalZona" titulo="Nueva Zona" titulo-editar="Editar Zona" tamano="modal-xl"
+    <x-modal-crear-editar id="modalZona" titulo="Nueva Zona" titulo-editar="Editar Zona" tamano="modal-xl modal-zona modal-dialog-scrollable"
                 :accion="route('panel.zonas.zonas-servicio.store')"
                 :base="route('panel.zonas.zonas-servicio.index')">
 
         <div class="row g-4">
 
             {{-- Columna del formulario --}}
-            <div class="col-12 col-lg-5">
+            <div class="col-12 col-lg-4">
                 <div class="mb-3">
                     <label for="zona_nombre" class="form-label">Nombre de la zona <span class="text-danger">*</span></label>
                     <input type="text" class="form-control @error('nombre') is-invalid @enderror"
@@ -300,7 +310,7 @@
             </div>
 
             {{-- Columna del mapa --}}
-            <div class="col-12 col-lg-7">
+            <div class="col-12 col-lg-8">
                 <div class="d-flex flex-wrap gap-2 mb-2">
                     <button type="button" class="btn btn-sm btn-verde" id="zonaBtnEditar">
                         <i class="bi bi-pencil me-1"></i> <span>Editar perímetro</span>
@@ -324,7 +334,7 @@
                 </p>
                 <p class="small text-danger mb-0 @if (! $errors->has('coordenadas') && ! $errors->has('coordenadas.*')) d-none @endif" id="zonaAviso">
                     @if ($errors->has('coordenadas') || $errors->has('coordenadas.*'))
-                        Dibuja y guarda un perímetro de al menos 3 puntos.
+                        {{ $errors->first('coordenadas') ?: ($errors->first('coordenadas.*') ?: 'Dibuja y guarda un perímetro de al menos 3 puntos.') }}
                     @endif
                 </p>
 
@@ -336,7 +346,7 @@
                         </span>
                         <span class="badge bg-light text-dark border small" id="zonaContadorPuntos">0 puntos</span>
                     </div>
-                    <div class="table-responsive border rounded" style="max-height: 160px; overflow-y: auto;">
+                    <div class="table-responsive border rounded" style="max-height: 200px; overflow-y: auto;">
                         <table class="table table-sm table-hover align-middle mb-0 text-center" style="font-size: .8rem;">
                             <thead class="table-light sticky-top">
                                 <tr>
@@ -484,12 +494,14 @@
                 const tablaPuntosTbody = document.getElementById('zonaTablaPuntos');
                 const contadorPuntos = document.getElementById('zonaContadorPuntos');
 
-                const CENTRO_CHICLAYO = [-6.7714, -79.8409];
+                const CENTRO_JLO = [-6.7600, -79.8360];
                 const MINIMO_PUNTOS = 3;
 
                 // Puntos que el usuario había enviado si la validación del servidor falló.
                 const puntosAnteriores = @json(old('coordenadas', []));
                 const distritoAnterior = @json(old('distrito_id'));
+                const distritoPredeterminado = @json($distritoPredeterminado);
+                const rutaVerificarPerimetro = @json(route('panel.zonas.zonas-servicio.verificar-perimetro'));
                 const provincias = @json($provincias);
                 const distritosUbicacion = @json($distritosUbicacion);
                 let reabiertoPorError = modal.dataset.reabrir === '1';
@@ -637,20 +649,55 @@
                     selectDistrito.value = distrito.id;
                 }
 
+                const poligonosExistentes = {};
+                const ESTILO_GRIS = { color: '#6B7280', weight: 2, dashArray: '6 4', fillOpacity: .15 };
+                const ESTILO_CHOQUE = { color: '#DC2626', weight: 3, dashArray: null, fillOpacity: .35 };
+
                 /** Pinta en gris las demás zonas como referencia; no intercepta los clics del mapa. */
                 function dibujarExistentes() {
                     capaExistentes.clearLayers();
+                    Object.keys(poligonosExistentes).forEach((id) => delete poligonosExistentes[id]);
+
                     perimetrosExistentes
                         .filter((zona) => zona.id !== zonaEditadaId && zona.puntos.length >= MINIMO_PUNTOS)
                         .forEach((zona) => {
-                            L.polygon(zona.puntos, {
-                                color: '#6B7280',
-                                weight: 2,
-                                dashArray: '6 4',
-                                fillOpacity: .15,
-                                interactive: false,
-                            }).bindTooltip(Object.assign(document.createElement('span'), { textContent: zona.nombre }), { sticky: true }).addTo(capaExistentes);
+                            poligonosExistentes[zona.id] = L.polygon(zona.puntos, { ...ESTILO_GRIS, interactive: false })
+                                .bindTooltip(Object.assign(document.createElement('span'), { textContent: zona.nombre }), { sticky: true })
+                                .addTo(capaExistentes);
                         });
+                }
+
+                /** Marca en rojo las zonas con las que choca el perímetro; el resto vuelve a gris. */
+                function resaltarSuperpuestas(ids = []) {
+                    Object.entries(poligonosExistentes).forEach(([id, poligono]) => {
+                        poligono.setStyle(ids.includes(Number(id)) ? ESTILO_CHOQUE : ESTILO_GRIS);
+                    });
+                }
+
+                /** Pregunta al servidor si el perímetro se superpone con otras zonas; si falla la consulta, se deja pasar (el guardado vuelve a validar). */
+                async function verificarSuperposicion(lista) {
+                    botonEditar.disabled = true;
+                    try {
+                        const respuesta = await fetch(rutaVerificarPerimetro, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                Accept: 'application/json',
+                                'X-CSRF-TOKEN': formulario.querySelector('[name="_token"]').value,
+                            },
+                            body: JSON.stringify({
+                                zona_id: zonaEditadaId,
+                                coordenadas: lista.map(([lat, lng]) => ({ lat, lng })),
+                            }),
+                        });
+                        if (!respuesta.ok) return null;
+                        const resultado = await respuesta.json();
+                        return resultado.valido ? null : resultado;
+                    } catch (error) {
+                        return null;
+                    } finally {
+                        botonEditar.disabled = false;
+                    }
                 }
 
                 function actualizarControles() {
@@ -685,7 +732,7 @@
                     });
                 }
 
-                function alternarEdicion() {
+                async function alternarEdicion() {
                     if (!editando) {
                         editando = true;
                         agregando = true;
@@ -696,6 +743,15 @@
                             mostrarAviso(`Marca al menos ${MINIMO_PUNTOS} puntos para formar un perímetro.`);
                             return;
                         }
+
+                        const choque = await verificarSuperposicion(puntos);
+                        if (choque) {
+                            mostrarAviso(choque.mensaje);
+                            resaltarSuperpuestas(choque.zonas);
+                            return;
+                        }
+
+                        resaltarSuperpuestas([]);
                         puntosGuardados = puntos.map((p) => [...p]);
                         editando = false;
                         agregando = false;
@@ -711,7 +767,7 @@
                     if (mapa) {
                         return;
                     }
-                    mapa = L.map(elementoMapa).setView(CENTRO_CHICLAYO, 13);
+                    mapa = L.map(elementoMapa).setView(CENTRO_JLO, 14);
                     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                         maxZoom: 19,
                         attribution: '&copy; OpenStreetMap',
@@ -724,6 +780,7 @@
                             return;
                         }
                         puntos.push([evento.latlng.lat, evento.latlng.lng]);
+                        resaltarSuperpuestas([]);
                         mostrarAviso('');
                         dibujar();
                         actualizarControles();
@@ -783,7 +840,7 @@
                         puntosGuardados = [];
                     }
                     zonaEditadaId = registroPendiente?.id ?? null;
-                    seleccionarUbicacion(registroPendiente?.distrito_id ?? (reabiertoPorError ? distritoAnterior : null));
+                    seleccionarUbicacion(registroPendiente?.distrito_id ?? (reabiertoPorError ? distritoAnterior : distritoPredeterminado));
                     registroPendiente = null;
                     reabiertoPorError = false;
                     dibujarExistentes();
@@ -801,7 +858,7 @@
                     if (puntos.length > 0) {
                         mapa.fitBounds(L.latLngBounds(puntos), { padding: [30, 30] });
                     } else {
-                        mapa.setView(CENTRO_CHICLAYO, 13);
+                        mapa.setView(CENTRO_JLO, 14);
                     }
                 });
             })();
@@ -822,14 +879,14 @@
                 const tablaPuntos = document.getElementById('detZonaTablaPuntos');
                 const tituloModal = document.getElementById('detalleZonaTitulo');
 
-                const CENTRO_CHICLAYO = [-6.7714, -79.8409];
+                const CENTRO_JLO = [-6.7600, -79.8360];
                 let mapa = null;
                 let capaPoligono = null;
                 let zonaActual = null;
 
                 function iniciarMapa() {
                     if (mapa) return;
-                    mapa = L.map(elementoMapa).setView(CENTRO_CHICLAYO, 13);
+                    mapa = L.map(elementoMapa).setView(CENTRO_JLO, 13);
                     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                         maxZoom: 19,
                         attribution: '&copy; OpenStreetMap',
@@ -898,7 +955,7 @@
 
                         mapa.fitBounds(poligono.getBounds(), { padding: [30, 30] });
                     } else {
-                        mapa.setView(CENTRO_CHICLAYO, 13);
+                        mapa.setView(CENTRO_JLO, 13);
                     }
                 });
             })();
@@ -911,7 +968,7 @@
                 const elementoMapa = document.getElementById('mapaGeneralZonas');
                 const lista = document.getElementById('listaZonasMapa');
 
-                const CENTRO_CHICLAYO = [-6.7714, -79.8409];
+                const CENTRO_JLO = [-6.7600, -79.8360];
                 const COLORES = ['#16A34A', '#2563EB', '#D97706', '#9333EA', '#DC2626', '#0891B2', '#DB2777', '#65A30D'];
 
                 let mapa = null;
@@ -940,7 +997,7 @@
                 }
 
                 function iniciarMapa() {
-                    mapa = L.map(elementoMapa).setView(CENTRO_CHICLAYO, 12);
+                    mapa = L.map(elementoMapa).setView(CENTRO_JLO, 12);
                     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                         maxZoom: 19,
                         attribution: '&copy; OpenStreetMap',

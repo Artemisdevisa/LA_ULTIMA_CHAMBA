@@ -51,6 +51,28 @@ class ZonaController extends Controller
             'departamentos' => Departamento::orderBy('nombre')->get(['id', 'nombre']),
             'provincias' => Provincia::orderBy('nombre')->get(['id', 'nombre', 'departamento_id']),
             'distritosUbicacion' => Distrito::orderBy('nombre')->get(['id', 'nombre', 'provincia_id']),
+            'distritoPredeterminado' => $this->distritoPredeterminado(),
+        ]);
+    }
+
+    /**
+     * Avisa, apenas se termina de dibujar un perímetro, si se superpone con otras zonas.
+     */
+    public function verificarPerimetro(Request $request): JsonResponse
+    {
+        $datos = $request->validate([
+            'zona_id' => ['nullable', 'integer'],
+            'coordenadas' => ['required', 'array', 'min:3'],
+            'coordenadas.*.lat' => ['required', 'numeric', 'between:'.self::LATITUD_PERU[0].','.self::LATITUD_PERU[1]],
+            'coordenadas.*.lng' => ['required', 'numeric', 'between:'.self::LONGITUD_PERU[0].','.self::LONGITUD_PERU[1]],
+        ]);
+
+        $choques = $this->zonasQueSuperponen($datos['coordenadas'], $datos['zona_id'] ?? null);
+
+        return response()->json([
+            'valido' => $choques->isEmpty(),
+            'mensaje' => $choques->isEmpty() ? null : $this->mensajeDeSuperposicion($choques->pluck('nombre')->all()),
+            'zonas' => $choques->pluck('id')->values(),
         ]);
     }
 
@@ -101,6 +123,7 @@ class ZonaController extends Controller
     {
         $datos = $request->validate($this->reglas($request));
         $this->validarPerimetro($datos['coordenadas']);
+        $this->validarSinSuperposicion($datos['coordenadas']);
 
         $zona = DB::transaction(function () use ($datos) {
             $zona = Zona::create([
@@ -134,6 +157,7 @@ class ZonaController extends Controller
     {
         $datos = $request->validate($this->reglas($request, $zona));
         $this->validarPerimetro($datos['coordenadas']);
+        $this->validarSinSuperposicion($datos['coordenadas'], $zona->id);
 
         DB::transaction(function () use ($zona, $datos) {
             $zona->update([
@@ -172,6 +196,8 @@ class ZonaController extends Controller
             return response()->json([
                 'mensaje' => 'Estado actualizado correctamente.',
                 'estado' => (bool) $zona->estado,
+                // El componente <x-badge-estado> lee esta clave para repintar la etiqueta
+                'activo' => (bool) $zona->estado,
             ]);
         }
 
@@ -302,6 +328,65 @@ class ZonaController extends Controller
                 'coordenadas' => 'El perímetro no encierra un área válida: los puntos no pueden estar en línea recta ni repetidos.',
             ]);
         }
+    }
+
+    /**
+     * Las zonas no pueden superponerse: el perímetro nuevo no puede compartir superficie con el de otra zona
+     * (compartir un borde sí se permite).
+     *
+     * @param  array<int, array{lat: float, lng: float}>  $coordenadas
+     */
+    private function validarSinSuperposicion(array $coordenadas, ?int $zonaId = null): void
+    {
+        $choques = $this->zonasQueSuperponen($coordenadas, $zonaId);
+
+        if ($choques->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'coordenadas' => $this->mensajeDeSuperposicion($choques->pluck('nombre')->all()),
+            ]);
+        }
+    }
+
+    /**
+     * Zonas ya registradas (menos la que se está editando) con las que choca el perímetro.
+     *
+     * @param  array<int, array{lat: float, lng: float}>  $coordenadas
+     * @return \Illuminate\Support\Collection<int, Zona>
+     */
+    private function zonasQueSuperponen(array $coordenadas, ?int $zonaId): \Illuminate\Support\Collection
+    {
+        $nuevo = collect($coordenadas)->values()->map(fn ($punto) => [(float) $punto['lat'], (float) $punto['lng']])->all();
+
+        return Zona::with(['coordenadas' => fn ($consulta) => $consulta->orderBy('orden_punto')])
+            ->when($zonaId, fn ($consulta) => $consulta->where('id', '!=', $zonaId))
+            ->get()
+            ->filter(fn (Zona $zona) => Zona::perimetrosSeSuperponen(
+                $nuevo,
+                $zona->coordenadas->map(fn ($punto) => [(float) $punto->latitud, (float) $punto->longitud])->all(),
+            ))
+            ->values();
+    }
+
+    /**
+     * @param  array<int, string>  $nombres
+     */
+    private function mensajeDeSuperposicion(array $nombres): string
+    {
+        $lista = collect($nombres)->take(3)->map(fn (string $nombre) => "«{$nombre}»")->implode(', ');
+        $resto = count($nombres) - 3;
+
+        return 'El perímetro se superpone con '.(count($nombres) === 1 ? 'la zona ' : 'las zonas ').$lista
+            .($resto > 0 ? " y {$resto} más" : '').'. Las zonas no pueden superponerse: ajusta los puntos.';
+    }
+
+    /**
+     * Distrito que se propone al registrar una zona: el proyecto es para José Leonardo Ortiz (Chiclayo, Lambayeque).
+     */
+    private function distritoPredeterminado(): ?int
+    {
+        return Distrito::where('nombre', 'like', '%Leonardo Ortiz%')
+            ->whereHas('provincia', fn ($consulta) => $consulta->where('nombre', 'Chiclayo'))
+            ->value('id');
     }
 
     /**

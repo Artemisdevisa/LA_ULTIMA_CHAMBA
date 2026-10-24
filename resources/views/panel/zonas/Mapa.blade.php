@@ -55,10 +55,10 @@
             const elementoMapa = document.getElementById('mapaGeneralZonas');
             const lista = document.getElementById('listaZonasMapa');
 
-            const CENTRO_CHICLAYO = [-6.7714, -79.8409];
+            const CENTRO_JLO = [-6.7600, -79.8360];
             const COLORES = ['#16A34A', '#2563EB', '#D97706', '#9333EA', '#DC2626', '#0891B2', '#DB2777', '#65A30D'];
 
-            const mapa = L.map(elementoMapa).setView(CENTRO_CHICLAYO, 12);
+            const mapa = L.map(elementoMapa).setView(CENTRO_JLO, 12);
             L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 19,
                 attribution: '&copy; OpenStreetMap',

@@ -126,6 +126,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::resource('zonas-servicio', ZonaController::class)
             ->only(['index', 'show', 'store', 'update', 'destroy'])
             ->parameters(['zonas-servicio' => 'zona']);
+        Route::post('/zonas-servicio/verificar-perimetro', [ZonaController::class, 'verificarPerimetro'])->name('zonas-servicio.verificar-perimetro');
         Route::patch('/zonas-servicio/{zona}/estado', [ZonaController::class, 'cambiarEstado'])->name('zonas-servicio.estado');
     });
 

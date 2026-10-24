@@ -355,7 +355,7 @@ it('rechaza dos zonas con el mismo nombre en el mismo distrito', function () {
 it('permite el mismo nombre de zona en distritos distintos', function () {
     $this->post(route('panel.zonas.zonas-servicio.store'), ['distrito_id' => Distrito::factory()->create()->id, 'nombre' => 'Centro', 'coordenadas' => perimetroDeEjemplo()])
         ->assertSessionHasNoErrors();
-    $this->post(route('panel.zonas.zonas-servicio.store'), ['distrito_id' => Distrito::factory()->create()->id, 'nombre' => 'Centro', 'coordenadas' => perimetroDeEjemplo()])
+    $this->post(route('panel.zonas.zonas-servicio.store'), ['distrito_id' => Distrito::factory()->create()->id, 'nombre' => 'Centro', 'coordenadas' => perimetroDeEjemplo(-6.80, -79.90)])
         ->assertSessionHasNoErrors();
 });
 
