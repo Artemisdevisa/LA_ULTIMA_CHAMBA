@@ -26,6 +26,7 @@ class GrupoPersonal extends Model
         'vehiculo_id',
         'conductor_id',
         'dias_semana',
+        'activo',
     ];
 
     /**
@@ -35,6 +36,7 @@ class GrupoPersonal extends Model
     {
         return [
             'dias_semana' => 'array',
+            'activo' => 'boolean',
         ];
     }
 

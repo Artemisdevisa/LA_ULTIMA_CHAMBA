@@ -271,3 +271,37 @@ it('el botón editar de la programación lleva el grupo del que salió', functio
         ->assertOk()
         ->assertSee("grupo_personal_id&quot;:{$grupo->id}", false);
 });
+
+// Grupos inactivos ------------------------------------------------------------------------
+
+it('la programación no ofrece los grupos inactivos', function () {
+    GrupoPersonal::factory()->create(['nombre' => 'Grupo Activo']);
+    GrupoPersonal::factory()->create(['nombre' => 'Grupo Apagado', 'activo' => false]);
+
+    $this->get(route('panel.programaciones.index'))
+        ->assertOk()
+        ->assertSee('Grupo Activo')
+        ->assertDontSee('Grupo Apagado');
+});
+
+it('no se puede programar con un grupo inactivo', function () {
+    $inactivo = GrupoPersonal::factory()->create(['activo' => false]);
+
+    $this->post(route('panel.programaciones.store'), datosParaProgramar(['grupo_personal_id' => $inactivo->id]))
+        ->assertSessionHasErrors(['grupo_personal_id' => 'El grupo seleccionado está inactivo.']);
+
+    expect(Programacion::count())->toBe(0);
+});
+
+it('una programación que ya venía de un grupo que luego se desactivó se puede seguir editando', function () {
+    $grupo = GrupoPersonal::factory()->create();
+    $datos = datosParaProgramar(['grupo_personal_id' => $grupo->id]);
+    $this->post(route('panel.programaciones.store'), $datos)->assertSessionHasNoErrors();
+    $programacion = Programacion::firstOrFail();
+
+    $grupo->update(['activo' => false]);
+
+    $this->put(route('panel.programaciones.update', $programacion), $datos)->assertSessionHasNoErrors();
+
+    $this->get(route('panel.programaciones.index'))->assertOk()->assertSee($grupo->nombre);
+});

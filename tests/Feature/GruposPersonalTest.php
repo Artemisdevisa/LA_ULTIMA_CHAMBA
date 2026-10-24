@@ -416,3 +416,68 @@ it('el formulario pide primero los días y después el personal, y muestra la ca
         ->assertSee('grupos-personal\\/disponibles', false)
         ->assertSee('Elige el turno y al menos un día para ver el personal disponible.');
 });
+
+// Estado del grupo y fecha de creación -----------------------------------------------
+
+it('un grupo nuevo nace activo y la lista muestra su estado y su fecha de creación', function () {
+    $this->post(route('panel.grupos-personal.store'), datosDeGrupo())->assertSessionHasNoErrors();
+
+    $grupo = GrupoPersonal::firstOrFail();
+
+    expect($grupo->activo)->toBeTrue();
+
+    $this->get(route('panel.grupos-personal.index'))
+        ->assertOk()
+        ->assertSee('Estado')
+        ->assertSee('Creado')
+        ->assertSee('Activo')
+        ->assertSee($grupo->created_at->format('d/m/Y'));
+});
+
+it('alterna el estado del grupo', function () {
+    $grupo = GrupoPersonal::factory()->create();
+
+    $this->patchJson(route('panel.grupos-personal.estado', $grupo))->assertOk()->assertJson(['activo' => false]);
+    $this->patchJson(route('panel.grupos-personal.estado', $grupo))->assertOk()->assertJson(['activo' => true]);
+});
+
+it('un grupo inactivo no ocupa a su personal: otro grupo puede usarlo en el mismo turno y días', function () {
+    $inactivo = GrupoPersonal::factory()->create(['dias_semana' => ['Lunes', 'Martes'], 'activo' => false]);
+
+    expect(idsDe(consultarDisponibles($inactivo->turno_id, ['Lunes']), 'conductores'))->toContain($inactivo->conductor_id);
+
+    $this->post(route('panel.grupos-personal.store'), datosDeGrupo([
+        'turno_id' => $inactivo->turno_id,
+        'dias_semana' => ['Lunes'],
+        'conductor_id' => $inactivo->conductor_id,
+    ]))->assertSessionHasNoErrors();
+});
+
+it('no deja activar un grupo cuyo personal ya está en otro grupo activo con días en común', function () {
+    $inactivo = GrupoPersonal::factory()->create(['nombre' => 'Grupo Viejo', 'dias_semana' => ['Lunes'], 'activo' => false]);
+
+    $this->post(route('panel.grupos-personal.store'), datosDeGrupo([
+        'nombre' => 'Grupo Nuevo',
+        'turno_id' => $inactivo->turno_id,
+        'dias_semana' => ['Lunes'],
+        'conductor_id' => $inactivo->conductor_id,
+    ]))->assertSessionHasNoErrors();
+
+    $this->patchJson(route('panel.grupos-personal.estado', $inactivo))
+        ->assertStatus(422)
+        ->assertJsonPath('message', fn (string $mensaje) => str_contains($mensaje, 'No se puede activar') && str_contains($mensaje, 'Grupo Nuevo'));
+
+    expect($inactivo->refresh()->activo)->toBeFalse();
+});
+
+it('deja activar un grupo cuyo personal sigue libre', function () {
+    $inactivo = GrupoPersonal::factory()->create(['activo' => false]);
+
+    $this->patchJson(route('panel.grupos-personal.estado', $inactivo))->assertOk()->assertJson(['activo' => true]);
+});
+
+it('sin json, el cambio de estado vuelve con mensaje', function () {
+    $grupo = GrupoPersonal::factory()->create();
+
+    $this->patch(route('panel.grupos-personal.estado', $grupo))->assertSessionHas('exito', 'Grupo desactivado correctamente.');
+});

@@ -209,6 +209,7 @@ it('sugiere reemplazar al conductor con otro conductor libre en todas las fechas
         'por_id' => $reemplazo->id,
         'rol' => 'conductor',
         'texto' => 'Reemplazar a Segundo Manuel Huamán Prueba con Carlos Guerrero Prueba',
+        'por_nombre' => 'Carlos Guerrero Prueba',
     ]]);
 });
 
@@ -309,4 +310,22 @@ it('la pantalla muestra las sugerencias y avisa cuando los datos cambian', funct
         ->assertSee('Hay errores que corregir:')
         ->assertSee('Sugerencias:')
         ->assertSee('Los datos han cambiado. Valida la disponibilidad nuevamente.');
+});
+
+it('la sugerencia sin reemplazo posible no trae nombre para aplicar', function () {
+    $conductor = personalLibre('Conductor', 'Segundo Manuel', 'Huamán');
+    vacacionAprobada($conductor, '2031-07-22', '2031-07-22');
+
+    $sugerencia = validarDisponibilidad(solicitudDeProgramacion($conductor, [personalLibre('Ayudante', 'Rosa', 'Flores')]))->json('sugerencias.0');
+
+    expect($sugerencia['por_id'])->toBeNull()->and($sugerencia['por_nombre'])->toBeNull();
+});
+
+it('la pantalla ofrece aplicar cada sugerencia y muestra el resumen del grupo', function () {
+    $this->get(route('panel.programaciones.index'))
+        ->assertOk()
+        ->assertSee('Aplicar')
+        ->assertSee('aplicarSugerencia', false)
+        ->assertSee('id="resumenGrupo"', false)
+        ->assertSee('data-resumen="vehiculo"', false);
 });

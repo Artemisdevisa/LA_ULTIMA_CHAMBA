@@ -49,6 +49,8 @@
                         <th scope="col">Días</th>
                         <th scope="col">Conductor</th>
                         <th scope="col">Ayudantes</th>
+                        <th scope="col">Estado</th>
+                        <th scope="col">Creado</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
@@ -87,6 +89,13 @@
                                 </div>
                             </td>
                             <td>
+                                <x-badge-estado :ruta="route('panel.grupos-personal.estado', $grupo)" :activo="$grupo->activo" />
+                            </td>
+                            <td class="small">
+                                {{ $grupo->created_at?->format('d/m/Y') ?? '—' }}
+                                <div class="texto-suave">{{ $grupo->created_at?->format('H:i') }}</div>
+                            </td>
+                            <td>
                                 <div class="d-flex gap-2 justify-content-end">
                                     <x-boton-editar modal="modalGrupo" :registro="[
                                         'id' => $grupo->id,
@@ -106,7 +115,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="text-center texto-suave py-4">No hay grupos de personal registrados.</td>
+                            <td colspan="10" class="text-center texto-suave py-4">No hay grupos de personal registrados.</td>
                         </tr>
                     @endforelse
                 </tbody>

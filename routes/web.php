@@ -154,6 +154,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
     Route::get('/programacion', fn () => redirect()->route('panel.programaciones.index'))->name('programacion');
 
     Route::get('/grupos-personal/disponibles', [GrupoPersonalController::class, 'disponibles'])->name('grupos-personal.disponibles');
+    Route::patch('/grupos-personal/{grupoPersonal}/estado', [GrupoPersonalController::class, 'cambiarEstado'])->name('grupos-personal.estado');
     Route::resource('grupos-personal', GrupoPersonalController::class)
         ->only(['index', 'store', 'update', 'destroy'])
         ->parameters(['grupos-personal' => 'grupoPersonal']);

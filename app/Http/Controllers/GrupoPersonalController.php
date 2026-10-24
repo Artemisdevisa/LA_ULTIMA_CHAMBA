@@ -113,6 +113,38 @@ class GrupoPersonalController extends Controller
         return redirect()->route('panel.grupos-personal.index')->with('exito', 'Grupo de personal actualizado correctamente.');
     }
 
+    /**
+     * Activa o desactiva el grupo. Al activarlo se comprueba que su personal no esté ya en otro grupo activo
+     * del mismo turno con algún día en común (mientras estuvo inactivo, esa gente pudo quedar en otro grupo).
+     */
+    public function cambiarEstado(Request $request, GrupoPersonal $grupoPersonal): RedirectResponse|JsonResponse
+    {
+        if (! $grupoPersonal->activo) {
+            $ocupados = $this->ocupadosEnOtrosGrupos($grupoPersonal->turno_id, (array) $grupoPersonal->dias_semana, $grupoPersonal->id);
+            $miembros = [$grupoPersonal->conductor_id, ...$grupoPersonal->ayudantes()->pluck('personal.id')->all()];
+            $enConflicto = array_values(array_filter($miembros, fn (int $id) => isset($ocupados[$id])));
+
+            if ($enConflicto !== []) {
+                $detalle = collect($enConflicto)->take(3)
+                    ->map(fn (int $id) => Personal::withTrashed()->find($id)->nombre_legible.' (en «'.$ocupados[$id].'»)')
+                    ->implode(', ');
+                $mensaje = "No se puede activar: {$detalle} ya está en otro grupo activo del mismo turno con días en común.";
+
+                return $request->wantsJson()
+                    ? response()->json(['message' => $mensaje], 422)
+                    : back()->with('error', $mensaje);
+            }
+        }
+
+        $grupoPersonal->update(['activo' => ! $grupoPersonal->activo]);
+
+        if ($request->wantsJson()) {
+            return response()->json(['activo' => $grupoPersonal->activo]);
+        }
+
+        return back()->with('exito', $grupoPersonal->activo ? 'Grupo activado correctamente.' : 'Grupo desactivado correctamente.');
+    }
+
     public function destroy(GrupoPersonal $grupoPersonal): RedirectResponse
     {
         $grupoPersonal->delete();
@@ -131,6 +163,7 @@ class GrupoPersonalController extends Controller
         $ocupados = [];
 
         GrupoPersonal::with('ayudantes:id')
+            ->where('activo', true)
             ->where('turno_id', $turnoId)
             ->when($grupoId, fn ($consulta) => $consulta->where('id', '!=', $grupoId))
             ->get()

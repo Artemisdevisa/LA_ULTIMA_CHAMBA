@@ -65,7 +65,11 @@ class ProgramacionController extends Controller
             ->ordenado()->get();
 
         $turnos = Turno::orderBy('hora_inicio')->get();
-        $grupos = GrupoPersonal::with(['ayudantes', 'turno', 'zona', 'vehiculo', 'conductor'])->orderBy('nombre')->get();
+        // Solo grupos activos (más el que ya usa alguna programación de la página, para poder editarla)
+        $grupos = GrupoPersonal::with(['ayudantes', 'turno', 'zona', 'vehiculo', 'conductor'])
+            ->where(fn ($consulta) => $consulta->where('activo', true)->orWhereIn('id', $programaciones->pluck('grupo_personal_id')->filter()))
+            ->orderBy('nombre')
+            ->get();
         $zonas = Zona::where('estado', true)->orWhereIn('id', $programaciones->pluck('zona_id'))->orderBy('nombre')->get();
 
         return view('panel.programaciones.Index', compact(
@@ -449,6 +453,13 @@ class ProgramacionController extends Controller
         $validador = Validator::make($request->all(), $reglas, $mensajes);
 
         $validador->after(function ($validador) use ($request, $programacion) {
+            // Un grupo inactivo no se usa para programar (salvo que la programación ya viniera de él)
+            $grupo = $request->filled('grupo_personal_id') ? GrupoPersonal::find($request->input('grupo_personal_id')) : null;
+
+            if ($grupo && ! $grupo->activo && $programacion?->grupo_personal_id !== $grupo->id) {
+                $validador->errors()->add('grupo_personal_id', 'El grupo seleccionado está inactivo.');
+            }
+
             $turnoId = $request->input('turno_id');
             $fechaInicio = $request->input('fecha_inicio');
             $fechaTermino = $request->input('fecha_termino');
@@ -722,6 +733,7 @@ class ProgramacionController extends Controller
                 'texto' => $candidato
                     ? "Reemplazar a {$nombre} con {$candidato->nombre_legible}"
                     : 'No hay '.($funcion === 'Conductor' ? 'conductores' : 'ayudantes')." libres en todas esas fechas para reemplazar a {$nombre}",
+                'por_nombre' => $candidato?->nombre_legible,
             ];
         }
 

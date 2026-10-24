@@ -258,6 +258,16 @@
                 </div>
             </div>
 
+            {{-- Resumen del grupo elegido: lo que trae de plantilla, tal como está en el formulario --}}
+            <div class="col-12 d-none" id="resumenGrupo">
+                <div class="row g-2 bg-light border rounded p-2 small">
+                    <div class="col-6 col-md-3"><span class="texto-suave d-block">Grupo</span><strong data-resumen="grupo">—</strong></div>
+                    <div class="col-6 col-md-3"><span class="texto-suave d-block">Zona</span><strong data-resumen="zona">—</strong></div>
+                    <div class="col-6 col-md-3"><span class="texto-suave d-block">Turno</span><strong data-resumen="turno">—</strong></div>
+                    <div class="col-6 col-md-3"><span class="texto-suave d-block">Vehículo</span><strong data-resumen="vehiculo">—</strong></div>
+                </div>
+            </div>
+
             {{-- Zona (Precarga por Zona) --}}
             <div class="col-12 col-md-6">
                 <label for="zona_id" class="form-label">Zona <span class="text-danger">*</span></label>
@@ -760,6 +770,73 @@
             resultadoValidacion.appendChild(caja);
         }
 
+        /** Sugerencias de reemplazo: cada una con un texto y, si hay a quién proponer, un botón para aplicarla. */
+        function mostrarSugerencias(sugerencias) {
+            const caja = document.createElement('div');
+            caja.className = 'alert alert-info py-2 mb-2';
+
+            const encabezado = document.createElement('div');
+            encabezado.className = 'fw-semibold';
+            encabezado.textContent = 'Sugerencias:';
+            caja.appendChild(encabezado);
+
+            const lista = document.createElement('ul');
+            lista.className = 'mb-0 small';
+
+            sugerencias.forEach((sugerencia) => {
+                const item = document.createElement('li');
+                item.className = 'mb-1';
+                item.append(sugerencia.texto);
+
+                if (sugerencia.por_id) {
+                    const boton = document.createElement('button');
+                    boton.type = 'button';
+                    boton.className = 'btn btn-sm btn-outline-primary py-0 ms-2';
+                    boton.textContent = 'Aplicar';
+                    boton.addEventListener('click', () => aplicarSugerencia(sugerencia));
+                    item.appendChild(boton);
+                }
+
+                lista.appendChild(item);
+            });
+
+            caja.appendChild(lista);
+            resultadoValidacion.appendChild(caja);
+        }
+
+        /** Cambia en el formulario a la persona con problemas por la que se propone y vuelve a validar. */
+        function aplicarSugerencia(sugerencia) {
+            const reemplazo = { id: sugerencia.por_id, texto: sugerencia.por_nombre };
+
+            if (sugerencia.rol === 'conductor') {
+                asegurarOpcion(document.getElementById('conductor_id'), reemplazo);
+            } else {
+                const select = [...contenedorAyudantes.querySelectorAll('select')].find((s) => s.value === String(sugerencia.reemplazar_id));
+                if (!select) return;
+                asegurarOpcion(select, reemplazo);
+            }
+
+            btnValidar.click();
+        }
+
+        /** Con un grupo elegido muestra su resumen con lo que hay ahora en el formulario. */
+        const cajaResumenGrupo = document.getElementById('resumenGrupo');
+
+        function actualizarResumenDelGrupo() {
+            const grupo = document.getElementById('grupo_personal_id');
+            cajaResumenGrupo.classList.toggle('d-none', grupo.value === '');
+
+            if (grupo.value === '') return;
+
+            const textoDe = (id) => document.getElementById(id).selectedOptions[0]?.textContent.replace(/\s+/g, ' ').trim() || '—';
+            const escribir = (campo, texto) => { cajaResumenGrupo.querySelector(`[data-resumen="${campo}"]`).textContent = texto; };
+
+            escribir('grupo', grupo.selectedOptions[0].textContent.trim());
+            escribir('zona', textoDe('zona_id'));
+            escribir('turno', textoDe('turno_id'));
+            escribir('vehiculo', textoDe('vehiculo_id'));
+        }
+
         btnValidar.addEventListener('click', async function () {
             btnValidar.disabled = true;
             reiniciarValidacion();
@@ -784,7 +861,7 @@
                     mostrarResultado('danger', 'Hay errores que corregir:', resultado.errores);
 
                     if (resultado.sugerencias?.length > 0) {
-                        mostrarResultado('info', 'Sugerencias:', resultado.sugerencias.map(sugerencia => sugerencia.texto));
+                        mostrarSugerencias(resultado.sugerencias);
                     }
                     return;
                 }
@@ -809,6 +886,7 @@
 
         formProg.addEventListener('input', invalidarValidacion);
         formProg.addEventListener('change', invalidarValidacion);
+        formProg.addEventListener('change', actualizarResumenDelGrupo);
         modalProg.addEventListener('show.bs.modal', reiniciarValidacion);
         contenedorAyudantes.addEventListener('click', evento => {
             if (evento.target.closest('.btn-eliminar-ayudante')) invalidarValidacion();
