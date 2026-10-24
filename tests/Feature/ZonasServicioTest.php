@@ -3,6 +3,7 @@
 use App\Models\CoordenadasZona;
 use App\Models\Distrito;
 use App\Models\Provincia;
+use App\Models\User;
 use App\Models\Zona;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -137,4 +138,29 @@ it('el scope deChiclayo solo incluye distritos de la provincia de Chiclayo', fun
 
     expect($resultado)->toContain('José Leonardo Ortiz');
     expect($resultado)->not->toContain('Castilla');
+});
+
+it('muestra el mapa con todas las zonas registradas', function () {
+    $zona = Zona::factory()->create(['nombre' => 'Sector Mapa', 'estado' => true]);
+    CoordenadasZona::factory()->for($zona)->create(['orden_punto' => 1, 'latitud' => -6.77, 'longitud' => -79.84]);
+    Zona::factory()->create(['nombre' => 'Sector Inactivo', 'estado' => false]);
+
+    $this->get(route('panel.zonas.mapa'))
+        ->assertOk()
+        ->assertSee('Mapa de Zonas')
+        ->assertSee('Sector Mapa')
+        ->assertSee('Sector Inactivo')
+        ->assertViewHas('perimetros', fn (array $perimetros) => count($perimetros) === 2);
+});
+
+it('muestra el mapa aunque no haya zonas', function () {
+    $this->get(route('panel.zonas.mapa'))->assertOk()->assertSee('0 zonas registradas');
+});
+
+it('ofrece el acceso al mapa desde la pantalla de programación', function () {
+    $this->actingAs(User::factory()->create())
+        ->get(route('panel.programaciones.index'))
+        ->assertOk()
+        ->assertSee('Ver Mapa de Zonas')
+        ->assertSee(route('panel.zonas.mapa'));
 });

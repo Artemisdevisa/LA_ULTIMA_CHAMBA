@@ -105,6 +105,8 @@ Route::prefix('panel')->name('panel.')->group(function () {
     Route::prefix('zonas')->name('zonas.')->group(function () {
         Route::view('/', 'panel.zonas.Index')->name('index');
 
+        Route::get('/mapa', [ZonaController::class, 'mapa'])->name('mapa');
+
         Route::resource('departamentos', DepartamentoController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['departamentos' => 'departamento']);

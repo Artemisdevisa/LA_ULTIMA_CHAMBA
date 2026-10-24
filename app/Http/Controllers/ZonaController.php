@@ -55,6 +55,14 @@ class ZonaController extends Controller
     }
 
     /**
+     * Mapa con el perímetro de todas las zonas registradas.
+     */
+    public function mapa(): View
+    {
+        return view('panel.zonas.Mapa', ['perimetros' => $this->perimetrosExistentes()]);
+    }
+
+    /**
      * Display the specified resource with its perimeter coordinates.
      */
     public function show(Request $request, Zona $zona): JsonResponse|RedirectResponse

@@ -39,7 +39,12 @@
                 </form>
             </div>
 
-            <div class="col-12 col-lg d-flex gap-2 justify-content-lg-end">
+            <div class="col-12 col-lg d-flex flex-wrap gap-2 justify-content-lg-end">
+                {{-- Mapa con todas las zonas registradas --}}
+                <a href="{{ route('panel.zonas.mapa') }}" class="btn btn-outline-neutro">
+                    <i class="bi bi-map me-1"></i> Ver Mapa de Zonas
+                </a>
+
                 {{-- Botón de Edición Masiva --}}
                 <button type="button" class="btn btn-outline-oscuro" id="btn-edicion-masiva"
                         data-bs-toggle="modal" data-bs-target="#modalEdicionMasiva" disabled>
