@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Contrato;
 use App\Models\Funcion;
 use App\Models\GrupoPersonal;
 use App\Models\Personal;
@@ -17,12 +18,24 @@ beforeEach(function () {
     $this->actingAs(User::factory()->create());
 });
 
-function personaDeGrupo(string $funcion, array $atributos = []): Personal
+function personaDeGrupo(string $funcion, array $atributos = [], bool $conContrato = true): Personal
 {
-    return Personal::factory()->create(array_merge([
+    $persona = Personal::factory()->create(array_merge([
         'funcion_id' => Funcion::where('nombre', $funcion)->value('id'),
         'activo' => true,
     ], $atributos));
+
+    if ($conContrato) {
+        Contrato::factory()->create([
+            'personal_id' => $persona->id,
+            'tipo' => Contrato::TIPO_PERMANENTE,
+            'fecha_inicio' => '2020-01-01',
+            'fecha_termino' => null,
+            'activo' => true,
+        ]);
+    }
+
+    return $persona;
 }
 
 /**
@@ -50,8 +63,8 @@ it('muestra el listado de grupos con sus datos', function () {
         ->assertOk()
         ->assertSee('Grupo Visible')
         ->assertSee($grupo->vehiculo->placa)
-        ->assertSee($grupo->conductor->nombre_completo)
-        ->assertSee($grupo->ayudantes->first()->nombre_completo);
+        ->assertSee($grupo->conductor->nombre_legible)
+        ->assertSee($grupo->ayudantes->first()->nombre_legible);
 });
 
 it('muestra la pantalla aunque no haya grupos', function () {
@@ -214,4 +227,192 @@ it('elimina un grupo junto con su lista de ayudantes', function () {
 
     $this->assertModelMissing($grupo);
     $this->assertDatabaseEmpty('ayudante_grupo_personal');
+});
+
+it('muestra al conductor y a cada ayudante por separado, con su cantidad y sin la coma de "Apellidos, Nombres"', function () {
+    $grupo = GrupoPersonal::factory()->create();
+    $grupo->ayudantes()->attach(personaDeGrupo('Ayudante', ['nombres' => 'Rosa Elena', 'apellido_paterno' => 'Flores', 'apellido_materno' => 'Ramírez'])->id);
+    $grupo->conductor->update(['nombres' => 'Segundo Manuel', 'apellido_paterno' => 'Huamán', 'apellido_materno' => 'Fernández']);
+
+    $respuesta = $this->get(route('panel.grupos-personal.index'))->assertOk();
+
+    $respuesta->assertSee('2 ayudantes')
+        ->assertSee('Rosa Elena Flores Ramírez')
+        ->assertSee('Segundo Manuel Huamán Fernández');
+});
+
+it('usa el singular cuando el grupo tiene un solo ayudante', function () {
+    GrupoPersonal::factory()->create();
+
+    $this->get(route('panel.grupos-personal.index'))->assertOk()->assertSee('1 ayudante')->assertDontSee('1 ayudantes');
+});
+
+it('arma el nombre legible sin coma y aguanta apellidos vacíos', function () {
+    $completo = new Personal(['nombres' => 'Rosa Elena', 'apellido_paterno' => 'Flores', 'apellido_materno' => 'Ramírez']);
+    $sinMaterno = new Personal(['nombres' => 'Juan', 'apellido_paterno' => 'Quispe', 'apellido_materno' => '']);
+
+    expect($completo->nombre_legible)->toBe('Rosa Elena Flores Ramírez')
+        ->and($sinMaterno->nombre_legible)->toBe('Juan Quispe');
+});
+
+// Disponibilidad según turno y días -------------------------------------------------
+
+/**
+ * Pide al servidor el personal disponible para un turno y unos días, como lo hace el formulario.
+ *
+ * @param  array<int, string>  $dias
+ */
+function consultarDisponibles(int $turnoId, array $dias, ?int $grupoId = null)
+{
+    return test()->getJson(route('panel.grupos-personal.disponibles', array_filter([
+        'turno_id' => $turnoId,
+        'dias' => $dias,
+        'grupo_id' => $grupoId,
+    ])));
+}
+
+/**
+ * @return array<int, int> ids de personal de una de las listas de la respuesta
+ */
+function idsDe($respuesta, string $lista): array
+{
+    return collect($respuesta->json($lista))->pluck('id')->all();
+}
+
+it('ofrece solo conductores y ayudantes activos con contrato vigente', function () {
+    $turno = Turno::firstOrCreate(['nombre' => 'Mañana'], ['hora_inicio' => '07:00', 'hora_fin' => '15:00']);
+    $conductor = personaDeGrupo('Conductor');
+    $ayudante = personaDeGrupo('Ayudante');
+    personaDeGrupo('Conductor', conContrato: false);
+    personaDeGrupo('Ayudante', ['activo' => false]);
+
+    $respuesta = consultarDisponibles($turno->id, ['Lunes'])->assertOk();
+
+    expect(idsDe($respuesta, 'conductores'))->toBe([$conductor->id])
+        ->and(idsDe($respuesta, 'ayudantes'))->toBe([$ayudante->id]);
+});
+
+it('no ofrece como conductor a un ayudante ni al revés', function () {
+    $turno = Turno::firstOrCreate(['nombre' => 'Mañana'], ['hora_inicio' => '07:00', 'hora_fin' => '15:00']);
+    $ayudante = personaDeGrupo('Ayudante');
+    $conductor = personaDeGrupo('Conductor');
+
+    $respuesta = consultarDisponibles($turno->id, ['Lunes']);
+
+    expect(idsDe($respuesta, 'conductores'))->not->toContain($ayudante->id)
+        ->and(idsDe($respuesta, 'ayudantes'))->not->toContain($conductor->id);
+});
+
+it('oculta al personal que ya está en otro grupo del mismo turno con algún día en común', function () {
+    $grupo = GrupoPersonal::factory()->create(['nombre' => 'Grupo Ocupado', 'dias_semana' => ['Lunes', 'Martes']]);
+    $libre = personaDeGrupo('Conductor');
+
+    foreach ([['Martes'], ['Lunes', 'Miércoles']] as $dias) {
+        $respuesta = consultarDisponibles($grupo->turno_id, $dias);
+
+        expect(idsDe($respuesta, 'conductores'))->toBe([$libre->id])
+            ->and(idsDe($respuesta, 'ayudantes'))->not->toContain($grupo->ayudantes->first()->id);
+    }
+});
+
+it('el personal de otro grupo sí está disponible si el turno o los días no coinciden', function () {
+    $grupo = GrupoPersonal::factory()->create(['dias_semana' => ['Lunes', 'Martes']]);
+    $otroTurno = Turno::create(['nombre' => 'Tarde', 'hora_inicio' => '15:00', 'hora_fin' => '23:00']);
+
+    expect(idsDe(consultarDisponibles($grupo->turno_id, ['Jueves', 'Viernes']), 'conductores'))->toContain($grupo->conductor_id)
+        ->and(idsDe(consultarDisponibles($otroTurno->id, ['Lunes']), 'conductores'))->toContain($grupo->conductor_id);
+});
+
+it('al editar un grupo, su propio personal sigue disponible y no choca consigo mismo', function () {
+    $grupo = GrupoPersonal::factory()->create(['dias_semana' => ['Lunes']]);
+    $ayudante = $grupo->ayudantes->first();
+
+    $respuesta = consultarDisponibles($grupo->turno_id, ['Lunes'], $grupo->id);
+
+    expect(idsDe($respuesta, 'conductores'))->toContain($grupo->conductor_id)
+        ->and(idsDe($respuesta, 'ayudantes'))->toContain($ayudante->id);
+
+    // y al crear otro grupo no aparecen
+    expect(idsDe(consultarDisponibles($grupo->turno_id, ['Lunes']), 'conductores'))->not->toContain($grupo->conductor_id);
+});
+
+it('al editar mantiene a quien ya era del grupo aunque haya perdido el contrato', function () {
+    $grupo = GrupoPersonal::factory()->create(['dias_semana' => ['Lunes']]);
+    $grupo->conductor->contratos()->update(['activo' => false]);
+
+    expect(idsDe(consultarDisponibles($grupo->turno_id, ['Lunes'], $grupo->id), 'conductores'))->toContain($grupo->conductor_id);
+});
+
+it('exige turno y al menos un día válido para consultar la disponibilidad', function () {
+    $turno = Turno::firstOrCreate(['nombre' => 'Mañana'], ['hora_inicio' => '07:00', 'hora_fin' => '15:00']);
+
+    $this->getJson(route('panel.grupos-personal.disponibles'))->assertStatus(422);
+    $this->getJson(route('panel.grupos-personal.disponibles', ['turno_id' => $turno->id]))->assertStatus(422);
+    $this->getJson(route('panel.grupos-personal.disponibles', ['turno_id' => $turno->id, 'dias' => ['Nada']]))->assertStatus(422);
+    $this->getJson(route('panel.grupos-personal.disponibles', ['turno_id' => 999, 'dias' => ['Lunes']]))->assertStatus(422);
+});
+
+it('al guardar rechaza personal que ya está en otro grupo del mismo turno y días en común', function () {
+    $otro = GrupoPersonal::factory()->create(['nombre' => 'Grupo Norte', 'dias_semana' => ['Lunes', 'Martes']]);
+
+    $this->post(route('panel.grupos-personal.store'), datosDeGrupo([
+        'turno_id' => $otro->turno_id,
+        'dias_semana' => ['Martes', 'Jueves'],
+        'conductor_id' => $otro->conductor_id,
+    ]))->assertSessionHasErrors('conductor_id');
+
+    expect(session('errors')->first('conductor_id'))->toContain('ya está en el grupo «Grupo Norte»');
+
+    $this->post(route('panel.grupos-personal.store'), datosDeGrupo([
+        'nombre' => 'Otro Grupo',
+        'turno_id' => $otro->turno_id,
+        'dias_semana' => ['Lunes'],
+        'ayudantes' => [$otro->ayudantes->first()->id],
+    ]))->assertSessionHasErrors('ayudantes');
+});
+
+it('al guardar permite al mismo personal en grupos de otros días u otro turno', function () {
+    $otro = GrupoPersonal::factory()->create(['dias_semana' => ['Lunes', 'Martes']]);
+
+    $this->post(route('panel.grupos-personal.store'), datosDeGrupo([
+        'nombre' => 'Otros días',
+        'turno_id' => $otro->turno_id,
+        'dias_semana' => ['Jueves', 'Viernes'],
+        'conductor_id' => $otro->conductor_id,
+    ]))->assertSessionHasNoErrors();
+});
+
+it('al guardar rechaza personal sin contrato vigente', function () {
+    $this->post(route('panel.grupos-personal.store'), datosDeGrupo(['conductor_id' => personaDeGrupo('Conductor', conContrato: false)->id]))
+        ->assertSessionHasErrors('conductor_id');
+
+    expect(session('errors')->first('conductor_id'))->toContain('no tiene contrato vigente');
+});
+
+it('al editar no se vuelve a exigir contrato a quien ya era del grupo', function () {
+    $grupo = GrupoPersonal::factory()->create(['dias_semana' => ['Lunes']]);
+    $grupo->conductor->contratos()->update(['activo' => false]);
+
+    $this->put(route('panel.grupos-personal.update', $grupo), [
+        'nombre' => 'Sigue igual',
+        'turno_id' => $grupo->turno_id,
+        'zona_id' => $grupo->zona_id,
+        'vehiculo_id' => $grupo->vehiculo_id,
+        'conductor_id' => $grupo->conductor_id,
+        'ayudantes' => $grupo->ayudantes->pluck('id')->all(),
+        'dias_semana' => ['Lunes'],
+    ])->assertSessionHasNoErrors();
+});
+
+// Formulario ----------------------------------------------------------------------
+
+it('el formulario pide primero los días y después el personal, y muestra la capacidad del vehículo', function () {
+    Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 3]);
+
+    $this->get(route('panel.grupos-personal.index'))
+        ->assertOk()
+        ->assertSeeInOrder(['id="vehiculo_id"', 'capacidadVehiculo', 'Días de trabajo', 'avisoPersonal', 'id="conductor_id"', 'id="listaAyudantes"'], false)
+        ->assertSee('(Capacidad: ', false)
+        ->assertSee('grupos-personal\\/disponibles', false)
+        ->assertSee('Elige el turno y al menos un día para ver el personal disponible.');
 });

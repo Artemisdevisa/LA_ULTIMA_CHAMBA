@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Contrato;
 use App\Models\Funcion;
 use App\Models\GrupoPersonal;
 use App\Models\Personal;
@@ -44,10 +45,23 @@ class GrupoPersonalFactory extends Factory
         });
     }
 
+    /**
+     * Persona con esa función y un contrato permanente vigente, como la que se puede elegir en un grupo.
+     */
     private function personalConFuncion(string $funcion): Personal
     {
-        return Personal::factory()->create([
+        $persona = Personal::factory()->create([
             'funcion_id' => Funcion::firstOrCreate(['nombre' => $funcion], ['descripcion' => $funcion])->id,
         ]);
+
+        Contrato::factory()->create([
+            'personal_id' => $persona->id,
+            'tipo' => Contrato::TIPO_PERMANENTE,
+            'fecha_inicio' => '2020-01-01',
+            'fecha_termino' => null,
+            'activo' => true,
+        ]);
+
+        return $persona;
     }
 }

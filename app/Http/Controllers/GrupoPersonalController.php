@@ -8,7 +8,7 @@ use App\Models\Programacion;
 use App\Models\Turno;
 use App\Models\Vehiculo;
 use App\Models\Zona;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -36,19 +36,53 @@ class GrupoPersonalController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        // Cada lista ofrece lo disponible, más lo que ya usan los grupos de la página, para que al
+        // Zonas y vehículos: lo disponible, más lo que ya usan los grupos de la página, para que al
         // editar no desaparezca un recurso que se desactivó después.
-        $ayudantesEnUso = $grupos->flatMap(fn (GrupoPersonal $grupo) => $grupo->ayudantes->pluck('id'));
-
         return view('panel.grupos.Index', [
             'grupos' => $grupos,
             'busqueda' => $busqueda,
             'turnos' => Turno::orderBy('hora_inicio')->get(),
             'zonas' => Zona::where('estado', true)->orWhereIn('id', $grupos->pluck('zona_id'))->orderBy('nombre')->get(),
             'vehiculos' => Vehiculo::with('modelo')->where('estado', true)->orWhereIn('id', $grupos->pluck('vehiculo_id'))->orderBy('placa')->get(),
-            'conductores' => $this->personalDeFuncion('Conductor', $grupos->pluck('conductor_id')),
-            'ayudantes' => $this->personalDeFuncion('Ayudante', $ayudantesEnUso),
             'dias' => Programacion::DIAS_SEMANA,
+        ]);
+    }
+
+    /**
+     * Conductores y ayudantes que se pueden elegir para un turno y unos días: activos, con contrato vigente
+     * y que no estén ya en otro grupo del mismo turno con algún día en común. Al editar, los que ya son del
+     * grupo siguen apareciendo.
+     */
+    public function disponibles(Request $request): JsonResponse
+    {
+        $datos = $request->validate([
+            'turno_id' => ['required', 'exists:turnos,id'],
+            'dias' => ['required', 'array', 'min:1'],
+            'dias.*' => ['required', Rule::in(Programacion::DIAS_SEMANA)],
+            'grupo_id' => ['nullable', 'integer'],
+        ]);
+
+        $grupo = isset($datos['grupo_id']) ? GrupoPersonal::with('ayudantes:id')->find($datos['grupo_id']) : null;
+        $ocupados = $this->ocupadosEnOtrosGrupos((int) $datos['turno_id'], $datos['dias'], $grupo?->id);
+        $actuales = $grupo ? [$grupo->conductor_id, ...$grupo->ayudantes->pluck('id')->all()] : [];
+
+        $listar = fn (string $funcion) => Personal::whereHas('funcion', fn ($consulta) => $consulta->where('nombre', $funcion))
+            ->where(fn ($consulta) => $consulta
+                ->where(fn ($disponible) => $disponible->where('activo', true)->conContratoVigente(now()->toDateString()))
+                ->orWhereIn('id', $actuales))
+            ->ordenado()
+            ->get()
+            ->reject(fn (Personal $persona) => isset($ocupados[$persona->id]))
+            ->map(fn (Personal $persona) => [
+                'id' => $persona->id,
+                'nombre' => $persona->nombre_legible,
+                'dni' => $persona->dni,
+            ])
+            ->values();
+
+        return response()->json([
+            'conductores' => $listar('Conductor'),
+            'ayudantes' => $listar('Ayudante'),
         ]);
     }
 
@@ -87,17 +121,27 @@ class GrupoPersonalController extends Controller
     }
 
     /**
-     * Personal activo con la función indicada, ordenado por nombre.
+     * Quién ya está en otro grupo del mismo turno con algún día en común: id de persona => nombre de ese grupo.
      *
-     * @param  iterable<int, int>  $idsEnUso
-     * @return Collection<int, Personal>
+     * @param  array<int, string>  $dias
+     * @return array<int, string>
      */
-    private function personalDeFuncion(string $funcion, iterable $idsEnUso): Collection
+    private function ocupadosEnOtrosGrupos(int $turnoId, array $dias, ?int $grupoId): array
     {
-        return Personal::whereHas('funcion', fn ($consulta) => $consulta->where('nombre', $funcion))
-            ->where(fn ($consulta) => $consulta->where('activo', true)->orWhereIn('id', collect($idsEnUso)->all()))
-            ->ordenado()
-            ->get();
+        $ocupados = [];
+
+        GrupoPersonal::with('ayudantes:id')
+            ->where('turno_id', $turnoId)
+            ->when($grupoId, fn ($consulta) => $consulta->where('id', '!=', $grupoId))
+            ->get()
+            ->filter(fn (GrupoPersonal $otro) => array_intersect((array) $otro->dias_semana, $dias) !== [])
+            ->each(function (GrupoPersonal $otro) use (&$ocupados) {
+                foreach ([$otro->conductor_id, ...$otro->ayudantes->pluck('id')->all()] as $personalId) {
+                    $ocupados[$personalId] ??= $otro->nombre;
+                }
+            });
+
+        return $ocupados;
     }
 
     /**
@@ -151,6 +195,21 @@ class GrupoPersonalController extends Controller
 
             if (in_array($conductorId, $ayudantes, true)) {
                 $validador->errors()->add('ayudantes', 'El conductor no puede ser también ayudante.');
+            }
+
+            // Disponibilidad para el turno y los días elegidos: sin otro grupo en común y con contrato vigente
+            // (a quienes ya son del grupo no se les vuelve a exigir el contrato)
+            $ocupados = $this->ocupadosEnOtrosGrupos((int) $request->input('turno_id'), (array) $request->input('dias_semana'), $grupo?->id);
+            $actuales = $grupo ? [$grupo->conductor_id, ...$grupo->ayudantes->pluck('id')->all()] : [];
+
+            foreach (([$conductorId => 'conductor_id'] + array_fill_keys($ayudantes, 'ayudantes')) as $personalId => $campo) {
+                $persona = Personal::find($personalId);
+
+                if (isset($ocupados[$personalId])) {
+                    $validador->errors()->add($campo, "{$persona->nombre_legible} ya está en el grupo «{$ocupados[$personalId]}» (mismo turno y algún día en común).");
+                } elseif (! in_array($personalId, $actuales, true) && ! Personal::conContratoVigente(now()->toDateString())->whereKey($personalId)->exists()) {
+                    $validador->errors()->add($campo, "{$persona->nombre_legible} no tiene contrato vigente.");
+                }
             }
 
             $vehiculo = Vehiculo::findOrFail($request->input('vehiculo_id'));

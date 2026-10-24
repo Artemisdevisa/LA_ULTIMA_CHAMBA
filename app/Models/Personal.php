@@ -156,6 +156,15 @@ class Personal extends Authenticatable
         });
     }
 
+    /**
+     * Nombre en orden natural y sin coma ("Rosa Elena Flores Ramírez"), para listas donde la coma de
+     * "Apellidos, Nombres" confunde porque parece separar a varias personas.
+     */
+    public function getNombreLegibleAttribute(): string
+    {
+        return implode(' ', array_filter([$this->nombres, $this->apellido_paterno, $this->apellido_materno]));
+    }
+
     public function getNombreCompletoAttribute(): string
     {
         $apellidos = trim($this->apellido_paterno.' '.$this->apellido_materno);

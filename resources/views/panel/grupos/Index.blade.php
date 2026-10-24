@@ -69,11 +69,22 @@
                                     <span class="badge bg-light text-dark border">{{ mb_substr($dia, 0, 3) }}</span>
                                 @endforeach
                             </td>
-                            <td>{{ $grupo->conductor->nombre_completo }}</td>
                             <td>
-                                @foreach ($grupo->ayudantes as $ayudante)
-                                    <div class="small">{{ $ayudante->nombre_completo }}</div>
-                                @endforeach
+                                <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle fs-6 fw-semibold text-start text-wrap">
+                                    <i class="bi bi-person-badge me-1"></i>{{ $grupo->conductor->nombre_legible }}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="small texto-suave mb-1">
+                                    {{ $grupo->ayudantes->count() }} {{ $grupo->ayudantes->count() === 1 ? 'ayudante' : 'ayudantes' }}
+                                </div>
+                                <div class="d-flex flex-column align-items-start gap-1">
+                                    @foreach ($grupo->ayudantes as $ayudante)
+                                        <span class="badge bg-light text-dark border fw-normal text-start text-wrap">
+                                            <i class="bi bi-person me-1"></i>{{ $ayudante->nombre_legible }}
+                                        </span>
+                                    @endforeach
+                                </div>
                             </td>
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
@@ -109,14 +120,14 @@
         </div>
     @endif
 
-    {{-- Modal para crear y editar grupo --}}
+    {{-- Modal para crear y editar grupo: primero turno, vehículo y días; el personal se elige después, entre los disponibles --}}
     <x-modal-crear-editar id="modalGrupo" titulo="Nuevo Grupo de Personal" titulo-editar="Editar Grupo de Personal"
                           tamano="modal-lg"
                           :accion="route('panel.grupos-personal.store')"
                           :base="route('panel.grupos-personal.index')">
 
         <div class="row g-3">
-            <div class="col-12">
+            <div class="col-12 col-md-6">
                 <label for="nombre" class="form-label">Nombre del Grupo <span class="text-danger">*</span></label>
                 <input type="text" class="form-control @error('nombre') is-invalid @enderror"
                        id="nombre" name="nombre" maxlength="100" value="{{ old('nombre') }}"
@@ -164,57 +175,18 @@
                         <option value="{{ $vehiculo->id }}" data-capacidad="{{ $vehiculo->capacidad_ocupantes }}"
                                 @selected(old('vehiculo_id') == $vehiculo->id)>
                             {{ $vehiculo->placa }}@if ($vehiculo->modelo) - {{ $vehiculo->modelo->nombre }}@endif
-                            ({{ $vehiculo->capacidad_ocupantes }} personas){{ $vehiculo->estado ? '' : ' (inactivo)' }}
+                            (Capacidad: {{ $vehiculo->capacidad_ocupantes }}){{ $vehiculo->estado ? '' : ' (inactivo)' }}
                         </option>
                     @endforeach
                 </select>
+                <div class="form-text fw-semibold text-primary" id="capacidadVehiculo"></div>
                 @error('vehiculo_id')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
             </div>
 
-            <div class="col-12 col-md-6">
-                <label for="conductor_id" class="form-label">Conductor <span class="text-danger">*</span></label>
-                <select name="conductor_id" id="conductor_id" class="form-select @error('conductor_id') is-invalid @enderror" required>
-                    <option value="">Seleccione un conductor</option>
-                    @foreach ($conductores as $conductor)
-                        <option value="{{ $conductor->id }}" @selected(old('conductor_id') == $conductor->id)>
-                            {{ $conductor->nombre_completo }}
-                        </option>
-                    @endforeach
-                </select>
-                @error('conductor_id')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
             <div class="col-12">
-                <label class="form-label d-block fw-semibold">Ayudantes <span class="text-danger">*</span></label>
-                <div class="border rounded p-2 bg-light overflow-auto" style="max-height: 150px;">
-                    @forelse ($ayudantes as $ayudante)
-                        <div class="form-check">
-                            <input class="form-check-input check-ayudante" type="checkbox" name="ayudantes[]"
-                                   value="{{ $ayudante->id }}" id="ayudante_{{ $ayudante->id }}"
-                                   @checked(in_array($ayudante->id, (array) old('ayudantes', [])))>
-                            <label class="form-check-label small" for="ayudante_{{ $ayudante->id }}">
-                                {{ $ayudante->nombre_completo }}
-                            </label>
-                        </div>
-                    @empty
-                        <span class="small texto-suave">No hay ayudantes activos registrados.</span>
-                    @endforelse
-                </div>
-                <div class="form-text" id="resumenCapacidad">Selecciona al menos un ayudante.</div>
-                @error('ayudantes')
-                    <div class="text-danger small mt-1">{{ $message }}</div>
-                @enderror
-                @error('ayudantes.*')
-                    <div class="text-danger small mt-1">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12">
-                <label class="form-label d-block fw-semibold">Días de Semana <span class="text-danger">*</span></label>
+                <label class="form-label d-block fw-semibold">Días de trabajo <span class="text-danger">*</span></label>
                 <div class="d-flex flex-wrap gap-3 p-2 bg-light rounded border">
                     @foreach ($dias as $dia)
                         <div class="form-check">
@@ -225,10 +197,41 @@
                         </div>
                     @endforeach
                 </div>
+                <div class="form-text">Selecciona los días de trabajo del grupo: con eso se muestra el personal disponible.</div>
                 @error('dias_semana')
                     <div class="text-danger small mt-1">{{ $message }}</div>
                 @enderror
                 @error('dias_semana.*')
+                    <div class="text-danger small mt-1">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <div class="col-12"><hr class="my-1"></div>
+
+            <div class="col-12">
+                <div class="small texto-suave" id="avisoPersonal">Elige el turno y al menos un día para ver el personal disponible.</div>
+            </div>
+
+            <div class="col-12 col-md-6">
+                <label for="conductor_id" class="form-label">Conductor <span class="text-danger">*</span></label>
+                <select name="conductor_id" id="conductor_id" class="form-select @error('conductor_id') is-invalid @enderror" required disabled>
+                    <option value="">Seleccione un conductor</option>
+                </select>
+                @error('conductor_id')
+                    <div class="invalid-feedback">{{ $message }}</div>
+                @enderror
+            </div>
+
+            <div class="col-12">
+                <label class="form-label d-block fw-semibold">Ayudantes <span class="text-danger">*</span></label>
+                <div class="border rounded p-2 bg-light overflow-auto" style="max-height: 170px;" id="listaAyudantes">
+                    <span class="small texto-suave">Se mostrarán al elegir el turno y los días.</span>
+                </div>
+                <div class="form-text" id="resumenCapacidad">Selecciona al menos un ayudante.</div>
+                @error('ayudantes')
+                    <div class="text-danger small mt-1">{{ $message }}</div>
+                @enderror
+                @error('ayudantes.*')
                     <div class="text-danger small mt-1">{{ $message }}</div>
                 @enderror
             </div>
@@ -242,9 +245,46 @@
     <script>
         (() => {
             const modal = document.getElementById('modalGrupo');
+            const formulario = modal.querySelector('form');
+            const selectTurno = modal.querySelector('#turno_id');
             const selectVehiculo = modal.querySelector('#vehiculo_id');
+            const selectConductor = modal.querySelector('#conductor_id');
+            const cajaAyudantes = modal.querySelector('#listaAyudantes');
+            const aviso = modal.querySelector('#avisoPersonal');
             const resumen = modal.querySelector('#resumenCapacidad');
+            const capacidadVehiculo = modal.querySelector('#capacidadVehiculo');
+            const rutaDisponibles = @json(route('panel.grupos-personal.disponibles'));
+
             const ayudantes = () => modal.querySelectorAll('.check-ayudante');
+            const diasElegidos = () => [...modal.querySelectorAll('.check-dia:checked')].map((c) => c.value);
+
+            // Lo que se debe dejar marcado cuando llegue la lista: al editar, lo del grupo; al volver por un error, lo que se había escrito
+            let seleccion = {
+                conductor: @json(old('conductor_id')),
+                ayudantes: @json(array_map('intval', (array) old('ayudantes', []))),
+            };
+            let version = 0;
+            let espera = null;
+
+            function texto(elemento, mensaje, clase = 'texto-suave') {
+                elemento.textContent = mensaje;
+                elemento.className = `small ${clase}`;
+            }
+
+            /** Debajo del vehículo: cuántas personas lleva y cómo se reparten. */
+            function mostrarCapacidadDelVehiculo() {
+                const capacidad = Number(selectVehiculo.selectedOptions[0]?.dataset.capacidad || 0);
+
+                if (!capacidad) {
+                    capacidadVehiculo.textContent = '';
+                    return;
+                }
+
+                const personas = capacidad === 1 ? 'persona' : 'personas';
+                capacidadVehiculo.textContent = capacidad === 1
+                    ? 'Capacidad: 1 persona (solo el conductor: no admite ayudantes)'
+                    : `Capacidad: ${capacidad} ${personas} (1 conductor + ${capacidad - 1} ${capacidad - 1 === 1 ? 'ayudante' : 'ayudantes'})`;
+            }
 
             /** Cuenta conductor + ayudantes marcados y lo compara con la capacidad del vehículo. */
             function actualizarResumen() {
@@ -265,27 +305,147 @@
                 }
             }
 
+            function vaciarPersonal(mensaje) {
+                selectConductor.replaceChildren(new Option('Seleccione un conductor', ''));
+                selectConductor.disabled = true;
+                const vacio = document.createElement('span');
+                vacio.className = 'small texto-suave';
+                vacio.textContent = 'Se mostrarán al elegir el turno y los días.';
+                cajaAyudantes.replaceChildren(vacio);
+                texto(aviso, mensaje);
+                actualizarResumen();
+            }
+
+            /** Pinta las listas con el personal disponible y conserva lo que estaba elegido si sigue disponible. */
+            function pintarPersonal(datos) {
+                const conductorAnterior = String(selectConductor.value || seleccion.conductor || '');
+                const ayudantesAnteriores = new Set([...[...ayudantes()].filter((c) => c.checked).map((c) => Number(c.value)), ...seleccion.ayudantes]);
+                const nombresAnteriores = new Map([
+                    ...[...selectConductor.options].filter((o) => o.value).map((o) => [Number(o.value), o.textContent]),
+                    ...[...ayudantes()].map((c) => [Number(c.value), c.nextElementSibling.textContent]),
+                ]);
+
+                selectConductor.replaceChildren(new Option('Seleccione un conductor', ''));
+                datos.conductores.forEach((c) => selectConductor.add(new Option(`${c.nombre} (DNI ${c.dni})`, c.id)));
+                selectConductor.disabled = false;
+                selectConductor.value = datos.conductores.some((c) => String(c.id) === conductorAnterior) ? conductorAnterior : '';
+
+                cajaAyudantes.replaceChildren();
+                datos.ayudantes.forEach((a) => {
+                    const fila = document.createElement('div');
+                    fila.className = 'form-check';
+
+                    const casilla = document.createElement('input');
+                    casilla.type = 'checkbox';
+                    casilla.className = 'form-check-input check-ayudante';
+                    casilla.name = 'ayudantes[]';
+                    casilla.value = a.id;
+                    casilla.id = `ayudante_${a.id}`;
+                    casilla.checked = ayudantesAnteriores.has(a.id);
+
+                    const etiqueta = document.createElement('label');
+                    etiqueta.className = 'form-check-label small';
+                    etiqueta.htmlFor = casilla.id;
+                    etiqueta.textContent = `${a.nombre} (DNI ${a.dni})`;
+
+                    fila.append(casilla, etiqueta);
+                    cajaAyudantes.appendChild(fila);
+                });
+
+                if (datos.ayudantes.length === 0) {
+                    const vacio = document.createElement('span');
+                    vacio.className = 'small text-danger';
+                    vacio.textContent = 'No hay ayudantes disponibles para ese turno y esos días.';
+                    cajaAyudantes.appendChild(vacio);
+                }
+
+                // Quienes estaban elegidos y ya no están disponibles se avisan, no se quitan en silencio
+                const quitados = [];
+                if (conductorAnterior && selectConductor.value === '') {
+                    quitados.push(nombresAnteriores.get(Number(conductorAnterior)) ?? 'el conductor');
+                }
+                ayudantesAnteriores.forEach((id) => {
+                    if (!datos.ayudantes.some((a) => a.id === id)) quitados.push(nombresAnteriores.get(id) ?? 'un ayudante');
+                });
+
+                seleccion = { conductor: null, ayudantes: [] };
+
+                if (quitados.length > 0) {
+                    texto(aviso, `Se quitó a ${quitados.join(', ')} porque no está disponible para ese turno y esos días.`, 'text-warning-emphasis');
+                } else {
+                    texto(aviso, `Disponibles para esos días y ese turno: ${datos.conductores.length} ${datos.conductores.length === 1 ? 'conductor' : 'conductores'} y ${datos.ayudantes.length} ${datos.ayudantes.length === 1 ? 'ayudante' : 'ayudantes'}.`, 'text-success');
+                }
+
+                actualizarResumen();
+            }
+
+            /** Pide al servidor el personal disponible para el turno y los días elegidos. */
+            async function cargarDisponibles() {
+                const dias = diasElegidos();
+
+                if (!selectTurno.value || dias.length === 0) {
+                    vaciarPersonal('Elige el turno y al menos un día para ver el personal disponible.');
+                    return;
+                }
+
+                const miVersion = ++version;
+                texto(aviso, 'Buscando personal disponible…');
+
+                const consulta = new URLSearchParams({ turno_id: selectTurno.value });
+                dias.forEach((dia) => consulta.append('dias[]', dia));
+                const grupoId = formulario.elements['registro_id']?.value;
+                if (grupoId) consulta.set('grupo_id', grupoId);
+
+                try {
+                    const respuesta = await fetch(`${rutaDisponibles}?${consulta}`, { headers: { Accept: 'application/json' } });
+                    if (!respuesta.ok) throw new Error();
+                    const datos = await respuesta.json();
+                    if (miVersion === version) pintarPersonal(datos);
+                } catch (error) {
+                    if (miVersion === version) texto(aviso, 'No se pudo consultar la disponibilidad. Inténtalo de nuevo.', 'text-danger');
+                }
+            }
+
+            function programarCarga() {
+                clearTimeout(espera);
+                espera = setTimeout(cargarDisponibles, 200);
+            }
+
             modal.addEventListener('change', (evento) => {
                 if (evento.target.matches('.check-ayudante') || evento.target === selectVehiculo) {
                     actualizarResumen();
                 }
+                if (evento.target === selectVehiculo) {
+                    mostrarCapacidadDelVehiculo();
+                }
+                if (evento.target === selectTurno || evento.target.matches('.check-dia')) {
+                    programarCarga();
+                }
             });
 
-            // El modal genérico no rellena grupos de casillas: se marcan aquí, ya sea al crear
-            // (todas vacías) o al editar (las del registro). El setTimeout deja que el modal termine antes.
+            // El modal genérico no rellena grupos de casillas: los días se marcan aquí, ya sea al crear (vacíos) o al
+            // editar (los del registro), y con ellos se carga el personal disponible. El setTimeout deja que el modal termine antes.
             document.addEventListener('click', (evento) => {
                 const boton = evento.target.closest('[data-crear="modalGrupo"], [data-editar="modalGrupo"]');
                 if (!boton) return;
 
                 const registro = boton.dataset.registro ? JSON.parse(boton.dataset.registro) : {};
                 setTimeout(() => {
-                    ayudantes().forEach((c) => { c.checked = (registro.ayudantes ?? []).includes(Number(c.value)); });
                     modal.querySelectorAll('.check-dia').forEach((c) => { c.checked = (registro.dias_semana ?? []).includes(c.value); });
-                    actualizarResumen();
+                    seleccion = { conductor: registro.conductor_id ?? null, ayudantes: (registro.ayudantes ?? []).map(Number) };
+                    mostrarCapacidadDelVehiculo();
+                    cargarDisponibles();
                 }, 0);
             });
 
-            actualizarResumen();
+            mostrarCapacidadDelVehiculo();
+
+            // Si el formulario volvió con errores, se repite la consulta con lo que ya estaba escrito
+            if (modal.dataset.reabrir === '1') {
+                cargarDisponibles();
+            } else {
+                vaciarPersonal('Elige el turno y al menos un día para ver el personal disponible.');
+            }
         })();
     </script>
 @endpush
