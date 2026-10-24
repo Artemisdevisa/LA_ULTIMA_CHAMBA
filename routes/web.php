@@ -113,6 +113,7 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::view('/', 'panel.zonas.Index')->name('index');
 
         Route::get('/mapa', [ZonaController::class, 'mapa'])->name('mapa');
+        Route::get('/explorador', [ZonaController::class, 'mapa'])->name('explorador');
 
         Route::resource('departamentos', DepartamentoController::class)
             ->only(['index', 'store', 'update', 'destroy'])
@@ -151,6 +152,15 @@ Route::prefix('panel')->name('panel.')->group(function () {
     Route::post('/programaciones/validar-disponibilidad', [ProgramacionController::class, 'validarDisponibilidad'])
         ->middleware('auth')
         ->name('programaciones.validar-disponibilidad');
+    Route::post('/programaciones/validar-masiva', [ProgramacionController::class, 'validarMasiva'])
+        ->middleware('auth')
+        ->name('programaciones.validar-masiva');
+    Route::post('/programaciones/generacion-masiva', [ProgramacionController::class, 'generacionMasiva'])
+        ->middleware('auth')
+        ->name('programaciones.generacion-masiva');
+    Route::post('/programaciones/programacion-masiva', [ProgramacionController::class, 'generacionMasiva'])
+        ->middleware('auth')
+        ->name('programaciones.programacion-masiva');
     Route::post('/programaciones/actualizacion-masiva', [ProgramacionController::class, 'actualizacionMasiva'])
         ->middleware('auth')
         ->name('programaciones.actualizacion-masiva');

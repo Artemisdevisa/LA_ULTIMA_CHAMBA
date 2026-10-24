@@ -119,6 +119,12 @@
                     <i class="bi bi-map me-1"></i> Ver Mapa de Zonas
                 </a>
 
+                {{-- Botón Programación Masiva --}}
+                <button type="button" class="btn btn-outline-primary" id="btn-programacion-masiva"
+                        data-bs-toggle="modal" data-bs-target="#modalProgramacionMasiva">
+                    <i class="bi bi-calendar-plus me-1"></i> Programación Masiva
+                </button>
+
                 {{-- Botón de Edición Masiva --}}
                 <button type="button" class="btn btn-outline-oscuro" id="btn-edicion-masiva"
                         data-bs-toggle="modal" data-bs-target="#modalEdicionMasiva" disabled>
@@ -527,6 +533,99 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-neutro" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-verde">Guardar Cambios Masivos</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {{-- ============ MODAL PROGRAMACIÓN MASIVA (CREACIÓN EN LOTE) ============ --}}
+    <div class="modal fade" id="modalProgramacionMasiva" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+            <form method="POST" action="{{ route('panel.programaciones.generacion-masiva') }}" class="modal-content" id="formProgramacionMasiva">
+                @csrf
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">
+                        <i class="bi bi-calendar-plus text-primary me-2"></i>Programación Masiva
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small texto-suave mb-3">
+                        Crea programaciones en bloque para un período a partir de los Grupos de Personal activos.
+                        El sistema validará disponibilidad, feriados, vacaciones y contratos de cada grupo antes de guardar.
+                    </p>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-12 col-md-6">
+                            <label for="masiva_fecha_inicio" class="form-label small fw-semibold">Fecha de Inicio <span class="text-danger">*</span></label>
+                            <input type="date" name="fecha_inicio" id="masiva_fecha_inicio" class="form-control" required>
+                        </div>
+                        <div class="col-12 col-md-6">
+                            <label for="masiva_fecha_termino" class="form-label small fw-semibold">Fecha de Fin <span class="text-danger">*</span></label>
+                            <input type="date" name="fecha_termino" id="masiva_fecha_termino" class="form-control" required>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <label class="form-label small fw-semibold mb-0">
+                                Grupos de Personal Activos <span class="text-danger">*</span>
+                            </label>
+                            <div class="form-check form-check-inline mb-0">
+                                <input type="checkbox" id="check-todos-grupos-masivos" class="form-check-input">
+                                <label for="check-todos-grupos-masivos" class="form-check-label small">Seleccionar todos</label>
+                            </div>
+                        </div>
+
+                        <div class="border rounded p-2 bg-light overflow-auto" style="max-height: 260px;">
+                            @php
+                                $gruposActivosParaMasiva = $grupos->where('activo', true);
+                            @endphp
+                            @forelse ($gruposActivosParaMasiva as $g)
+                                <div class="form-check border-bottom pb-2 mb-2 item-grupo-masivo">
+                                    <input type="checkbox" name="grupo_ids[]" value="{{ $g->id }}"
+                                           id="grupo_masivo_{{ $g->id }}" class="form-check-input check-grupo-masivo">
+                                    <label for="grupo_masivo_{{ $g->id }}" class="form-check-label d-block ms-1">
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-1">
+                                            <strong class="text-dark">{{ $g->nombre }}</strong>
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                                                {{ $g->turno->nombre }} ({{ substr($g->turno->hora_inicio, 0, 5) }}-{{ substr($g->turno->hora_fin, 0, 5) }})
+                                            </span>
+                                        </div>
+                                        <div class="small texto-suave mt-1">
+                                            <span class="me-2"><i class="bi bi-geo-alt me-1"></i>{{ $g->zona->nombre }}</span>
+                                            <span class="me-2"><i class="bi bi-truck me-1"></i>{{ $g->vehiculo->placa }}</span>
+                                            <span class="me-2"><i class="bi bi-person-badge me-1"></i>{{ $g->conductor->nombre_legible }}</span>
+                                        </div>
+                                        <div class="mt-1">
+                                            @foreach ((array) $g->dias_semana as $dia)
+                                                <span class="badge bg-light text-dark border me-1" style="font-size: 0.7rem;">{{ mb_substr($dia, 0, 3) }}</span>
+                                            @endforeach
+                                        </div>
+                                    </label>
+                                </div>
+                            @empty
+                                <div class="text-center py-3 texto-suave small">
+                                    No hay grupos de personal activos registrados.
+                                    <a href="{{ route('panel.grupos-personal.index') }}">Crear un grupo</a> primero.
+                                </div>
+                            @endforelse
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end mb-2">
+                        <button type="button" class="btn btn-outline-primary" id="btn-validar-disponibilidad-masiva">
+                            <i class="bi bi-shield-check me-1"></i> Validar Disponibilidad Masiva
+                        </button>
+                    </div>
+
+                    <div id="resultado-validacion-masiva"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-neutro" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-verde" id="btn-guardar-masiva" disabled>
+                        <i class="bi bi-check-lg me-1"></i> Guardar
+                    </button>
                 </div>
             </form>
         </div>
@@ -1002,6 +1101,136 @@
                 actualizarSeleccionMasiva();
             });
         });
+
+        // ============ PROGRAMACIÓN MASIVA (CREACIÓN EN LOTE) ============
+        const formMasiva = document.getElementById('formProgramacionMasiva');
+        if (formMasiva) {
+            const btnValidarMasiva = document.getElementById('btn-validar-disponibilidad-masiva');
+            const btnGuardarMasiva = document.getElementById('btn-guardar-masiva');
+            const resValidacionMasiva = document.getElementById('resultado-validacion-masiva');
+            const checkTodosGrupos = document.getElementById('check-todos-grupos-masivos');
+            const checksGrupos = formMasiva.querySelectorAll('.check-grupo-masivo');
+
+            function invalidarMasiva() {
+                btnGuardarMasiva.disabled = true;
+                if (resValidacionMasiva.children.length > 0 && !resValidacionMasiva.querySelector('[data-aviso]')) {
+                    resValidacionMasiva.innerHTML = `
+                        <div class="alert alert-info py-2 small mb-0" data-aviso="1">
+                            <i class="bi bi-info-circle me-1"></i> Los datos han cambiado. Valida la disponibilidad masiva nuevamente.
+                        </div>
+                    `;
+                }
+            }
+
+            if (checkTodosGrupos) {
+                checkTodosGrupos.addEventListener('change', function () {
+                    checksGrupos.forEach(c => c.checked = checkTodosGrupos.checked);
+                    invalidarMasiva();
+                });
+            }
+
+            checksGrupos.forEach(c => {
+                c.addEventListener('change', function () {
+                    if (!c.checked && checkTodosGrupos) checkTodosGrupos.checked = false;
+                    invalidarMasiva();
+                });
+            });
+
+            formMasiva.querySelector('#masiva_fecha_inicio')?.addEventListener('input', invalidarMasiva);
+            formMasiva.querySelector('#masiva_fecha_termino')?.addEventListener('input', invalidarMasiva);
+
+            btnValidarMasiva.addEventListener('click', async function () {
+                const inicio = formMasiva.querySelector('#masiva_fecha_inicio').value;
+                const fin = formMasiva.querySelector('#masiva_fecha_termino').value;
+                const seleccionados = Array.from(checksGrupos).filter(c => c.checked);
+
+                if (!inicio || !fin) {
+                    resValidacionMasiva.innerHTML = `
+                        <div class="alert alert-warning py-2 small mb-0">
+                            <i class="bi bi-exclamation-triangle me-1"></i> Debes ingresar la fecha de inicio y fecha de fin.
+                        </div>
+                    `;
+                    return;
+                }
+
+                if (seleccionados.length === 0) {
+                    resValidacionMasiva.innerHTML = `
+                        <div class="alert alert-warning py-2 small mb-0">
+                            <i class="bi bi-exclamation-triangle me-1"></i> Debes seleccionar al menos un grupo de personal.
+                        </div>
+                    `;
+                    return;
+                }
+
+                btnValidarMasiva.disabled = true;
+                btnValidarMasiva.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Validando...';
+                resValidacionMasiva.replaceChildren();
+
+                const formData = new FormData(formMasiva);
+
+                try {
+                    const resp = await fetch(@json(route('panel.programaciones.validar-masiva')), {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        body: formData,
+                    });
+
+                    const datos = await resp.json();
+
+                    if (!resp.ok) {
+                        throw new Error(datos.message || 'Error en la validación.');
+                    }
+
+                    if (!datos.valido) {
+                        const lista = (datos.errores || []).map(e => `<li>${e}</li>`).join('');
+                        resValidacionMasiva.innerHTML = `
+                            <div class="alert alert-danger py-2 mb-0">
+                                <div class="fw-semibold small"><i class="bi bi-x-circle me-1"></i> Conflictos detectados en los grupos:</div>
+                                <ul class="mb-0 small ps-3 mt-1">${lista}</ul>
+                            </div>
+                        `;
+                        btnGuardarMasiva.disabled = true;
+                    } else {
+                        let html = `
+                            <div class="alert alert-success py-2 mb-2">
+                                <div class="fw-semibold small">
+                                    <i class="bi bi-check-circle me-1"></i> ¡Disponibilidad confirmada!
+                                </div>
+                                <div class="small">
+                                    Se verificaron <strong>${datos.total_grupos}</strong> grupos de personal sin conflictos. Ya puedes guardar.
+                                </div>
+                            </div>
+                        `;
+
+                        if (datos.feriados_excluidos && datos.feriados_excluidos.length > 0) {
+                            const listaFeriados = datos.feriados_excluidos.map(f => `<li>${f.fecha_texto} — ${f.descripcion}</li>`).join('');
+                            html += `
+                                <div class="alert alert-warning py-2 mb-0">
+                                    <div class="fw-semibold small"><i class="bi bi-flag me-1"></i> Feriados oficiales excluidos de la recolección:</div>
+                                    <ul class="mb-0 small ps-3 mt-1">${listaFeriados}</ul>
+                                </div>
+                            `;
+                        }
+
+                        resValidacionMasiva.innerHTML = html;
+                        btnGuardarMasiva.disabled = false;
+                    }
+                } catch (err) {
+                    resValidacionMasiva.innerHTML = `
+                        <div class="alert alert-danger py-2 small mb-0">
+                            <i class="bi bi-exclamation-triangle me-1"></i> ${err.message || 'Error al validar disponibilidad masiva.'}
+                        </div>
+                    `;
+                    btnGuardarMasiva.disabled = true;
+                } finally {
+                    btnValidarMasiva.disabled = false;
+                    btnValidarMasiva.innerHTML = '<i class="bi bi-shield-check me-1"></i> Validar Disponibilidad Masiva';
+                }
+            });
+        }
     });
 </script>
 @endpush

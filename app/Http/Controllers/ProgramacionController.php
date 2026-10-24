@@ -18,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Rule;
@@ -501,6 +502,221 @@ class ProgramacionController extends Controller
 
         return redirect()->route('panel.programaciones.index')
             ->with('exito', "Se actualizaron {$total} programaciones correctamente.");
+    }
+
+    /**
+     * Valida la disponibilidad para la creación masiva de programaciones a partir de grupos de personal.
+     */
+    public function validarMasiva(Request $request): JsonResponse
+    {
+        $reglas = [
+            'fecha_inicio' => ['required', 'date'],
+            'fecha_termino' => ['required', 'date', 'after_or_equal:fecha_inicio'],
+            'grupo_ids' => ['required', 'array', 'min:1'],
+            'grupo_ids.*' => ['required', 'integer', 'exists:grupos_personal,id'],
+        ];
+
+        $mensajes = [
+            'grupo_ids.required' => 'Debe seleccionar al menos un grupo de personal.',
+            'grupo_ids.min' => 'Debe seleccionar al menos un grupo de personal.',
+            'fecha_termino.after_or_equal' => 'La fecha de término debe ser igual o posterior a la fecha de inicio.',
+        ];
+
+        $validadorInicial = Validator::make($request->all(), $reglas, $mensajes);
+
+        if ($validadorInicial->fails()) {
+            return response()->json([
+                'valido' => false,
+                'errores' => $validadorInicial->errors()->all(),
+            ]);
+        }
+
+        $inicio = (string) $request->input('fecha_inicio');
+        $fin = (string) $request->input('fecha_termino');
+        $grupoIds = array_map('intval', (array) $request->input('grupo_ids'));
+
+        $grupos = GrupoPersonal::with(['ayudantes', 'turno', 'zona', 'vehiculo', 'conductor'])
+            ->whereIn('id', $grupoIds)
+            ->get();
+
+        $errores = [];
+        $resumenGrupos = [];
+        $feriadosTodos = [];
+
+        // 1. Validar cada grupo individualmente
+        foreach ($grupos as $grupo) {
+            $prefijo = "Grupo «{$grupo->nombre}»";
+
+            if (! $grupo->activo) {
+                $errores[] = "{$prefijo}: El grupo está inactivo.";
+
+                continue;
+            }
+
+            if (! $grupo->zona || ! $grupo->zona->estado) {
+                $errores[] = "{$prefijo}: La zona asignada está inactiva.";
+            }
+
+            if (! $grupo->vehiculo || ! $grupo->vehiculo->estado) {
+                $errores[] = "{$prefijo}: El vehículo {$grupo->vehiculo?->placa} está inactivo.";
+            }
+
+            $ayudanteIds = $grupo->ayudantes->pluck('id')->all();
+            $personasTotal = ($grupo->conductor_id ? 1 : 0) + count($ayudanteIds);
+
+            if ($grupo->vehiculo && $personasTotal > $grupo->vehiculo->capacidad_ocupantes) {
+                $errores[] = "{$prefijo}: El vehículo {$grupo->vehiculo->placa} solo admite {$grupo->vehiculo->capacidad_ocupantes} personas y el grupo tiene {$personasTotal}.";
+            }
+
+            $dias = (array) $grupo->dias_semana;
+            $fechasEfectivas = $this->diasEfectivos($inicio, $fin, $dias);
+
+            if ($fechasEfectivas === []) {
+                $errores[] = "{$prefijo}: En ese rango no queda ningún día de recolección para los días elegidos (".implode(', ', $dias).').';
+
+                continue;
+            }
+
+            $feriadosGrupo = $this->feriadosExcluidos($inicio, $fin, $dias);
+            foreach ($feriadosGrupo as $fg) {
+                $feriadosTodos[$fg['fecha']] = $fg;
+            }
+
+            if ($grupo->conductor_id) {
+                if (! $this->tieneFuncion($grupo->conductor_id, 'Conductor')) {
+                    $errores[] = "{$prefijo}: El conductor asignado no tiene la función de Conductor.";
+                }
+            } else {
+                $errores[] = "{$prefijo}: No tiene conductor asignado.";
+            }
+
+            if ($ayudanteIds === []) {
+                $errores[] = "{$prefijo}: No tiene ayudantes asignados.";
+            }
+
+            foreach ($ayudanteIds as $ayudanteId) {
+                if (! $this->tieneFuncion($ayudanteId, 'Ayudante')) {
+                    $errores[] = "{$prefijo}: Uno o más ayudantes no tienen la función de Ayudante.";
+                    break;
+                }
+            }
+
+            // Disponibilidad de personal: contratos y vacaciones
+            $problemasPersonal = $this->problemasDePersonal($grupo->conductor_id, $ayudanteIds, $fechasEfectivas);
+            foreach ($problemasPersonal as $problema) {
+                $errores[] = "{$prefijo}: {$problema['mensaje']}";
+            }
+
+            // Validar choques contra programaciones ya existentes en la BD
+            $superpuestas = Programacion::with('ayudantes')
+                ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
+                ->where('turno_id', $grupo->turno_id)
+                ->whereDate('fecha_inicio', '<=', $fin)
+                ->whereDate('fecha_termino', '>=', $inicio)
+                ->get();
+
+            foreach ($superpuestas as $existente) {
+                $diasExistente = (array) $existente->dias_semana;
+                if (array_intersect($dias, $diasExistente) === []) {
+                    continue;
+                }
+                foreach ($this->choques($grupo->vehiculo_id, $grupo->conductor_id, $ayudanteIds, $existente) as [, $mensaje]) {
+                    $errores[] = "{$prefijo}: {$mensaje}";
+                }
+            }
+
+            $resumenGrupos[] = [
+                'id' => $grupo->id,
+                'nombre' => $grupo->nombre,
+                'dias_efectivos' => count($fechasEfectivas),
+            ];
+        }
+
+        // 2. Validar colisiones entre los grupos seleccionados del lote
+        $totalSeleccionados = $grupos->count();
+        for ($i = 0; $i < $totalSeleccionados; $i++) {
+            for ($j = $i + 1; $j < $totalSeleccionados; $j++) {
+                $g1 = $grupos[$i];
+                $g2 = $grupos[$j];
+
+                if ((int) $g1->turno_id === (int) $g2->turno_id && array_intersect((array) $g1->dias_semana, (array) $g2->dias_semana) !== []) {
+                    if ((int) $g1->vehiculo_id === (int) $g2->vehiculo_id) {
+                        $errores[] = "Conflicto entre «{$g1->nombre}» y «{$g2->nombre}»: Comparten el mismo vehículo ({$g1->vehiculo?->placa}) en el mismo turno.";
+                    }
+                    if ((int) $g1->conductor_id === (int) $g2->conductor_id) {
+                        $errores[] = "Conflicto entre «{$g1->nombre}» y «{$g2->nombre}»: Comparten el mismo conductor ({$this->nombreDe($g1->conductor_id)}) en el mismo turno.";
+                    }
+                    $ayudantes1 = $g1->ayudantes->pluck('id')->all();
+                    $ayudantes2 = $g2->ayudantes->pluck('id')->all();
+                    $compartidos = array_intersect($ayudantes1, $ayudantes2);
+                    foreach ($compartidos as $compId) {
+                        $errores[] = "Conflicto entre «{$g1->nombre}» y «{$g2->nombre}»: El ayudante {$this->nombreDe($compId)} está en ambos grupos en el mismo turno.";
+                    }
+                }
+            }
+        }
+
+        $errores = array_values(array_unique($errores));
+
+        return response()->json([
+            'valido' => $errores === [],
+            'errores' => $errores,
+            'total_grupos' => $grupos->count(),
+            'resumen' => $resumenGrupos,
+            'feriados_excluidos' => array_values($feriadosTodos),
+        ]);
+    }
+
+    /**
+     * Creación masiva de programaciones a partir de los grupos de personal seleccionados.
+     */
+    public function generacionMasiva(Request $request): RedirectResponse
+    {
+        $validacion = $this->validarMasiva($request);
+        $resultado = $validacion->getData(true);
+
+        if (! ($resultado['valido'] ?? false)) {
+            $errores = $resultado['errores'] ?? ['Error de validación masiva.'];
+
+            return back()->with('error', 'No se pudieron generar las programaciones: '.implode(' ', array_slice($errores, 0, 2)));
+        }
+
+        $inicio = (string) $request->input('fecha_inicio');
+        $fin = (string) $request->input('fecha_termino');
+        $grupoIds = array_map('intval', (array) $request->input('grupo_ids'));
+
+        $grupos = GrupoPersonal::with('ayudantes')->whereIn('id', $grupoIds)->get();
+        $creadas = 0;
+
+        DB::transaction(function () use ($grupos, $inicio, $fin, &$creadas) {
+            foreach ($grupos as $grupo) {
+                $programacion = Programacion::create([
+                    'zona_id' => $grupo->zona_id,
+                    'vehiculo_id' => $grupo->vehiculo_id,
+                    'conductor_id' => $grupo->conductor_id,
+                    'turno_id' => $grupo->turno_id,
+                    'dias_semana' => $grupo->dias_semana,
+                    'fecha_inicio' => $inicio,
+                    'fecha_termino' => $fin,
+                    'grupo_personal_id' => $grupo->id,
+                    'estado' => Programacion::ESTADO_PENDIENTE,
+                ]);
+
+                $programacion->ayudantes()->sync($grupo->ayudantes->pluck('id')->all());
+
+                $resumen = $programacion->resumenParaHistorial();
+                $programacion->registrarHistorial(
+                    'creada',
+                    "Creada en programación masiva a partir del grupo «{$grupo->nombre}».",
+                    Programacion::diferencias([], $resumen),
+                );
+
+                $creadas++;
+            }
+        });
+
+        return redirect()->route('panel.programaciones.index')
+            ->with('exito', "Se crearon {$creadas} programaciones correctamente mediante la programación masiva.");
     }
 
     /**

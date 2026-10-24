@@ -77,11 +77,53 @@ class ZonaController extends Controller
     }
 
     /**
-     * Mapa con el perímetro de todas las zonas registradas.
+     * Mapa con el perímetro de todas las zonas registradas (Explorador de Zonas Geográficas).
+     * Permite filtrar por departamento, provincia y distrito y responder en JSON para peticiones asíncronas.
      */
-    public function mapa(): View
+    public function mapa(Request $request): View|JsonResponse
     {
-        return view('panel.zonas.Mapa', ['perimetros' => $this->perimetrosExistentes()]);
+        $departamentoId = $request->integer('departamento_id');
+        $provinciaId = $request->integer('provincia_id');
+        $distritoId = $request->integer('distrito_id');
+
+        $zonasQuery = Zona::with(['distrito.provincia.departamento', 'coordenadas' => fn ($query) => $query->orderBy('orden_punto')])
+            ->when($departamentoId, fn ($query, int $id) => $query->whereHas('distrito.provincia', fn ($q) => $q->where('departamento_id', $id)))
+            ->when($provinciaId, fn ($query, int $id) => $query->whereHas('distrito', fn ($q) => $q->where('provincia_id', $id)))
+            ->when($distritoId, fn ($query, int $id) => $query->where('distrito_id', $id));
+
+        $perimetros = $zonasQuery->get()->map(fn (Zona $zona) => [
+            'id' => $zona->id,
+            'nombre' => $zona->nombre,
+            'distrito' => $zona->distrito?->nombre,
+            'provincia' => $zona->distrito?->provincia?->nombre,
+            'departamento' => $zona->distrito?->provincia?->departamento?->nombre,
+            'distrito_id' => $zona->distrito_id,
+            'provincia_id' => $zona->distrito?->provincia_id,
+            'departamento_id' => $zona->distrito?->provincia?->departamento_id,
+            'area' => (float) $zona->area,
+            'residuos_promedio_kg' => (float) $zona->residuos_promedio_kg,
+            'estado' => (bool) $zona->estado,
+            'puntos' => $zona->coordenadas
+                ->map(fn ($punto) => [(float) $punto->latitud, (float) $punto->longitud])
+                ->all(),
+        ])->all();
+
+        if ($request->wantsJson()) {
+            return response()->json([
+                'perimetros' => $perimetros,
+                'total' => count($perimetros),
+                'activas' => collect($perimetros)->where('estado', true)->count(),
+                'inactivas' => collect($perimetros)->where('estado', false)->count(),
+                'area_total' => round(collect($perimetros)->sum('area'), 2),
+            ]);
+        }
+
+        return view('panel.zonas.Mapa', [
+            'perimetros' => $perimetros,
+            'departamentos' => Departamento::orderBy('nombre')->get(['id', 'nombre']),
+            'provincias' => Provincia::orderBy('nombre')->get(['id', 'nombre', 'departamento_id']),
+            'distritos' => Distrito::orderBy('nombre')->get(['id', 'nombre', 'provincia_id']),
+        ]);
     }
 
     /**
