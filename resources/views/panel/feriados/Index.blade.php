@@ -34,7 +34,7 @@
 
             <div class="col-12 col-lg d-flex gap-2 justify-content-lg-end">
                 <button type="button" class="btn btn-outline-neutro" id="botonCargarFeriados">
-                    <i class="bi bi-cloud-arrow-down me-1"></i> Cargar Feriados {{ now()->year }}
+                    <i class="bi bi-cloud-arrow-down me-1"></i> Cargar Feriados
                 </button>
                 <button type="button" class="btn btn-verde" data-crear="modalFeriado">
                     <i class="bi bi-plus-lg me-1"></i> Nuevo Feriado
@@ -44,6 +44,7 @@
 
         <form method="POST" action="{{ route('panel.feriados.cargar') }}" id="formularioCargarFeriados" class="d-none">
             @csrf
+            <input type="hidden" name="anio" id="anioParaCargar">
         </form>
     </div>
 
@@ -156,16 +157,29 @@
             botonEditar.dataset.registro = JSON.stringify(registro);
         }, true);
 
+        // Se puede cargar cualquier año: desde el pasado hasta 10 años adelante. Por defecto, el año que se está viendo
+        // (o el actual, si ese ya pasó).
         document.getElementById('botonCargarFeriados')?.addEventListener('click', () => {
+            const anioActual = {{ now()->year }};
+            const anioEnPantalla = {{ $anio }};
+            const opciones = {};
+            for (let anio = anioActual - 1; anio <= anioActual + 10; anio++) {
+                opciones[anio] = String(anio);
+            }
+
             Swal.fire({
-                title: 'Cargar feriados {{ now()->year }}',
-                text: 'Se agregarán los feriados nacionales del año. Los que ya existan no se modifican.',
+                title: 'Cargar feriados',
+                text: 'Elige el año. Se agregarán los feriados nacionales; los que ya existan no se modifican.',
                 icon: 'question',
+                input: 'select',
+                inputOptions: opciones,
+                inputValue: String(anioEnPantalla >= anioActual - 1 && anioEnPantalla <= anioActual + 10 ? anioEnPantalla : anioActual),
                 showCancelButton: true,
-                confirmButtonText: 'Sí, cargar',
+                confirmButtonText: 'Cargar',
                 cancelButtonText: 'Cancelar',
             }).then((resultado) => {
                 if (resultado.isConfirmed) {
+                    document.getElementById('anioParaCargar').value = resultado.value;
                     document.getElementById('formularioCargarFeriados').submit();
                 }
             });

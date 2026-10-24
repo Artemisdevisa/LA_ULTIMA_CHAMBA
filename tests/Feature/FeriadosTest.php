@@ -178,3 +178,51 @@ it('el seeder general también carga los feriados', function () {
 
     expect(Feriado::count())->toBe(32);
 });
+
+// Cargar feriados de cualquier año ---------------------------------------------
+
+it('carga los feriados del año que se elija', function () {
+    $this->post(route('panel.feriados.cargar'), ['anio' => 2028])
+        ->assertRedirect(route('panel.feriados.index', ['anio' => 2028]))
+        ->assertSessionHas('exito', 'Se cargaron 16 feriados del 2028.');
+
+    expect(Feriado::whereYear('fecha', 2028)->count())->toBe(16)
+        ->and(Feriado::whereYear('fecha', now()->year)->count())->toBe(0)
+        ->and(Feriado::whereDate('fecha', '2028-07-28')->value('descripcion'))->toBe('Fiestas Patrias');
+});
+
+it('puede cargar varios años seguidos sin mezclar ni duplicar', function () {
+    foreach ([2027, 2028, 2029, 2027] as $anio) {
+        $this->post(route('panel.feriados.cargar'), ['anio' => $anio]);
+    }
+
+    expect(Feriado::count())->toBe(48)
+        ->and(Feriado::whereYear('fecha', 2027)->count())->toBe(16)
+        ->and(Feriado::whereYear('fecha', 2029)->count())->toBe(16);
+});
+
+it('avisa cuando el año elegido ya estaba cargado', function () {
+    $this->post(route('panel.feriados.cargar'), ['anio' => 2030]);
+
+    $this->post(route('panel.feriados.cargar'), ['anio' => 2030])
+        ->assertSessionHas('exito', 'Los feriados del 2030 ya estaban cargados.');
+});
+
+it('carga el año actual si no se indica ninguno', function () {
+    $this->post(route('panel.feriados.cargar'))->assertRedirect(route('panel.feriados.index', ['anio' => now()->year]));
+
+    expect(Feriado::whereYear('fecha', now()->year)->count())->toBe(16);
+});
+
+it('rechaza un año fuera de rango o que no es un año', function (mixed $anio) {
+    $this->post(route('panel.feriados.cargar'), ['anio' => $anio])->assertSessionHasErrors('anio');
+
+    expect(Feriado::count())->toBe(0);
+})->with(['muy antiguo' => [1999], 'muy lejano' => [2101], 'texto' => ['abc'], 'decimal' => ['2028.5']]);
+
+it('el botón de cargar permite elegir el año', function () {
+    $this->get(route('panel.feriados.index'))
+        ->assertOk()
+        ->assertSee("input: 'select'", false)
+        ->assertSee('name="anio" id="anioParaCargar"', false);
+});

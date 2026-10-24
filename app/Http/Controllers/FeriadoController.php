@@ -81,12 +81,19 @@ class FeriadoController extends Controller
     }
 
     /**
-     * Agrega los feriados nacionales del año actual. Los que ya existen se respetan tal como están
-     * (por ejemplo, uno que se desactivó a propósito no se vuelve a activar).
+     * Agrega los feriados nacionales del año elegido (el actual si no se indica). Los que ya existen se
+     * respetan tal como están (por ejemplo, uno que se desactivó a propósito no se vuelve a activar).
      */
-    public function cargar(): RedirectResponse
+    public function cargar(Request $request): RedirectResponse
     {
-        $anio = now()->year;
+        $datos = $request->validate([
+            'anio' => ['nullable', 'integer', 'between:2000,2100'],
+        ], [
+            'anio.between' => 'Elige un año entre 2000 y 2100.',
+            'anio.integer' => 'Elige un año válido.',
+        ]);
+
+        $anio = (int) ($datos['anio'] ?? now()->year);
         $agregados = Feriado::cargarOficiales($anio);
 
         $mensaje = $agregados > 0
