@@ -8,6 +8,7 @@ use App\Models\GrupoPersonal;
 use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Turno;
+use App\Models\Vacacion;
 use App\Models\Vehiculo;
 use App\Models\Zona;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
@@ -15,6 +16,7 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -238,20 +240,71 @@ class ProgramacionController extends Controller
     public function validarDisponibilidad(Request $request): JsonResponse
     {
         $programacion = $request->filled('programacion_id') ? Programacion::find($request->input('programacion_id')) : null;
-        $errores = collect($this->validador($request, $programacion)->errors()->all())->unique()->values();
+        $mensajes = $this->validador($request, $programacion)->errors();
+        $errores = collect($mensajes->all())->unique()->values();
 
         $respuesta = ['valido' => $errores->isEmpty(), 'errores' => $errores];
 
-        if ($errores->isEmpty()) {
-            $dias = (array) $request->input('dias_semana', []);
-            $inicio = (string) $request->input('fecha_inicio');
-            $fin = (string) $request->input('fecha_termino');
+        $dias = (array) $request->input('dias_semana', []);
+        $inicio = (string) $request->input('fecha_inicio');
+        $fin = (string) $request->input('fecha_termino');
 
+        if ($errores->isEmpty()) {
             $respuesta['dias_de_recoleccion'] = count($this->diasEfectivos($inicio, $fin, $dias));
             $respuesta['feriados_excluidos'] = $this->feriadosExcluidos($inicio, $fin, $dias);
+        } elseif (! $mensajes->hasAny(['fecha_inicio', 'fecha_termino', 'dias_semana', 'dias_semana.*', 'turno_id'])) {
+            $respuesta['sugerencias'] = $this->sugerenciasDeLaSolicitud($request, $programacion, $dias, $inicio, $fin);
         }
 
         return response()->json($respuesta);
+    }
+
+    /**
+     * Sugerencias de reemplazo para el personal con problemas de disponibilidad o ya ocupado en otra programación.
+     *
+     * @param  array<int, string>  $dias
+     * @return array<int, array{reemplazar_id: int, por_id: ?int, rol: string, texto: string}>
+     */
+    private function sugerenciasDeLaSolicitud(Request $request, ?Programacion $programacion, array $dias, string $inicio, string $fin): array
+    {
+        $fechas = $this->diasEfectivos($inicio, $fin, $dias);
+        $conductorId = $request->filled('conductor_id') ? (int) $request->input('conductor_id') : null;
+        $ayudanteIds = array_values(array_filter(array_map('intval', (array) $request->input('ayudantes', []))));
+
+        if ($fechas === [] || ! $request->filled('turno_id')) {
+            return [];
+        }
+
+        $problemas = $this->problemasDePersonal($conductorId, $ayudanteIds, $fechas);
+
+        // También se sugiere reemplazo para quien ya está en otra programación del mismo turno y fechas
+        $enOtraProgramacion = Programacion::with('ayudantes:id')
+            ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
+            ->where('turno_id', $request->input('turno_id'))
+            ->whereDate('fecha_inicio', '<=', $fin)
+            ->whereDate('fecha_termino', '>=', $inicio)
+            ->when($programacion, fn ($consulta) => $consulta->where('id', '!=', $programacion->id))
+            ->get()
+            ->flatMap(fn (Programacion $otra) => [$otra->conductor_id, ...$otra->ayudantes->pluck('id')->all()])
+            ->all();
+
+        foreach ([['conductor', $conductorId ? [$conductorId] : []], ['ayudante', $ayudanteIds]] as [$rol, $ids]) {
+            foreach ($ids as $id) {
+                if (in_array($id, $enOtraProgramacion, true)) {
+                    $problemas[] = ['campo' => '', 'mensaje' => '', 'personal_id' => $id, 'rol' => $rol];
+                }
+            }
+        }
+
+        return $this->sugerirReemplazos(
+            $problemas,
+            array_filter([$conductorId, ...$ayudanteIds]),
+            $fechas,
+            (int) $request->input('turno_id'),
+            $inicio,
+            $fin,
+            $programacion,
+        );
     }
 
     /**
@@ -408,8 +461,12 @@ class ProgramacionController extends Controller
             }
 
             // 0. Debe quedar al menos un día de recolección: coincidir con los días elegidos y no ser feriado
+            $fechasDeRecoleccion = [];
+
             if (! $validador->errors()->hasAny(['fecha_inicio', 'fecha_termino', 'dias_semana', 'dias_semana.*'])) {
-                if ($this->diasEfectivos($fechaInicio, $fechaTermino, (array) $request->input('dias_semana', [])) === []) {
+                $fechasDeRecoleccion = $this->diasEfectivos($fechaInicio, $fechaTermino, (array) $request->input('dias_semana', []));
+
+                if ($fechasDeRecoleccion === []) {
                     $validador->errors()->add('dias_semana', 'En ese rango no queda ningún día de recolección: los días elegidos no coinciden con las fechas o todas son feriados.');
                 }
             }
@@ -449,49 +506,10 @@ class ProgramacionController extends Controller
                 }
             }
 
-            // 2. Personal con contrato vigente y sin vacaciones en el período
-            $tiposContratados = Contrato::TIPOS;
-
-            if ($conductorId) {
-                $conductorContratado = Personal::whereKey($conductorId)
-                    ->conContratoVigente($fechaInicio, $fechaTermino, $tiposContratados)
-                    ->exists();
-
-                if (! $conductorContratado) {
-                    $validador->errors()->add('conductor_id', 'El conductor debe tener un contrato vigente.');
-                }
-
-                $conductorSinVacaciones = Personal::whereKey($conductorId)
-                    ->sinVacacionesEn($fechaInicio, $fechaTermino)
-                    ->exists();
-
-                if (! $conductorSinVacaciones) {
-                    $validador->errors()->add('conductor_id', 'El conductor tiene vacaciones que se superponen con las fechas del turno.');
-                }
-            }
-
-            foreach ($ayudantes as $ayudanteId) {
-                if (! $ayudanteId) {
-                    continue;
-                }
-
-                $ayudanteContratado = Personal::whereKey($ayudanteId)
-                    ->conContratoVigente($fechaInicio, $fechaTermino, $tiposContratados)
-                    ->exists();
-
-                if (! $ayudanteContratado) {
-                    $validador->errors()->add('ayudantes', 'Uno o más ayudantes no cuentan con un contrato vigente.');
-                    break;
-                }
-
-                $ayudanteSinVacaciones = Personal::whereKey($ayudanteId)
-                    ->sinVacacionesEn($fechaInicio, $fechaTermino)
-                    ->exists();
-
-                if (! $ayudanteSinVacaciones) {
-                    $validador->errors()->add('ayudantes', 'Uno o más ayudantes tienen vacaciones que se superponen con las fechas del turno.');
-                    break;
-                }
+            // 2. Personal con contrato vigente y sin vacaciones aprobadas en los días de recolección: se nombra a la
+            // persona y las fechas afectadas
+            foreach ($this->problemasDePersonal($conductorId ? (int) $conductorId : null, array_map('intval', $ayudantesValidos), $fechasDeRecoleccion) as $problema) {
+                $validador->errors()->add($problema['campo'], $problema['mensaje']);
             }
 
             // 3. Unicidad Compuesta: no coincidir en Turno, Vehículo, Conductor ni Ayudantes para fechas superpuestas
@@ -504,7 +522,7 @@ class ProgramacionController extends Controller
                 ->get();
 
             foreach ($superpuestas as $existente) {
-                foreach ($this->choques($vehiculoId, $conductorId, $ayudantes, $existente) as $campo => $mensaje) {
+                foreach ($this->choques($vehiculoId, $conductorId, $ayudantes, $existente) as [$campo, $mensaje]) {
                     $validador->errors()->add($campo, $mensaje);
                 }
             }
@@ -519,34 +537,195 @@ class ProgramacionController extends Controller
     }
 
     /**
-     * Qué recursos (vehículo, conductor, ayudantes) de una asignación ya están usados por
-     * otra programación del mismo turno con fechas superpuestas. El llamador filtra turno y fechas.
+     * Qué recursos (vehículo, conductor, ayudantes) de una asignación ya están usados por otra programación
+     * del mismo turno con fechas superpuestas. El llamador filtra turno y fechas. Cada persona se nombra.
      *
      * @param  array<int, mixed>  $ayudantes
-     * @return array<string, string> campo => mensaje
+     * @return array<int, array{0: string, 1: string}> pares [campo, mensaje]
      */
     private function choques(mixed $vehiculoId, mixed $conductorId, array $ayudantes, Programacion $existente): array
     {
         $choques = [];
 
         if ($vehiculoId && (int) $existente->vehiculo_id === (int) $vehiculoId) {
-            $choques['vehiculo_id'] = 'El vehículo ya está asignado a otra programación en el mismo turno con fechas superpuestas.';
+            $choques[] = ['vehiculo_id', 'El vehículo ya está asignado a otra programación en el mismo turno con fechas superpuestas.'];
         }
 
         if ($conductorId && ((int) $existente->conductor_id === (int) $conductorId
             || $existente->ayudantes->contains('id', (int) $conductorId))) {
-            $choques['conductor_id'] = 'El conductor seleccionado ya tiene una asignación en este turno con fechas superpuestas.';
+            $choques[] = ['conductor_id', $this->nombreDe($conductorId).': ya tiene una asignación en este turno con fechas superpuestas.'];
         }
 
         foreach (array_filter($ayudantes) as $ayudanteId) {
             if ((int) $existente->conductor_id === (int) $ayudanteId
                 || $existente->ayudantes->contains('id', (int) $ayudanteId)) {
-                $choques['ayudantes'] = 'Uno o más ayudantes ya están asignados a otra programación en el mismo turno con fechas superpuestas.';
-                break;
+                $choques[] = ['ayudantes', $this->nombreDe($ayudanteId).': ya está asignado a otra programación en el mismo turno con fechas superpuestas.'];
             }
         }
 
         return $choques;
+    }
+
+    private function nombreDe(mixed $personalId): string
+    {
+        return Personal::withTrashed()->find($personalId)?->nombre_legible ?? 'Una persona';
+    }
+
+    /**
+     * Problemas de disponibilidad del personal en los días de recolección: sin contrato vigente o con vacaciones
+     * aprobadas. Se revisa fecha por fecha, así cada problema dice qué fechas afecta.
+     *
+     * @param  array<int, int>  $ayudanteIds
+     * @param  array<int, string>  $fechas  días de recolección (Y-m-d)
+     * @return array<int, array{campo: string, mensaje: string, personal_id: int, rol: string}>
+     */
+    private function problemasDePersonal(?int $conductorId, array $ayudanteIds, array $fechas): array
+    {
+        if ($fechas === []) {
+            return [];
+        }
+
+        $personas = Personal::with(['contratos', 'vacaciones'])
+            ->whereIn('id', array_filter([$conductorId, ...$ayudanteIds]))
+            ->get()
+            ->keyBy('id');
+
+        $asignaciones = $conductorId ? [[$conductorId, 'conductor_id', 'conductor']] : [];
+
+        foreach ($ayudanteIds as $ayudanteId) {
+            $asignaciones[] = [$ayudanteId, 'ayudantes', 'ayudante'];
+        }
+
+        $problemas = [];
+
+        foreach ($asignaciones as [$personalId, $campo, $rol]) {
+            $persona = $personas->get($personalId);
+
+            if (! $persona) {
+                continue;
+            }
+
+            $sinContrato = $this->fechasSinContrato($persona, $fechas);
+            $enVacaciones = $this->fechasEnVacaciones($persona, $fechas);
+
+            if ($sinContrato !== []) {
+                $problemas[] = [
+                    'campo' => $campo,
+                    'mensaje' => "{$persona->nombre_legible}: no tiene contrato vigente en días de recolección (afecta {$this->textoDeFechas($sinContrato)}).",
+                    'personal_id' => $persona->id,
+                    'rol' => $rol,
+                ];
+            }
+
+            if ($enVacaciones !== []) {
+                $problemas[] = [
+                    'campo' => $campo,
+                    'mensaje' => "{$persona->nombre_legible}: tiene vacaciones aprobadas en días de recolección (afecta {$this->textoDeFechas($enVacaciones)}).",
+                    'personal_id' => $persona->id,
+                    'rol' => $rol,
+                ];
+            }
+        }
+
+        return $problemas;
+    }
+
+    /**
+     * Fechas en las que ningún contrato activo cubre a la persona.
+     *
+     * @param  array<int, string>  $fechas
+     * @return array<int, string>
+     */
+    private function fechasSinContrato(Personal $persona, array $fechas): array
+    {
+        return array_values(array_filter($fechas, fn (string $fecha) => ! $persona->contratos->contains(
+            fn (Contrato $contrato) => $contrato->activo
+                && $contrato->fecha_inicio->toDateString() <= $fecha
+                && ($contrato->fecha_termino === null || $contrato->fecha_termino->toDateString() >= $fecha)
+        )));
+    }
+
+    /**
+     * Fechas en las que la persona tiene vacaciones aprobadas (las pendientes o rechazadas no cuentan).
+     *
+     * @param  array<int, string>  $fechas
+     * @return array<int, string>
+     */
+    private function fechasEnVacaciones(Personal $persona, array $fechas): array
+    {
+        return array_values(array_filter($fechas, fn (string $fecha) => $persona->vacaciones->contains(
+            fn (Vacacion $vacacion) => $vacacion->estado === Vacacion::ESTADO_APROBADO
+                && Carbon::parse($vacacion->fecha_inicio)->toDateString() <= $fecha
+                && Carbon::parse($vacacion->fecha_fin)->toDateString() >= $fecha
+        )));
+    }
+
+    /**
+     * "01/04/2026, 03/04/2026, 05/04/2026 y 4 días más": las 3 primeras fechas y cuántas faltan.
+     *
+     * @param  array<int, string>  $fechas
+     */
+    private function textoDeFechas(array $fechas): string
+    {
+        $formateadas = array_map(fn (string $fecha) => Carbon::parse($fecha)->format('d/m/Y'), $fechas);
+        $resto = count($formateadas) - 3;
+
+        return implode(', ', array_slice($formateadas, 0, 3))
+            .($resto > 0 ? ' y '.$resto.($resto === 1 ? ' día más' : ' días más') : '');
+    }
+
+    /**
+     * Por cada persona con problemas, propone a alguien de su misma función que esté libre en todas las fechas:
+     * activo, con contrato que cubra todos los días, sin vacaciones aprobadas y sin otra programación en ese turno.
+     *
+     * @param  array<int, array{campo: string, mensaje: string, personal_id: int, rol: string}>  $problemas
+     * @param  array<int, int>  $asignados  conductor y ayudantes ya elegidos
+     * @param  array<int, string>  $fechas
+     * @return array<int, array{reemplazar_id: int, por_id: ?int, rol: string, texto: string}>
+     */
+    private function sugerirReemplazos(array $problemas, array $asignados, array $fechas, int $turnoId, string $inicio, string $fin, ?Programacion $programacion): array
+    {
+        $ocupados = Programacion::with('ayudantes:id')
+            ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
+            ->where('turno_id', $turnoId)
+            ->whereDate('fecha_inicio', '<=', $fin)
+            ->whereDate('fecha_termino', '>=', $inicio)
+            ->when($programacion, fn ($consulta) => $consulta->where('id', '!=', $programacion->id))
+            ->get()
+            ->flatMap(fn (Programacion $otra) => [$otra->conductor_id, ...$otra->ayudantes->pluck('id')->all()])
+            ->all();
+
+        $excluidos = $asignados;
+        $sugerencias = [];
+
+        foreach (collect($problemas)->unique('personal_id') as $problema) {
+            $funcion = $problema['rol'] === 'conductor' ? 'Conductor' : 'Ayudante';
+            $nombre = $this->nombreDe($problema['personal_id']);
+
+            $candidato = Personal::with(['contratos', 'vacaciones'])
+                ->whereHas('funcion', fn ($consulta) => $consulta->where('nombre', $funcion))
+                ->where('activo', true)
+                ->whereNotIn('id', array_merge($excluidos, $ocupados))
+                ->ordenado()
+                ->get()
+                ->first(fn (Personal $persona) => $this->fechasSinContrato($persona, $fechas) === []
+                    && $this->fechasEnVacaciones($persona, $fechas) === []);
+
+            if ($candidato) {
+                $excluidos[] = $candidato->id;
+            }
+
+            $sugerencias[] = [
+                'reemplazar_id' => $problema['personal_id'],
+                'por_id' => $candidato?->id,
+                'rol' => $problema['rol'],
+                'texto' => $candidato
+                    ? "Reemplazar a {$nombre} con {$candidato->nombre_legible}"
+                    : 'No hay '.($funcion === 'Conductor' ? 'conductores' : 'ayudantes')." libres en todas esas fechas para reemplazar a {$nombre}",
+            ];
+        }
+
+        return $sugerencias;
     }
 
     /**
@@ -610,7 +789,7 @@ class ProgramacionController extends Controller
                 });
 
             foreach ($otras->concat($otrasSeleccionadas) as $existente) {
-                foreach ($this->choques($nueva->vehiculo_id, $original->conductor_id, $ayudantes, $existente) as $mensaje) {
+                foreach ($this->choques($nueva->vehiculo_id, $original->conductor_id, $ayudantes, $existente) as [, $mensaje]) {
                     $problemas[] = "Programación #{$original->id}: {$mensaje}";
                 }
             }

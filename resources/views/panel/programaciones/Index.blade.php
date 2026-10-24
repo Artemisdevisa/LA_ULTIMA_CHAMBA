@@ -667,10 +667,33 @@
         const btnValidar = document.getElementById('btn-validar-disponibilidad');
         const resultadoValidacion = document.getElementById('resultado-validacion');
 
-        /** Cualquier cambio en el formulario obliga a validar de nuevo antes de guardar. */
-        function invalidarValidacion() {
+        /** Deja el formulario sin resultado de validación y con Guardar bloqueado (al abrirlo o antes de validar). */
+        function reiniciarValidacion() {
             btnGuardarProg.disabled = true;
             resultadoValidacion.replaceChildren();
+        }
+
+        /**
+         * Cualquier cambio en el formulario obliga a validar de nuevo antes de guardar. Si ya había un resultado
+         * a la vista, en su lugar queda el aviso de que los datos cambiaron.
+         */
+        function invalidarValidacion() {
+            btnGuardarProg.disabled = true;
+
+            if (resultadoValidacion.querySelector('[data-aviso-cambio]')) {
+                return;
+            }
+
+            const habiaResultado = resultadoValidacion.children.length > 0;
+            resultadoValidacion.replaceChildren();
+
+            if (habiaResultado) {
+                const caja = document.createElement('div');
+                caja.className = 'alert alert-info py-2 mb-2';
+                caja.dataset.avisoCambio = '1';
+                caja.textContent = 'Los datos han cambiado. Valida la disponibilidad nuevamente.';
+                resultadoValidacion.appendChild(caja);
+            }
         }
 
         /** Si el recurso del grupo no está en la lista (por ejemplo, contrato aún no vigente hoy), se agrega para que la validación decida. */
@@ -739,7 +762,7 @@
 
         btnValidar.addEventListener('click', async function () {
             btnValidar.disabled = true;
-            invalidarValidacion();
+            reiniciarValidacion();
 
             const datos = new FormData(formProg);
             datos.delete('_method'); // la ruta de validación es POST aunque se esté editando
@@ -758,7 +781,11 @@
                 }
 
                 if (!resultado.valido) {
-                    mostrarResultado('danger', 'Hay inconsistencias. Corrígelas y vuelve a validar:', resultado.errores);
+                    mostrarResultado('danger', 'Hay errores que corregir:', resultado.errores);
+
+                    if (resultado.sugerencias?.length > 0) {
+                        mostrarResultado('info', 'Sugerencias:', resultado.sugerencias.map(sugerencia => sugerencia.texto));
+                    }
                     return;
                 }
 
@@ -782,12 +809,12 @@
 
         formProg.addEventListener('input', invalidarValidacion);
         formProg.addEventListener('change', invalidarValidacion);
-        modalProg.addEventListener('show.bs.modal', invalidarValidacion);
+        modalProg.addEventListener('show.bs.modal', reiniciarValidacion);
         contenedorAyudantes.addEventListener('click', evento => {
             if (evento.target.closest('.btn-eliminar-ayudante')) invalidarValidacion();
         });
-        btnAgregarAyudante.addEventListener('click', invalidarValidacion);
-        invalidarValidacion();
+        btnAgregarAyudante.addEventListener('click', () => invalidarValidacion());
+        reiniciarValidacion();
 
         // ============ EDICIÓN MASIVA ============
         const checkTodos = document.getElementById('check-todos');
