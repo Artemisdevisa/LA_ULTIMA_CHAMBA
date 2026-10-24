@@ -329,8 +329,8 @@
                 <div id="mapaZona" class="mapa-zona rounded border"></div>
 
                 <p class="small texto-suave mt-2 mb-0">
-                    Pulsa «Editar perímetro» y haz clic en el mapa para marcar cada punto (mínimo 3).
-                    Al terminar, pulsa «Guardar perímetro» para calcular el área.
+                    Pulsa «Editar perímetro» y haz clic en el mapa para marcar cada punto (mínimo 3);
+                    arrastra un punto numerado para ajustarlo. Al terminar, pulsa «Guardar perímetro» para calcular el área.
                 </p>
                 <p class="small text-danger mb-0 @if (! $errors->has('coordenadas') && ! $errors->has('coordenadas.*')) d-none @endif" id="zonaAviso">
                     @if ($errors->has('coordenadas') || $errors->has('coordenadas.*'))
@@ -595,24 +595,49 @@
                     });
                 }
 
+                /** Figura (polígono o línea) que se está dibujando: se actualiza en vivo al arrastrar un punto. */
+                let figuraPerimetro = null;
+
+                /** Dibuja el perímetro; mientras se edita, cada punto numerado se puede arrastrar para ajustarlo. */
                 function dibujar() {
                     capaPerimetro.clearLayers();
+                    figuraPerimetro = null;
 
                     if (puntos.length >= MINIMO_PUNTOS) {
-                        L.polygon(puntos, { color: '#16A34A', weight: 3, fillOpacity: .2 }).addTo(capaPerimetro);
+                        figuraPerimetro = L.polygon(puntos, { color: '#16A34A', weight: 3, fillOpacity: .2 });
                     } else if (puntos.length === 2) {
-                        L.polyline(puntos, { color: '#16A34A', weight: 3 }).addTo(capaPerimetro);
+                        figuraPerimetro = L.polyline(puntos, { color: '#16A34A', weight: 3 });
                     }
+                    figuraPerimetro?.addTo(capaPerimetro);
 
                     puntos.forEach((punto, indice) => {
-                        L.marker(punto, {
-                            interactive: false,
+                        const marcador = L.marker(punto, {
+                            interactive: editando,
+                            draggable: editando,
+                            keyboard: false,
+                            title: editando ? 'Arrastra para mover el punto' : '',
                             icon: L.divIcon({
                                 className: '',
                                 html: `<div class="punto-perimetro">${indice + 1}</div>`,
                                 iconSize: [24, 24],
                             }),
                         }).addTo(capaPerimetro);
+
+                        if (editando) {
+                            // Mientras se arrastra solo se mueve la figura (no se recrean los marcadores, o se perdería el arrastre)
+                            marcador.on('drag', (evento) => {
+                                const { lat, lng } = evento.target.getLatLng();
+                                puntos[indice] = [lat, lng];
+                                figuraPerimetro?.setLatLngs(puntos);
+                            });
+
+                            // Al soltar se actualiza la tabla y se descarta el aviso de choque anterior (ya no aplica)
+                            marcador.on('dragend', () => {
+                                resaltarSuperpuestas([]);
+                                mostrarAviso('');
+                                actualizarTablaCoordenadas();
+                            });
+                        }
                     });
                 }
 
@@ -759,6 +784,7 @@
                         mostrarArea();
                         mostrarAviso('');
                     }
+                    dibujar();
                     actualizarControles();
                     actualizarTablaCoordenadas();
                 }

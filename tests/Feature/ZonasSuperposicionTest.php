@@ -257,3 +257,11 @@ it('al reabrir por error muestra el mensaje real de superposición', function ()
     $this->get(route('panel.zonas.zonas-servicio.index'))
         ->assertSee('El perímetro se superpone con la zona «Sector Norte»', false);
 });
+
+it('el mapa de dibujo permite arrastrar los puntos mientras se edita el perímetro', function () {
+    $this->get(route('panel.zonas.zonas-servicio.index'))
+        ->assertOk()
+        ->assertSee('draggable: editando', false)
+        ->assertSee("marcador.on('drag'", false)
+        ->assertSee('arrastra un punto numerado para ajustarlo');
+});
