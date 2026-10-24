@@ -242,6 +242,12 @@
 
     @include('panel.vehiculos.vehiculos._Modal')
 
+    {{-- Valida cada campo al salir de él, con las mismas reglas del servidor --}}
+    <x-validacion-en-vivo formulario="formularioVehiculo"
+                          :ruta="route('panel.vehiculos.listado.validar-campo')"
+                          :campos="['nombre', 'placa', 'anio', 'modelo_id', 'tipo_vehiculo_id', 'color_id', 'capacidad_ocupantes', 'capacidad_carga', 'capacidad_combustible', 'capacidad_compactacion', 'descripcion']"
+                          campo-id="vehiculo_id" />
+
     @foreach ($vehiculos as $vehiculo)
         @include('panel.vehiculos.vehiculos._ModalImagenes')
     @endforeach

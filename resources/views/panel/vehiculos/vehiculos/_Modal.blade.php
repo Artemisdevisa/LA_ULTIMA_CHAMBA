@@ -121,7 +121,7 @@
                     <div class="col-6">
                         <label for="capacidad_carga" class="form-label">Capacidad de Carga (Tn)</label>
                         <input type="number" class="form-control @error('capacidad_carga') is-invalid @enderror"
-                               id="capacidad_carga" name="capacidad_carga" min="0"
+                               id="capacidad_carga" name="capacidad_carga" min="0" max="9999.99" step="0.01"
                                value="{{ old('capacidad_carga', 0) }}" required>
                         @error('capacidad_carga')
                             <div class="invalid-feedback">{{ $message }}</div>
@@ -131,7 +131,7 @@
                     <div class="col-6">
                         <label for="capacidad_combustible" class="form-label">Capacidad de Combustible (L)</label>
                         <input type="number" class="form-control @error('capacidad_combustible') is-invalid @enderror"
-                               id="capacidad_combustible" name="capacidad_combustible" min="0"
+                               id="capacidad_combustible" name="capacidad_combustible" min="0" max="9999"
                                value="{{ old('capacidad_combustible', 0) }}" required>
                         @error('capacidad_combustible')
                             <div class="invalid-feedback">{{ $message }}</div>
@@ -141,7 +141,7 @@
                     <div class="col-6">
                         <label for="capacidad_compactacion" class="form-label">Capacidad de Compactación (Tn)</label>
                         <input type="number" class="form-control @error('capacidad_compactacion') is-invalid @enderror"
-                               id="capacidad_compactacion" name="capacidad_compactacion" min="0"
+                               id="capacidad_compactacion" name="capacidad_compactacion" min="0" max="9999.99" step="0.01"
                                value="{{ old('capacidad_compactacion', 0) }}" required>
                         @error('capacidad_compactacion')
                             <div class="invalid-feedback">{{ $message }}</div>

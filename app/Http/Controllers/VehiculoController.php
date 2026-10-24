@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\ValidaCampos;
 use App\Models\ColorVehiculo;
 use App\Models\Marca;
 use App\Models\Modelo;
@@ -15,6 +16,8 @@ use Illuminate\View\View;
 
 class VehiculoController extends Controller
 {
+    use ValidaCampos;
+
     /**
      * Listado paginado, con búsqueda por placa o modelo y filtro por tipo.
      */
@@ -120,16 +123,26 @@ class VehiculoController extends Controller
     }
 
     /**
-     * Reglas compartidas por el registro y la edición.
+     * Valida el formulario completo con las reglas del registro o de la edición.
      *
      * @return array<string, mixed>
      */
     private function datosValidados(Request $request, ?Vehiculo $vehiculo = null): array
     {
-        $nombreUnico = 'unique:vehicle,nombre'.($vehiculo ? ','.$vehiculo->id : '');
-
         // La placa se guarda en mayúsculas: abc123 => ABC123
-        $request->merge(['placa' => strtoupper(trim((string) $request->input('placa')))]);
+        $request->merge(['placa' => $this->normalizarCampo('placa', $request->input('placa'))]);
+
+        return $request->validate($this->reglas($vehiculo));
+    }
+
+    /**
+     * Reglas de cada campo: las usan el guardado y la validación en vivo de cada campo.
+     *
+     * @return array<string, mixed>
+     */
+    private function reglas(?Vehiculo $vehiculo = null): array
+    {
+        $nombreUnico = 'unique:vehicle,nombre'.($vehiculo ? ','.$vehiculo->id : '');
 
         // Formatos válidos: XXXXXX, XX-XXXX y XXX-XXX (letras o dígitos)
         $placaFormato = 'regex:/^([A-Z0-9]{6}|[A-Z0-9]{2}-[A-Z0-9]{4}|[A-Z0-9]{3}-[A-Z0-9]{3})$/';
@@ -145,19 +158,35 @@ class VehiculoController extends Controller
             }
         };
 
-        return $request->validate([
+        return [
             'placa' => ['required', 'string', 'max:7', $placaFormato, $placaUnica],
             'nombre' => ['required', 'string', 'max:100', $nombreUnico],
             'anio' => ['required', 'integer', 'min:1950', 'max:'.(date('Y') + 1)],
             'capacidad_ocupantes' => ['required', 'integer', 'min:1', 'max:10'],
-            'capacidad_carga' => ['required', 'integer', 'min:0'],
-            'capacidad_combustible' => ['required', 'integer', 'min:0'],
-            'capacidad_compactacion' => ['required', 'integer', 'min:0'],
+            // Toneladas, con hasta 2 decimales (7.5 Tn)
+            'capacidad_carga' => ['required', 'numeric', 'min:0', 'max:9999.99', 'decimal:0,2'],
+            // Litros
+            'capacidad_combustible' => ['required', 'integer', 'min:0', 'max:9999'],
+            // Toneladas, con hasta 2 decimales
+            'capacidad_compactacion' => ['required', 'numeric', 'min:0', 'max:9999.99', 'decimal:0,2'],
             'descripcion' => ['required', 'string', 'max:255'],
             'estado' => ['sometimes', 'boolean'],
             'modelo_id' => ['required', 'exists:modelos,id'],
             'color_id' => ['required', 'exists:color_vehicle,id'],
             'tipo_vehiculo_id' => ['required', 'exists:tipo_vehiculo,id'],
-        ]);
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function reglasPorCampo(?int $id = null): array
+    {
+        return $this->reglas($id ? Vehiculo::find($id) : null);
+    }
+
+    protected function normalizarCampo(string $campo, mixed $valor): mixed
+    {
+        return $campo === 'placa' ? strtoupper(trim((string) $valor)) : (is_string($valor) ? trim($valor) : $valor);
     }
 }

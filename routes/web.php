@@ -42,6 +42,9 @@ Route::prefix('panel')->name('panel.')->group(function () {
         Route::view('/', 'panel.vehiculos.Index')->name('index');
         Route::get('/listado', [VehiculoController::class, 'index'])->name('listado');
         Route::post('/listado', [VehiculoController::class, 'store'])->name('listado.store');
+        Route::post('/listado/validar-campo', [VehiculoController::class, 'validarCampo'])
+            ->middleware('throttle:120,1')
+            ->name('listado.validar-campo');
         Route::put('/listado/{vehiculo}', [VehiculoController::class, 'update'])->name('listado.update');
         Route::delete('/listado/{vehiculo}', [VehiculoController::class, 'destroy'])->name('listado.destroy');
         Route::patch('/listado/{vehiculo}/estado', [VehiculoController::class, 'cambiarEstado'])->name('listado.estado');
