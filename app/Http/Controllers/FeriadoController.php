@@ -6,11 +6,15 @@ use App\Models\Feriado;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class FeriadoController extends Controller
 {
+    /** Cuántos días hacia adelante cuentan como "próximos" en la tarjeta. */
+    private const DIAS_PROXIMOS = 90;
+
     /**
      * Listado paginado con búsqueda por descripción y filtro por año (el actual por defecto).
      */
@@ -19,9 +23,33 @@ class FeriadoController extends Controller
         $busqueda = trim((string) $request->query('q'));
         $anio = $request->has('anio') ? $request->integer('anio') : now()->year;
 
+        // Filtros opcionales: rango de fechas y estado. Un filtro mal escrito no rompe la pantalla: se ignora y se avisa.
+        $errores = Validator::make($request->query(), [
+            'desde' => ['nullable', 'date'],
+            'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
+            'estado' => ['nullable', Rule::in(['activo', 'inactivo'])],
+        ], [
+            'desde.date' => 'La fecha «desde» no es válida.',
+            'hasta.date' => 'La fecha «hasta» no es válida.',
+            'hasta.after_or_equal' => 'La fecha «hasta» debe ser igual o posterior a «desde».',
+            'estado.in' => 'El estado debe ser Activo o Inactivo.',
+        ])->errors();
+
+        $desde = $errores->has('desde') ? null : ($request->query('desde') ?: null);
+        $hasta = $errores->has('hasta') ? null : ($request->query('hasta') ?: null);
+        $estado = $errores->has('estado') ? null : ($request->query('estado') ?: null);
+
+        // Con un rango de fechas el filtro por año no aplica (el rango manda)
+        if ($desde || $hasta) {
+            $anio = 0;
+        }
+
         $feriados = Feriado::query()
             ->when($busqueda !== '', fn ($consulta) => $consulta->where('descripcion', 'like', "%{$busqueda}%"))
             ->when($anio > 0, fn ($consulta) => $consulta->whereYear('fecha', $anio))
+            ->when($desde, fn ($consulta) => $consulta->whereDate('fecha', '>=', $desde))
+            ->when($hasta, fn ($consulta) => $consulta->whereDate('fecha', '<=', $hasta))
+            ->when($estado, fn ($consulta) => $consulta->where('activo', $estado === 'activo'))
             ->orderBy('fecha')
             ->paginate(20)
             ->withQueryString();
@@ -39,7 +67,33 @@ class FeriadoController extends Controller
             'busqueda' => $busqueda,
             'anio' => $anio,
             'anios' => $anios,
+            'desde' => $desde,
+            'hasta' => $hasta,
+            'estado' => $estado,
+            'erroresDeFiltro' => $errores,
+            'resumen' => $this->resumen(),
         ]);
+    }
+
+    /**
+     * Cifras de las tarjetas: no cambian con el filtro de año, siempre cuentan todos los feriados.
+     *
+     * @return array{total: int, activos: int, proximos: int, siguiente: ?Feriado, anio_actual: int, del_anio: int}
+     */
+    private function resumen(): array
+    {
+        $hoy = now()->toDateString();
+
+        $proximos = Feriado::activos()->whereDate('fecha', '>=', $hoy)->whereDate('fecha', '<=', now()->addDays(self::DIAS_PROXIMOS)->toDateString());
+
+        return [
+            'total' => Feriado::count(),
+            'activos' => Feriado::activos()->count(),
+            'proximos' => (clone $proximos)->count(),
+            'siguiente' => Feriado::activos()->whereDate('fecha', '>=', $hoy)->orderBy('fecha')->first(),
+            'anio_actual' => now()->year,
+            'del_anio' => Feriado::whereYear('fecha', now()->year)->count(),
+        ];
     }
 
     public function store(Request $request): RedirectResponse

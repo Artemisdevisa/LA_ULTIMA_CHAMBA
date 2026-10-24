@@ -22,24 +22,21 @@ it('muestra por defecto los feriados del año actual', function () {
     Feriado::factory()->create(['fecha' => now()->year.'-03-10', 'descripcion' => 'Feriado de este año']);
     Feriado::factory()->create(['fecha' => (now()->year + 1).'-03-10', 'descripcion' => 'Feriado del próximo año']);
 
+    // Se mira la lista (no toda la página): la tarjeta de "siguiente feriado" puede nombrar uno de otro año
     $this->get(route('panel.feriados.index'))
         ->assertOk()
-        ->assertSee('Feriado de este año')
-        ->assertDontSee('Feriado del próximo año');
+        ->assertViewHas('feriados', fn ($feriados) => $feriados->pluck('descripcion')->all() === ['Feriado de este año']);
 });
 
 it('filtra por año, incluido todos los años, y busca por descripción', function () {
     Feriado::factory()->create(['fecha' => '2031-03-10', 'descripcion' => 'Día del Vecino']);
     Feriado::factory()->create(['fecha' => '2032-03-10', 'descripcion' => 'Día del Reciclaje']);
 
-    $this->get(route('panel.feriados.index', ['anio' => 2031]))
-        ->assertSee('Día del Vecino')->assertDontSee('Día del Reciclaje');
+    $enLista = fn (array $parametros) => $this->get(route('panel.feriados.index', $parametros))->assertOk()->viewData('feriados')->pluck('descripcion')->all();
 
-    $this->get(route('panel.feriados.index', ['anio' => 0]))
-        ->assertSee('Día del Vecino')->assertSee('Día del Reciclaje');
-
-    $this->get(route('panel.feriados.index', ['anio' => 0, 'q' => 'Reciclaje']))
-        ->assertSee('Día del Reciclaje')->assertDontSee('Día del Vecino');
+    expect($enLista(['anio' => 2031]))->toBe(['Día del Vecino'])
+        ->and($enLista(['anio' => 0]))->toBe(['Día del Vecino', 'Día del Reciclaje'])
+        ->and($enLista(['anio' => 0, 'q' => 'Reciclaje']))->toBe(['Día del Reciclaje']);
 });
 
 it('registra un feriado activo', function () {
@@ -225,4 +222,189 @@ it('el botón de cargar permite elegir el año', function () {
         ->assertOk()
         ->assertSee("input: 'select'", false)
         ->assertSee('name="anio" id="anioParaCargar"', false);
+});
+
+// Tarjetas de resumen -----------------------------------------------------------------
+
+/**
+ * Lee el número de una tarjeta de la pantalla de feriados.
+ */
+function numeroDeTarjeta(string $html, string $tarjeta): string
+{
+    preg_match('/data-tarjeta="'.$tarjeta.'">\s*(\d+)\s*</', $html, $coincidencia);
+
+    return $coincidencia[1] ?? 'no encontrada';
+}
+
+it('las tarjetas cuentan el total, los activos, los próximos y los del año actual', function () {
+    Feriado::factory()->create(['fecha' => now()->addDays(5)->toDateString()]);                 // próximo, activo
+    Feriado::factory()->create(['fecha' => now()->addDays(60)->toDateString()]);                // próximo, activo
+    Feriado::factory()->create(['fecha' => now()->addDays(200)->toDateString()]);               // activo pero lejano
+    Feriado::factory()->inactivo()->create(['fecha' => now()->addDays(10)->toDateString()]);    // inactivo: no cuenta como próximo
+    Feriado::factory()->create(['fecha' => now()->subDays(10)->toDateString()]);                // ya pasó
+
+    $html = $this->get(route('panel.feriados.index'))->assertOk()->getContent();
+
+    expect(numeroDeTarjeta($html, 'total'))->toBe('5')
+        ->and(numeroDeTarjeta($html, 'activos'))->toBe('4')
+        ->and(numeroDeTarjeta($html, 'proximos'))->toBe('2')
+        ->and(numeroDeTarjeta($html, 'anio'))->toBe((string) now()->year);
+});
+
+it('el límite de los próximos es de 90 días, contando el día 90 y sin contar el pasado', function () {
+    Feriado::factory()->create(['fecha' => now()->toDateString()]);
+    Feriado::factory()->create(['fecha' => now()->addDays(90)->toDateString()]);
+    Feriado::factory()->create(['fecha' => now()->addDays(91)->toDateString()]);
+    Feriado::factory()->create(['fecha' => now()->subDay()->toDateString()]);
+
+    expect(numeroDeTarjeta($this->get(route('panel.feriados.index'))->getContent(), 'proximos'))->toBe('2');
+});
+
+it('la tarjeta de próximos dice cuál es el siguiente feriado activo', function () {
+    Feriado::factory()->inactivo()->create(['fecha' => now()->addDays(2)->toDateString(), 'descripcion' => 'Feriado apagado']);
+    Feriado::factory()->create(['fecha' => now()->addDays(20)->toDateString(), 'descripcion' => 'Feriado Lejano']);
+    Feriado::factory()->create(['fecha' => now()->addDays(7)->toDateString(), 'descripcion' => 'Feriado Cercano']);
+
+    $this->get(route('panel.feriados.index'))
+        ->assertOk()
+        ->assertSee('Siguiente: '.now()->addDays(7)->format('d/m/Y').' · Feriado Cercano')
+        ->assertDontSee('Siguiente: '.now()->addDays(2)->format('d/m/Y'));
+});
+
+it('sin feriados por venir la tarjeta lo dice y todo vale cero', function () {
+    $html = $this->get(route('panel.feriados.index'))->assertOk()->assertSee('No hay feriados activos por venir')->getContent();
+
+    expect(numeroDeTarjeta($html, 'total'))->toBe('0')
+        ->and(numeroDeTarjeta($html, 'activos'))->toBe('0')
+        ->and(numeroDeTarjeta($html, 'proximos'))->toBe('0');
+});
+
+it('las tarjetas no cambian con el filtro de año de la lista', function () {
+    Feriado::factory()->create(['fecha' => '2031-05-15']);
+    Feriado::factory()->create(['fecha' => '2032-05-15']);
+
+    foreach ([2031, 2032, 0] as $anio) {
+        $html = $this->get(route('panel.feriados.index', ['anio' => $anio]))->getContent();
+
+        expect(numeroDeTarjeta($html, 'total'))->toBe('2');
+    }
+});
+
+it('muestra el rótulo de cada tarjeta y cuenta los feriados cargados del año actual', function () {
+    Feriado::factory()->create(['fecha' => now()->year.'-03-03']);
+    Feriado::factory()->create(['fecha' => now()->year.'-04-04']);
+
+    $this->get(route('panel.feriados.index'))
+        ->assertOk()
+        ->assertSeeInOrder(['Total Feriados', 'Feriados Activos', 'Próximos Feriados', 'Año Actual'])
+        ->assertSee('2 feriados cargados');
+});
+
+// Filtros por fechas y estado, y columna de creación ---------------------------------
+
+/**
+ * Descripciones de los feriados que muestra la lista con esos filtros.
+ *
+ * @param  array<string, mixed>  $filtros
+ * @return array<int, string>
+ */
+function feriadosEnLista(array $filtros): array
+{
+    return test()->get(route('panel.feriados.index', array_merge(['anio' => 0], $filtros)))
+        ->assertOk()
+        ->viewData('feriados')
+        ->pluck('descripcion')
+        ->all();
+}
+
+it('filtra por rango de fechas, con los extremos incluidos', function () {
+    foreach (['2031-01-10' => 'Enero', '2031-02-10' => 'Febrero', '2031-03-10' => 'Marzo', '2031-04-10' => 'Abril'] as $fecha => $descripcion) {
+        Feriado::factory()->create(['fecha' => $fecha, 'descripcion' => $descripcion]);
+    }
+
+    expect(feriadosEnLista(['desde' => '2031-02-10', 'hasta' => '2031-03-10']))->toBe(['Febrero', 'Marzo'])
+        ->and(feriadosEnLista(['desde' => '2031-03-11']))->toBe(['Abril'])
+        ->and(feriadosEnLista(['hasta' => '2031-01-31']))->toBe(['Enero'])
+        ->and(feriadosEnLista([]))->toBe(['Enero', 'Febrero', 'Marzo', 'Abril']);
+});
+
+it('con un rango de fechas el filtro por año no aplica', function () {
+    Feriado::factory()->create(['fecha' => '2031-06-01', 'descripcion' => 'De 2031']);
+    Feriado::factory()->create(['fecha' => '2032-06-01', 'descripcion' => 'De 2032']);
+
+    $respuesta = $this->get(route('panel.feriados.index', ['anio' => 2031, 'desde' => '2032-01-01', 'hasta' => '2032-12-31']))->assertOk();
+
+    expect($respuesta->viewData('feriados')->pluck('descripcion')->all())->toBe(['De 2032'])
+        ->and($respuesta->viewData('anio'))->toBe(0);
+});
+
+it('filtra por estado', function () {
+    Feriado::factory()->create(['fecha' => '2031-01-10', 'descripcion' => 'Prendido']);
+    Feriado::factory()->inactivo()->create(['fecha' => '2031-02-10', 'descripcion' => 'Apagado']);
+
+    expect(feriadosEnLista(['estado' => 'activo']))->toBe(['Prendido'])
+        ->and(feriadosEnLista(['estado' => 'inactivo']))->toBe(['Apagado'])
+        ->and(feriadosEnLista(['estado' => '']))->toBe(['Prendido', 'Apagado']);
+});
+
+it('combina los filtros entre sí y con la búsqueda por descripción', function () {
+    Feriado::factory()->create(['fecha' => '2031-01-10', 'descripcion' => 'Día del Vecino']);
+    Feriado::factory()->inactivo()->create(['fecha' => '2031-01-20', 'descripcion' => 'Día del Vecino inactivo']);
+    Feriado::factory()->create(['fecha' => '2031-05-10', 'descripcion' => 'Día del Reciclaje']);
+
+    expect(feriadosEnLista(['desde' => '2031-01-01', 'hasta' => '2031-01-31', 'estado' => 'activo', 'q' => 'Vecino']))->toBe(['Día del Vecino'])
+        ->and(feriadosEnLista(['q' => 'Vecino', 'estado' => 'inactivo']))->toBe(['Día del Vecino inactivo']);
+});
+
+it('un rango al revés o una fecha mal escrita se ignora y se avisa', function () {
+    Feriado::factory()->create(['fecha' => '2031-01-10', 'descripcion' => 'Uno']);
+    Feriado::factory()->create(['fecha' => '2031-12-10', 'descripcion' => 'Dos']);
+
+    $respuesta = $this->get(route('panel.feriados.index', ['anio' => 0, 'desde' => '2031-06-01', 'hasta' => '2031-01-01']))
+        ->assertOk()
+        ->assertSee('Se ignoró un filtro:')
+        ->assertSee('La fecha «hasta» debe ser igual o posterior a «desde».');
+
+    // la fecha «desde» válida sí aplica; la «hasta» inválida se descarta
+    expect($respuesta->viewData('feriados')->pluck('descripcion')->all())->toBe(['Dos']);
+
+    $this->get(route('panel.feriados.index', ['anio' => 0, 'desde' => 'no-es-fecha', 'estado' => 'raro']))
+        ->assertOk()
+        ->assertSee('La fecha «desde» no es válida.')
+        ->assertSee('El estado debe ser Activo o Inactivo.')
+        ->assertViewHas('feriados', fn ($feriados) => $feriados->count() === 2);
+});
+
+it('los filtros se conservan en el formulario y se puede quitarlos', function () {
+    Feriado::factory()->create(['fecha' => '2031-01-10']);
+
+    $this->get(route('panel.feriados.index', ['anio' => 0, 'desde' => '2031-01-01', 'hasta' => '2031-01-31', 'estado' => 'activo']))
+        ->assertOk()
+        ->assertSee('value="2031-01-01"', false)
+        ->assertSee('value="2031-01-31"', false)
+        ->assertSee('<option value="activo" selected>Activo</option>', false)
+        ->assertSee('title="Quitar filtros"', false);
+
+    $this->get(route('panel.feriados.index'))->assertDontSee('title="Quitar filtros"', false);
+});
+
+it('la paginación conserva los filtros', function () {
+    foreach (range(1, 25) as $dia) {
+        Feriado::factory()->create(['fecha' => now()->setDate(2031, 5, 1)->addDays($dia)->toDateString()]);
+    }
+
+    $this->get(route('panel.feriados.index', ['anio' => 0, 'estado' => 'activo', 'desde' => '2031-05-01']))
+        ->assertOk()
+        ->assertSee('estado=activo', false)
+        ->assertSee('desde=2031-05-01', false);
+});
+
+it('la lista muestra cuándo se creó cada feriado', function () {
+    $feriado = Feriado::factory()->create(['fecha' => now()->year.'-03-03']);
+
+    $this->get(route('panel.feriados.index'))
+        ->assertOk()
+        ->assertSee('Creación')
+        ->assertSee($feriado->created_at->format('d/m/Y'))
+        ->assertSee($feriado->created_at->format('H:i'));
 });
