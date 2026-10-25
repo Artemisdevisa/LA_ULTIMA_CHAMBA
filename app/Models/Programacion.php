@@ -3,13 +3,38 @@
 namespace App\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 
+/**
+ * @property int $id
+ * @property string $estado
+ * @property int|null $grupo_personal_id
+ * @property int $zona_id
+ * @property int $vehiculo_id
+ * @property int $conductor_id
+ * @property int|null $ayudante_id
+ * @property int $turno_id
+ * @property array<string>|null $dias_semana
+ * @property Carbon $fecha_inicio
+ * @property Carbon $fecha_termino
+ * @property Carbon|null $creado_en
+ * @property Carbon|null $actualizado_en
+ * @property-read Zona|null $zona
+ * @property-read Turno|null $turno
+ * @property-read Vehiculo|null $vehiculo
+ * @property-read Personal|null $conductor
+ * @property-read GrupoPersonal|null $grupo
+ * @property-read Collection<int, Personal> $ayudantes
+ * @property-read Collection<int, HistorialProgramacion> $historial
+ * @property-read Collection<int, Recorrido> $recorridos
+ */
 class Programacion extends Model
 {
     use HasFactory;
@@ -25,6 +50,8 @@ class Programacion extends Model
     public const ESTADO_INICIADO = 'iniciado';
 
     public const ESTADO_FINALIZADA = 'finalizada';
+
+    public const ESTADO_REPROGRAMADO = 'reprogramado';
 
     public const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
