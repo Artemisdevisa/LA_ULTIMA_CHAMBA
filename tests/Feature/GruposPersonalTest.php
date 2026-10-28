@@ -184,6 +184,7 @@ it('actualiza un grupo y reemplaza sus ayudantes', function () {
         'nombre' => 'Editado',
         'ayudantes' => [$nuevoAyudante->id],
         'dias_semana' => ['Sábado'],
+        'motivo' => 'Ajuste operativo',
     ]))->assertSessionHasNoErrors();
 
     $grupo->refresh();
@@ -196,7 +197,7 @@ it('actualiza un grupo y reemplaza sus ayudantes', function () {
 it('permite editar un grupo conservando su propio nombre', function () {
     $grupo = GrupoPersonal::factory()->create(['nombre' => 'Mismo Nombre']);
 
-    $this->put(route('panel.grupos-personal.update', $grupo), datosDeGrupo(['nombre' => 'Mismo Nombre']))
+    $this->put(route('panel.grupos-personal.update', $grupo), datosDeGrupo(['nombre' => 'Mismo Nombre', 'motivo' => 'Ajuste operativo']))
         ->assertSessionHasNoErrors();
 });
 
@@ -214,6 +215,7 @@ it('al editar tolera los recursos del grupo que se desactivaron después', funct
         'conductor_id' => $grupo->conductor_id,
         'ayudantes' => $grupo->ayudantes->pluck('id')->all(),
         'dias_semana' => ['Lunes'],
+        'motivo' => 'Ajuste operativo',
     ])->assertSessionHasNoErrors();
 
     expect($grupo->refresh()->nombre)->toBe('Sigue igual');
@@ -400,6 +402,7 @@ it('al editar no se vuelve a exigir contrato a quien ya era del grupo', function
         'conductor_id' => $grupo->conductor_id,
         'ayudantes' => $grupo->ayudantes->pluck('id')->all(),
         'dias_semana' => ['Lunes'],
+        'motivo' => 'Ajuste operativo',
     ])->assertSessionHasNoErrors();
 });
 

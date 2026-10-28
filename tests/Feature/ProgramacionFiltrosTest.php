@@ -3,6 +3,7 @@
 use App\Models\Funcion;
 use App\Models\Personal;
 use App\Models\Programacion;
+use App\Models\Recorrido;
 use App\Models\Turno;
 use App\Models\Vehiculo;
 use App\Models\Zona;
@@ -23,7 +24,7 @@ function programacionParaFiltros(array $atributos = []): Programacion
 {
     $conductor = Personal::factory()->create(['funcion_id' => Funcion::where('nombre', 'Conductor')->value('id')]);
 
-    return Programacion::create(array_merge([
+    $programacion = Programacion::create(array_merge([
         'estado' => 'pendiente',
         'zona_id' => Zona::factory()->create()->id,
         'vehiculo_id' => Vehiculo::factory()->create()->id,
@@ -33,6 +34,18 @@ function programacionParaFiltros(array $atributos = []): Programacion
         'fecha_inicio' => '2031-07-01',
         'fecha_termino' => '2031-07-31',
     ], $atributos));
+
+    // La lista muestra una línea por día de recolección (recorrido): sin ellas la programación no aparece
+    foreach ([$programacion->fecha_inicio, $programacion->fecha_termino] as $fecha) {
+        Recorrido::create([
+            'programacion_id' => $programacion->id,
+            'conductor_id' => $programacion->conductor_id,
+            'fecha_ejecucion' => $fecha->toDateString(),
+            'estado' => 'pendiente',
+        ]);
+    }
+
+    return $programacion;
 }
 
 /**

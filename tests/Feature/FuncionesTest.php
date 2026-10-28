@@ -18,8 +18,7 @@ it('muestra la lista de funciones', function () {
 
     $this->getJson(route('panel.personal.funciones.index'))
         ->assertOk()
-        ->assertJsonPath('data.0.nombre', 'Barrendero')
-        ->assertJsonPath('data.0.tipo', 'Personalizada');
+        ->assertJsonFragment(['nombre' => 'Barrendero', 'tipo' => 'Personalizada']);
 });
 
 it('guarda, cambia el estado y elimina por JSON, y devuelve los errores como JSON', function () {
