@@ -179,6 +179,7 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
 
     Route::get('/grupos-personal/disponibles', [GrupoPersonalController::class, 'disponibles'])->name('grupos-personal.disponibles');
     Route::patch('/grupos-personal/{grupoPersonal}/estado', [GrupoPersonalController::class, 'cambiarEstado'])->name('grupos-personal.estado');
+    Route::get('/grupos-personal/{grupoPersonal}/historial', [GrupoPersonalController::class, 'historial'])->name('grupos-personal.historial');
     Route::resource('grupos-personal', GrupoPersonalController::class)
         ->only(['index', 'store', 'update', 'destroy'])
         ->parameters(['grupos-personal' => 'grupoPersonal']);

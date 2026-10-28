@@ -93,7 +93,9 @@ class GrupoPersonalController extends Controller
         unset($datos['ayudantes']);
 
         DB::transaction(function () use ($datos, $ayudantes) {
-            GrupoPersonal::create($datos)->ayudantes()->sync($ayudantes);
+            $grupo = GrupoPersonal::create($datos);
+            $grupo->ayudantes()->sync($ayudantes);
+            $grupo->registrarHistorial('creado', null, Programacion::diferencias([], $grupo->resumenParaHistorial()));
         });
 
         return redirect()->route('panel.grupos-personal.index')->with('exito', 'Grupo de personal registrado correctamente.');
@@ -106,11 +108,41 @@ class GrupoPersonalController extends Controller
         unset($datos['ayudantes']);
 
         DB::transaction(function () use ($grupoPersonal, $datos, $ayudantes) {
+            $antes = $grupoPersonal->resumenParaHistorial();
+
             $grupoPersonal->update($datos);
             $grupoPersonal->ayudantes()->sync($ayudantes);
+
+            // Solo queda registro si de verdad cambió algo (turno, vehículo, personal...)
+            $cambios = Programacion::diferencias($antes, $grupoPersonal->resumenParaHistorial());
+
+            if ($cambios !== []) {
+                $grupoPersonal->registrarHistorial('modificado', null, $cambios);
+            }
         });
 
         return redirect()->route('panel.grupos-personal.index')->with('exito', 'Grupo de personal actualizado correctamente.');
+    }
+
+    /**
+     * Historial de cambios del grupo, del más reciente al más antiguo.
+     */
+    public function historial(GrupoPersonal $grupoPersonal): JsonResponse
+    {
+        // MySQL guarda el JSON con las claves reordenadas: se muestran en el orden del formulario
+        $orden = array_keys($grupoPersonal->resumenParaHistorial());
+
+        return response()->json($grupoPersonal->historial->map(fn ($registro) => [
+            'accion' => $registro->accion,
+            'detalle' => $registro->detalle,
+            'usuario' => $registro->usuario_nombre ?? 'Sistema',
+            'fecha' => $registro->created_at->format('d/m/Y H:i'),
+            'cambios' => collect($registro->cambios ?? [])->sortBy(fn ($cambio, $campo) => array_search($campo, $orden, true))->map(fn ($cambio, $campo) => [
+                'campo' => $campo,
+                'antes' => $cambio['antes'],
+                'despues' => $cambio['despues'],
+            ])->values(),
+        ])->values());
     }
 
     /**
@@ -137,6 +169,7 @@ class GrupoPersonalController extends Controller
         }
 
         $grupoPersonal->update(['activo' => ! $grupoPersonal->activo]);
+        $grupoPersonal->registrarHistorial($grupoPersonal->activo ? 'activado' : 'desactivado');
 
         if ($request->wantsJson()) {
             return response()->json(['activo' => $grupoPersonal->activo]);

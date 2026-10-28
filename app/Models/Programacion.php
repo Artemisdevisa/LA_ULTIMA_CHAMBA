@@ -229,4 +229,39 @@ class Programacion extends Model
     {
         return $this->hasMany(Recorrido::class, 'programacion_id');
     }
+
+    /**
+     * Genera el detalle día por día: un recorrido "pendiente" por cada fecha de recolección
+     * (días elegidos del rango, sin feriados). Desde $desde se rehacen los días pendientes con
+     * los datos actuales; los días ya iniciados o completados no se tocan.
+     */
+    public function generarDias(?string $desde = null): void
+    {
+        $inicio = $this->fecha_inicio->toDateString();
+        $fin = $this->fecha_termino->toDateString();
+        $desde ??= $inicio;
+
+        $feriados = Feriado::activosEntre($inicio, $fin)->map(fn (Feriado $feriado) => $feriado->fecha->toDateString())->all();
+        $fechas = array_values(array_diff(self::fechasDeRecoleccion($inicio, $fin, (array) $this->dias_semana), $feriados));
+
+        // Se quitan los pendientes que se van a rehacer y los que quedaron fuera del nuevo calendario
+        $this->recorridos()->where('estado', 'pendiente')->get()
+            ->filter(fn (Recorrido $dia) => $dia->fecha_ejecucion->toDateString() >= $desde
+                || ! in_array($dia->fecha_ejecucion->toDateString(), $fechas, true))
+            ->each->delete();
+
+        $ocupadas = $this->recorridos()->get()->map(fn (Recorrido $dia) => $dia->fecha_ejecucion->toDateString())->all();
+        $ayudanteIds = $this->ayudantes()->get()->pluck('id')->all();
+
+        foreach ($fechas as $fecha) {
+            if ($fecha >= $desde && ! in_array($fecha, $ocupadas, true)) {
+                $this->recorridos()->create([
+                    'fecha_ejecucion' => $fecha,
+                    'estado' => 'pendiente',
+                    'conductor_id' => $this->conductor_id,
+                    'ayudantes_finales' => $ayudanteIds,
+                ]);
+            }
+        }
+    }
 }

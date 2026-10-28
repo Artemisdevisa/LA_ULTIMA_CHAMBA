@@ -26,6 +26,17 @@
 
     @include('panel.personal._alertas')
 
+    @if ($errors->has('edicion_masiva'))
+        <div class="alert alert-danger" role="alert">
+            <div class="fw-semibold"><i class="bi bi-x-circle me-1"></i> No se aplicó la edición masiva:</div>
+            <ul class="mb-0 small">
+                @foreach ($errors->get('edicion_masiva') as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     {{-- ============ BARRA DE ACCIONES ============ --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
         @if ($erroresDeFiltro->any())
@@ -84,6 +95,7 @@
                     <option value="">Todos</option>
                     <option value="pendiente" @selected($filtros['estado'] === 'pendiente')>Pendiente</option>
                     <option value="iniciado" @selected($filtros['estado'] === 'iniciado')>Iniciada</option>
+                    <option value="reprogramado" @selected($filtros['estado'] === 'reprogramado')>Reprogramado</option>
                     <option value="finalizada" @selected($filtros['estado'] === 'finalizada')>Finalizada</option>
                 </select>
             </div>
@@ -145,7 +157,7 @@
                 <thead>
                     <tr>
                         <th scope="col" style="width: 40px;">
-                            <input type="checkbox" id="check-todos" class="form-check-input" title="Seleccionar todas">
+                            <input type="checkbox" id="check-todos" class="form-check-input" title="Seleccionar todas las de esta página (no finalizadas)">
                         </th>
                         <th scope="col">Turno</th>
                         <th scope="col">Vehículo</th>
@@ -161,7 +173,9 @@
                     @forelse ($programaciones as $prog)
                         <tr>
                             <td>
-                                <input type="checkbox" class="form-check-input check-fila" value="{{ $prog->id }}">
+                                @if ($prog->estado !== 'finalizada')
+                                    <input type="checkbox" class="form-check-input check-fila" value="{{ $prog->id }}">
+                                @endif
                             </td>
                             <td>
                                 <div class="d-flex align-items-center gap-2">
@@ -513,6 +527,8 @@
                 <div class="modal-body">
                     <div class="alert alert-info py-2 small mb-3">
                         <i class="bi bi-info-circle me-1"></i> Se actualizarán las <strong><span id="cantidad-modal-masivo">0</span> programaciones</strong> seleccionadas.
+                        <div class="mt-1">Solo cambian sus <strong>días pendientes desde hoy</strong>; los días ya realizados o en curso se conservan.
+                            Las programaciones que cambien pasarán al estado <strong>Reprogramado</strong>.</div>
                     </div>
 
                     {{-- Contenedor dinámico de IDs seleccionados --}}
@@ -622,8 +638,8 @@
                                     str_contains($nombreTurno, 'noche') => 'bg-dark text-white',
                                     default => 'bg-primary text-white',
                                 };
-                                $ayu1 = $g->ayudantes->get(0);
-                                $ayu2 = $g->ayudantes->get(1);
+                                // Un select por cada ayudante del grupo y, como mínimo, dos
+                                $ayudantesDelGrupo = $g->ayudantes->pluck('id')->pad(max(2, $g->ayudantes->count()), null);
                             @endphp
                             <div class="col item-tarjeta-grupo" data-turno="{{ $nombreTurno }}" id="item_grupo_{{ $g->id }}">
                                 <div class="card h-100 shadow-sm border card-grupo-trabajo">
@@ -678,41 +694,25 @@
                                                 </select>
                                             </div>
 
-                                            {{-- Ayudante 1 Editable --}}
-                                            <div class="mb-2">
-                                                <label class="form-label small mb-1 fw-semibold text-dark d-flex justify-content-between">
-                                                    <span><i class="bi bi-person text-info me-1"></i>Ayudante 1</span>
-                                                </label>
-                                                <select name="grupos[{{ $g->id }}][ayudante_1_id]"
-                                                        class="form-select form-select-sm select-inline-ayudante1"
-                                                        id="select_ayudante1_grupo_{{ $g->id }}"
-                                                        data-grupo-id="{{ $g->id }}">
-                                                    <option value="">-- Seleccionar Ayudante 1 --</option>
-                                                    @foreach ($todosAyudantes as $ayu)
-                                                        <option value="{{ $ayu->id }}" @selected($ayu1 && $ayu->id == $ayu1->id)>
-                                                            {{ $ayu->nombre_completo }}
-                                                        </option>
-                                                    @endforeach
-                                                </select>
-                                            </div>
-
-                                            {{-- Ayudante 2 Editable --}}
-                                            <div class="mb-0">
-                                                <label class="form-label small mb-1 fw-semibold text-dark d-flex justify-content-between">
-                                                    <span><i class="bi bi-person text-info me-1"></i>Ayudante 2</span>
-                                                </label>
-                                                <select name="grupos[{{ $g->id }}][ayudante_2_id]"
-                                                        class="form-select form-select-sm select-inline-ayudante2"
-                                                        id="select_ayudante2_grupo_{{ $g->id }}"
-                                                        data-grupo-id="{{ $g->id }}">
-                                                    <option value="">-- Sin Ayudante 2 --</option>
-                                                    @foreach ($todosAyudantes as $ayu)
-                                                        <option value="{{ $ayu->id }}" @selected($ayu2 && $ayu->id == $ayu2->id)>
-                                                            {{ $ayu->nombre_completo }}
-                                                        </option>
-                                                    @endforeach
-                                                </select>
-                                            </div>
+                                            {{-- Ayudantes Editables --}}
+                                            @foreach ($ayudantesDelGrupo as $posicion => $ayudanteId)
+                                                <div class="{{ $loop->last ? 'mb-0' : 'mb-2' }}">
+                                                    <label class="form-label small mb-1 fw-semibold text-dark d-flex justify-content-between">
+                                                        <span><i class="bi bi-person text-info me-1"></i>Ayudante {{ $posicion + 1 }}</span>
+                                                    </label>
+                                                    <select name="grupos[{{ $g->id }}][ayudantes][]"
+                                                            class="form-select form-select-sm select-inline-ayudante"
+                                                            id="select_ayudante{{ $posicion + 1 }}_grupo_{{ $g->id }}"
+                                                            data-grupo-id="{{ $g->id }}">
+                                                        <option value="">-- Sin Ayudante {{ $posicion + 1 }} --</option>
+                                                        @foreach ($todosAyudantes as $ayu)
+                                                            <option value="{{ $ayu->id }}" @selected($ayu->id == $ayudanteId)>
+                                                                {{ $ayu->nombre_completo }}
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                </div>
+                                            @endforeach
                                         </div>
                                     </div>
                                 </div>
@@ -1013,6 +1013,32 @@
                         </h6>
                         <div class="row g-3" id="ver-contenedor-personal">
                             <div class="col-12 text-center text-muted py-2">Cargando personal...</div>
+                        </div>
+                    </div>
+
+                    {{-- Detalle día por día (un recorrido por fecha de recolección) --}}
+                    <div class="mb-4">
+                        <h6 class="fw-bold text-dark border-bottom pb-2 mb-3 d-flex justify-content-between">
+                            <span><i class="bi bi-calendar3 text-primary me-2"></i>Detalle Día por Día</span>
+                            <span class="small texto-suave fw-normal" id="ver-dias-resumen"></span>
+                        </h6>
+                        <div class="table-responsive border rounded bg-white" style="max-height: 300px; overflow-y: auto;">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th scope="col">FECHA</th>
+                                        <th scope="col">DÍA</th>
+                                        <th scope="col">CONDUCTOR</th>
+                                        <th scope="col">AYUDANTES</th>
+                                        <th scope="col">ESTADO</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ver-tabla-dias-cuerpo">
+                                    <tr>
+                                        <td colspan="5" class="text-center py-3 text-muted">Cargando días...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
                         </div>
                     </div>
 
@@ -1513,13 +1539,16 @@
                         if (turnoFiltro === 'todos' || turnoCard.includes(turnoFiltro)) {
                             card.classList.remove('d-none');
                         } else {
+                            // Un grupo oculto no debe enviarse sin que el usuario lo vea
                             card.classList.add('d-none');
+                            card.querySelector('.check-grupo-masivo').checked = false;
                         }
                     });
 
                     // Sincronizar checkbox "todos" con los visibles
                     if (checkTodosGrupos) checkTodosGrupos.checked = false;
                     actualizarContadorVisibles();
+                    invalidarMasiva();
                 });
             });
 
@@ -1578,7 +1607,7 @@
 
             // Cambios en checkboxes o selects inline de personal
             formMasiva.addEventListener('change', function (e) {
-                if (e.target.matches('.check-grupo-masivo, .select-inline-conductor, .select-inline-ayudante1, .select-inline-ayudante2')) {
+                if (e.target.matches('.check-grupo-masivo, .select-inline-conductor, .select-inline-ayudante')) {
                     // Si se modifica un select en una tarjeta, marcar automáticamente su checkbox si no estaba marcado
                     const tarjeta = e.target.closest('.item-tarjeta-grupo');
                     if (tarjeta && e.target.matches('select')) {
@@ -1659,7 +1688,7 @@
                                         <span>${sug.texto}</span>
                                         ${sug.por_id ? `
                                             <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 btn-aplicar-sug-masiva ms-2"
-                                                    data-grupo-id="${sug.grupo_id}" data-rol="${sug.rol}" data-reemplazo-id="${sug.por_id}">
+                                                    data-grupo-id="${sug.grupo_id}" data-rol="${sug.rol}" data-reemplazo-id="${sug.por_id}" data-reemplazar-id="${sug.reemplazar_id}">
                                                 Aplicar en tarjeta
                                             </button>
                                         ` : ''}
@@ -1722,20 +1751,14 @@
                 const tarjeta = document.getElementById(`item_grupo_${grupoId}`);
                 if (!tarjeta) return;
 
-                if (rol === 'conductor') {
-                    const sel = tarjeta.querySelector('.select-inline-conductor');
-                    if (sel) {
-                        sel.value = reemplazoId;
-                        sel.classList.add('bg-warning-subtle');
-                        setTimeout(() => sel.classList.remove('bg-warning-subtle'), 1500);
-                    }
-                } else {
-                    const sel1 = tarjeta.querySelector('.select-inline-ayudante1');
-                    if (sel1) {
-                        sel1.value = reemplazoId;
-                        sel1.classList.add('bg-warning-subtle');
-                        setTimeout(() => sel1.classList.remove('bg-warning-subtle'), 1500);
-                    }
+                // Se reemplaza en el select donde está la persona con el problema (no siempre en el primero)
+                const sel = rol === 'conductor'
+                    ? tarjeta.querySelector('.select-inline-conductor')
+                    : Array.from(tarjeta.querySelectorAll('.select-inline-ayudante')).find(s => s.value === btnSug.dataset.reemplazarId);
+                if (sel) {
+                    sel.value = reemplazoId;
+                    sel.classList.add('bg-warning-subtle');
+                    setTimeout(() => sel.classList.remove('bg-warning-subtle'), 1500);
                 }
 
                 Swal.fire({
@@ -2185,6 +2208,8 @@
                     document.getElementById('ver-estado').textContent = 'Cargando...';
                     document.getElementById('ver-contenedor-personal').innerHTML = '<div class="col-12 text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-1"></span> Cargando personal...</div>';
                     document.getElementById('ver-tabla-historial-cuerpo').innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cargando historial...</td></tr>';
+                    document.getElementById('ver-tabla-dias-cuerpo').innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cargando días...</td></tr>';
+                    document.getElementById('ver-dias-resumen').textContent = '';
 
                     modalVerInstance.show();
 
@@ -2245,6 +2270,33 @@
                             `;
                             contPersonal.appendChild(colAyu);
                         });
+
+                        // Renderizar Detalle Día por Día
+                        const tablaDias = document.getElementById('ver-tabla-dias-cuerpo');
+                        const dias = data.detalle_dias || [];
+                        const etiquetasDia = {
+                            pendiente: ['etiqueta-gris', 'Pendiente'],
+                            en_curso: ['etiqueta-azul', 'En curso'],
+                            completado: ['etiqueta-verde', 'Completado'],
+                            cancelado: ['etiqueta-ambar', 'Cancelado'],
+                        };
+                        const hechos = dias.filter(d => d.estado === 'completado').length;
+                        document.getElementById('ver-dias-resumen').textContent = `${hechos} de ${dias.length} días completados`;
+
+                        tablaDias.innerHTML = dias.length === 0
+                            ? '<tr><td colspan="5" class="text-center py-3 text-muted fst-italic">Esta programación no tiene días generados.</td></tr>'
+                            : dias.map(d => {
+                                const [clase, texto] = etiquetasDia[d.estado] || ['etiqueta-gris', d.estado];
+                                return `
+                                    <tr>
+                                        <td class="small fw-semibold text-nowrap">${d.fecha}</td>
+                                        <td class="small">${d.dia}</td>
+                                        <td class="small">${d.conductor}</td>
+                                        <td class="small">${d.ayudantes}</td>
+                                        <td><span class="etiqueta ${clase}">${texto}</span></td>
+                                    </tr>
+                                `;
+                            }).join('');
 
                         // Renderizar Historial de Cambios
                         const tablaHistorial = document.getElementById('ver-tabla-historial-cuerpo');
