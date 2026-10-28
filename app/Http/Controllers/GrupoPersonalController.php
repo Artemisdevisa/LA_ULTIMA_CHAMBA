@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class GrupoPersonalController extends Controller
@@ -103,22 +104,41 @@ class GrupoPersonalController extends Controller
 
     public function update(Request $request, GrupoPersonal $grupoPersonal): RedirectResponse
     {
+        $motivo = $request->validate([
+            'motivo' => ['nullable', Rule::in(GrupoPersonal::MOTIVOS_DE_CAMBIO)],
+            'motivo_detalle' => ['nullable', 'string', 'max:200', 'required_if:motivo,Otro'],
+        ], [
+            'motivo.in' => 'El motivo elegido no es válido.',
+            'motivo_detalle.required_if' => 'Describe el motivo cuando eliges «Otro».',
+            'motivo_detalle.max' => 'El detalle del motivo no puede pasar de 200 caracteres.',
+        ]);
+
         $datos = $this->validar($request, $grupoPersonal);
         $ayudantes = $datos['ayudantes'];
         unset($datos['ayudantes']);
 
-        DB::transaction(function () use ($grupoPersonal, $datos, $ayudantes) {
+        DB::transaction(function () use ($grupoPersonal, $datos, $ayudantes, $motivo) {
             $antes = $grupoPersonal->resumenParaHistorial();
 
             $grupoPersonal->update($datos);
             $grupoPersonal->ayudantes()->sync($ayudantes);
 
-            // Solo queda registro si de verdad cambió algo (turno, vehículo, personal...)
+            // Solo queda registro si de verdad cambió algo (turno, vehículo, personal...), y entonces el motivo es obligatorio
             $cambios = Programacion::diferencias($antes, $grupoPersonal->resumenParaHistorial());
 
-            if ($cambios !== []) {
-                $grupoPersonal->registrarHistorial('modificado', null, $cambios);
+            if ($cambios === []) {
+                return;
             }
+
+            if (empty($motivo['motivo'])) {
+                // Se lanza dentro de la transacción para que el cambio no se guarde
+                throw ValidationException::withMessages([
+                    'motivo' => 'Indica el motivo del cambio ('.implode(', ', array_keys($cambios)).').',
+                ]);
+            }
+
+            $detalle = 'Motivo: '.$motivo['motivo'].(empty($motivo['motivo_detalle']) ? '' : ' — '.$motivo['motivo_detalle']);
+            $grupoPersonal->registrarHistorial('modificado', $detalle, $cambios);
         });
 
         return redirect()->route('panel.grupos-personal.index')->with('exito', 'Grupo de personal actualizado correctamente.');
