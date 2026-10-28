@@ -7,6 +7,7 @@ use App\Models\Departamento;
 use App\Models\Distrito;
 use App\Models\Provincia;
 use App\Models\Zona;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -132,35 +133,40 @@ class ZonaController extends Controller
 
         // Al abrir el mapa se muestra José Leonardo Ortiz; "Limpiar Filtros" deja ver todas las zonas
         $sinFiltros = ! $request->wantsJson() && ! $request->hasAny(['departamento_id', 'provincia_id', 'distrito_id']);
+        /** @var Distrito|null $jlo */
         $jlo = $sinFiltros ? Distrito::with('provincia')->where('nombre', 'Jose Leonardo Ortiz')->first() : null;
 
-        if ($jlo) {
-            $departamentoId = $jlo->provincia->departamento_id;
-            $provinciaId = $jlo->provincia_id;
-            $distritoId = $jlo->id;
+        if ($jlo && $jlo->provincia) {
+            $departamentoId = (int) $jlo->provincia->departamento_id;
+            $provinciaId = (int) $jlo->provincia_id;
+            $distritoId = (int) $jlo->id;
         }
 
+        /** @var Builder<Zona> $zonasQuery */
         $zonasQuery = Zona::with(['distrito.provincia.departamento', 'coordenadas' => fn ($query) => $query->orderBy('orden_punto')])
             ->when($departamentoId, fn ($query, int $id) => $query->whereHas('distrito.provincia', fn ($q) => $q->where('departamento_id', $id)))
             ->when($provinciaId, fn ($query, int $id) => $query->whereHas('distrito', fn ($q) => $q->where('provincia_id', $id)))
             ->when($distritoId, fn ($query, int $id) => $query->where('distrito_id', $id));
 
-        $perimetros = $zonasQuery->get()->map(fn (Zona $zona) => [
-            'id' => $zona->id,
-            'nombre' => $zona->nombre,
-            'distrito' => $zona->distrito?->nombre,
-            'provincia' => $zona->distrito?->provincia?->nombre,
-            'departamento' => $zona->distrito?->provincia?->departamento?->nombre,
-            'distrito_id' => $zona->distrito_id,
-            'provincia_id' => $zona->distrito?->provincia_id,
-            'departamento_id' => $zona->distrito?->provincia?->departamento_id,
-            'area' => (float) $zona->area,
-            'residuos_promedio_kg' => (float) $zona->residuos_promedio_kg,
-            'estado' => (bool) $zona->estado,
-            'puntos' => $zona->coordenadas
-                ->map(fn ($punto) => [(float) $punto->latitud, (float) $punto->longitud])
-                ->all(),
-        ])->all();
+        /** @var array<int, array<string, mixed>> $perimetros */
+        $perimetros = $zonasQuery->get()->map(function (Zona $zona): array {
+            return [
+                'id' => $zona->id,
+                'nombre' => $zona->nombre,
+                'distrito' => $zona->distrito?->nombre,
+                'provincia' => $zona->distrito?->provincia?->nombre,
+                'departamento' => $zona->distrito?->provincia?->departamento?->nombre,
+                'distrito_id' => $zona->distrito_id,
+                'provincia_id' => $zona->distrito?->provincia_id,
+                'departamento_id' => $zona->distrito?->provincia?->departamento_id,
+                'area' => (float) $zona->area,
+                'residuos_promedio_kg' => (float) $zona->residuos_promedio_kg,
+                'estado' => (bool) $zona->estado,
+                'puntos' => $zona->coordenadas
+                    ->map(fn ($punto) => [(float) $punto->latitud, (float) $punto->longitud])
+                    ->all(),
+            ];
+        })->all();
 
         if ($request->wantsJson()) {
             return response()->json([

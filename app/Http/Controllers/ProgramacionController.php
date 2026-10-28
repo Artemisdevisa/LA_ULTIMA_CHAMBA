@@ -7,16 +7,19 @@ use App\Models\Feriado;
 use App\Models\GrupoPersonal;
 use App\Models\Personal;
 use App\Models\Programacion;
+use App\Models\Recorrido;
 use App\Models\Turno;
 use App\Models\Vacacion;
 use App\Models\Vehiculo;
 use App\Models\Zona;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -35,12 +38,14 @@ class ProgramacionController extends Controller
         [$filtradas, $filtros, $erroresDeFiltro] = $this->programacionesFiltradas($request);
         $busqueda = $filtros['q'];
 
+        /** @var LengthAwarePaginator<Programacion> $programaciones */
         $programaciones = $filtradas
             ->with(['vehiculo.modelo', 'conductor', 'ayudantes', 'turno', 'zona'])
             ->latest('id')
             ->paginate(10)
             ->withQueryString();
 
+        /** @var Collection<int, Vehiculo> $vehiculos */
         $vehiculos = Vehiculo::where('estado', true)->with('modelo')->orderBy('placa')->get();
         $hoy = now()->toDateString();
         $tiposContratados = Contrato::TIPOS;
@@ -50,27 +55,50 @@ class ProgramacionController extends Controller
             ->filter();
 
         // Catálogos filtrados: solo personal con contrato vigente y sin vacaciones hoy
+        /** @var Collection<int, Personal> $conductores */
         $conductores = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))
             ->where(fn ($q) => $q->conContratoVigente($hoy, null, $tiposContratados)->sinVacacionesEn($hoy)->orWhereIn('id', $asignadosEnPantalla))
             ->ordenado()->get();
 
+        /** @var Collection<int, Personal> $ayudantes */
         $ayudantes = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Ayudante'))
             ->where(fn ($q) => $q->conContratoVigente($hoy, null, $tiposContratados)->sinVacacionesEn($hoy)->orWhereIn('id', $asignadosEnPantalla))
             ->ordenado()->get();
 
+        /** @var Collection<int, Turno> $turnos */
         $turnos = Turno::orderBy('hora_inicio')->get();
         // Solo grupos activos (más el que ya usa alguna programación de la página, para poder editarla)
+        /** @var Collection<int, GrupoPersonal> $grupos */
         $grupos = GrupoPersonal::with(['ayudantes', 'turno', 'zona', 'vehiculo', 'conductor'])
             ->where(fn ($consulta) => $consulta->where('activo', true)->orWhereIn('id', $programaciones->pluck('grupo_personal_id')->filter()))
             ->orderBy('nombre')
             ->get();
+        /** @var Collection<int, Zona> $zonas */
         $zonas = Zona::where('estado', true)->orWhereIn('id', $programaciones->pluck('zona_id'))->orderBy('nombre')->get();
+
+        // Catálogos de las tarjetas de Programación Masiva: activos, más quien ya está en algún grupo
+        // (si no, su select aparecería vacío y no se vería a quién hay que reemplazar)
+        $personalDeGrupos = $grupos->pluck('conductor_id')->merge($grupos->flatMap(fn ($g) => $g->ayudantes->pluck('id')))->filter();
+
+        /** @var Collection<int, Personal> $todosConductores */
+        $todosConductores = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))
+            ->where(fn ($q) => $q->where('activo', true)->orWhereIn('id', $personalDeGrupos))
+            ->ordenado()
+            ->get();
+
+        /** @var Collection<int, Personal> $todosAyudantes */
+        $todosAyudantes = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Ayudante'))
+            ->where(fn ($q) => $q->where('activo', true)->orWhereIn('id', $personalDeGrupos))
+            ->ordenado()
+            ->get();
 
         return view('panel.programaciones.Index', compact(
             'programaciones',
             'vehiculos',
             'conductores',
             'ayudantes',
+            'todosConductores',
+            'todosAyudantes',
             'turnos',
             'zonas',
             'grupos',
@@ -133,6 +161,7 @@ class ProgramacionController extends Controller
             match ($programacion->estado) {
                 'finalizada' => 'Finalizada',
                 'iniciado' => 'Iniciada',
+                'reprogramado' => 'Reprogramado',
                 default => 'Pendiente',
             },
         ];
@@ -150,7 +179,7 @@ class ProgramacionController extends Controller
             'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
             'zona_id' => ['nullable', 'integer'],
             'turno_id' => ['nullable', 'integer'],
-            'estado' => ['nullable', Rule::in(['pendiente', 'iniciado', 'finalizada'])],
+            'estado' => ['nullable', Rule::in(['pendiente', 'iniciado', 'reprogramado', 'finalizada'])],
         ], [
             'desde.date' => 'La fecha «desde» no es válida.',
             'hasta.date' => 'La fecha «hasta» no es válida.',
@@ -255,8 +284,13 @@ class ProgramacionController extends Controller
         $ayudantes = $datos['ayudantes'] ?? [];
         unset($datos['ayudantes']);
 
-        $programacion = Programacion::create($datos);
-        $programacion->ayudantes()->sync($ayudantes);
+        $programacion = DB::transaction(function () use ($datos, $ayudantes) {
+            $programacion = Programacion::create($datos);
+            $programacion->ayudantes()->sync($ayudantes);
+            $programacion->generarDias();
+
+            return $programacion;
+        });
 
         $resumen = $programacion->resumenParaHistorial();
         $programacion->registrarHistorial(
@@ -268,9 +302,311 @@ class ProgramacionController extends Controller
         return redirect()->route('panel.programaciones.index')->with('exito', 'Programación registrada correctamente.');
     }
 
-    public function show(Programacion $programacion): RedirectResponse
+    public function show(Request $request, Programacion $programacion): JsonResponse|RedirectResponse
     {
+        if ($request->wantsJson() || $request->ajax()) {
+            $programacion->load([
+                'zona',
+                'turno',
+                'vehiculo.modelo',
+                'conductor.funcion',
+                'ayudantes.funcion',
+                'grupo',
+                'historial' => fn ($q) => $q->latest('id'),
+                'recorridos' => fn ($q) => $q->orderBy('fecha_ejecucion'),
+                'recorridos.conductor',
+                'recorridos.ayudantes',
+            ]);
+
+            $historialFormateado = $programacion->historial->map(function ($registro) {
+                $cambios = collect($registro->cambios ?? []);
+                $items = [];
+
+                if ($cambios->isNotEmpty()) {
+                    foreach ($cambios as $campo => $detalle) {
+                        $campoLimpio = mb_strtolower((string) $campo);
+                        $tipo = match ($campoLimpio) {
+                            'turno' => 'Turno',
+                            'vehículo', 'vehiculo' => 'Vehículo',
+                            'conductor', 'ayudantes', 'personal' => 'Personal',
+                            default => ucfirst((string) $campo),
+                        };
+
+                        $items[] = [
+                            'fecha' => $registro->created_at->format('d/m/Y H:i'),
+                            'tipo' => $tipo,
+                            'campo' => (string) $campo,
+                            'anterior' => $detalle['antes'] ?? '—',
+                            'nuevo' => $detalle['despues'] ?? '—',
+                            'motivo' => $detalle['motivo'] ?? ($registro->detalle ?? 'Sin motivo registrado'),
+                            'usuario' => $registro->usuario_nombre ?? 'Sistema',
+                        ];
+                    }
+                } else {
+                    $items[] = [
+                        'fecha' => $registro->created_at->format('d/m/Y H:i'),
+                        'tipo' => ucfirst($registro->accion),
+                        'campo' => 'Estado',
+                        'anterior' => '—',
+                        'nuevo' => '—',
+                        'motivo' => $registro->detalle ?? 'Sin motivo registrado',
+                        'usuario' => $registro->usuario_nombre ?? 'Sistema',
+                    ];
+                }
+
+                return $items;
+            })->flatten(1)->values();
+
+            $conductorData = [
+                'id' => $programacion->conductor_id,
+                'nombre' => $programacion->conductor?->nombre_completo ?? '—',
+                'nombre_completo' => $programacion->conductor?->nombre_completo ?? '—',
+                'dni' => $programacion->conductor?->numero_documento ?? '—',
+                'numero_documento' => $programacion->conductor?->numero_documento ?? '—',
+                'funcion' => $programacion->conductor?->funcion?->nombre ?? 'Conductor',
+            ];
+
+            $ayudantesData = $programacion->ayudantes->map(fn ($ayu) => [
+                'id' => $ayu->id,
+                'nombre' => $ayu->nombre_completo,
+                'nombre_completo' => $ayu->nombre_completo,
+                'dni' => $ayu->numero_documento ?? '—',
+                'numero_documento' => $ayu->numero_documento ?? '—',
+                'funcion' => $ayu->funcion?->nombre ?? 'Ayudante',
+            ])->values();
+
+            return response()->json([
+                'id' => $programacion->id,
+                'estado' => $programacion->estado,
+                'programacion' => [
+                    'id' => $programacion->id,
+                    'estado' => $programacion->estado,
+                    'fecha_inicio' => $programacion->fecha_inicio->format('Y-m-d'),
+                    'fecha_termino' => $programacion->fecha_termino->format('Y-m-d'),
+                ],
+                'personal' => [
+                    'conductor' => $conductorData,
+                    'ayudantes' => $ayudantesData,
+                ],
+                'zona' => $programacion->zona?->nombre ?? ('Zona #'.$programacion->zona_id),
+                'turno' => $programacion->turno ? ($programacion->turno->nombre.' ('.substr($programacion->turno->hora_inicio, 0, 5).' - '.substr($programacion->turno->hora_fin, 0, 5).')') : '—',
+                'vehiculo' => ($programacion->vehiculo?->placa ?? '—').($programacion->vehiculo?->modelo ? ' - '.$programacion->vehiculo->modelo->nombre : ''),
+                'vehiculo_placa' => $programacion->vehiculo?->placa ?? '—',
+                'conductor' => $conductorData,
+                'ayudantes' => $ayudantesData,
+                'dias_semana' => is_array($programacion->dias_semana) ? implode(', ', $programacion->dias_semana) : $programacion->dias_semana,
+                'periodo' => $programacion->fecha_inicio->format('d/m/Y').' al '.$programacion->fecha_termino->format('d/m/Y'),
+                'fecha_inicio' => $programacion->fecha_inicio->format('Y-m-d'),
+                'fecha_termino' => $programacion->fecha_termino->format('Y-m-d'),
+                'grupo_nombre' => $programacion->grupo?->nombre ?? 'Sin grupo',
+                'historial' => $historialFormateado,
+                'detalle_dias' => $programacion->recorridos->map(fn ($dia) => [
+                    'fecha' => $dia->fecha_ejecucion->format('d/m/Y'),
+                    'dia' => ucfirst($dia->fecha_ejecucion->locale('es')->dayName),
+                    'estado' => $dia->estado,
+                    'conductor' => $dia->conductor?->nombre_completo ?? '—',
+                    'ayudantes' => $dia->ayudantes->pluck('nombre_completo')->implode(', ') ?: '—',
+                ])->values(),
+            ]);
+        }
+
         return redirect()->route('panel.programaciones.index');
+    }
+
+    /**
+     * Consulta los feriados activos que caen en el rango de fechas seleccionado.
+     */
+    public function feriadosEnRango(Request $request): JsonResponse
+    {
+        $inicio = (string) ($request->input('inicio') ?? $request->input('fecha_inicio'));
+        $fin = (string) ($request->input('fin') ?? $request->input('fecha_termino'));
+
+        if (! $inicio || ! $fin) {
+            return response()->json([
+                'feriados' => [],
+                'texto' => 'Seleccione un rango de fechas.',
+                'resumen' => 'Seleccione un rango de fechas.',
+                'total' => 0,
+            ]);
+        }
+
+        $feriados = Feriado::activosEntre($inicio, $fin)->map(fn (Feriado $f) => [
+            'id' => $f->id,
+            'fecha' => $f->fecha->format('Y-m-d'),
+            'fecha_texto' => $f->fecha->format('d/m/Y'),
+            'descripcion' => $f->descripcion,
+            'nombre' => $f->descripcion,
+        ]);
+
+        $texto = $feriados->isEmpty()
+            ? 'Sin feriados en el rango'
+            : $feriados->map(fn ($f) => "{$f['fecha_texto']} ({$f['descripcion']})")->implode(', ');
+
+        return response()->json([
+            'feriados' => $feriados,
+            'texto' => $texto,
+            'resumen' => $texto,
+            'total' => $feriados->count(),
+        ]);
+    }
+
+    /**
+     * Aplica la cesta de cambios sobre una programación individual, actualiza su estado
+     * a "reprogramado", valida disponibilidad operativa y registra el historial.
+     */
+    public function modificarCesta(Request $request, Programacion $programacion): JsonResponse
+    {
+        if ($error = $this->errorSiEstaFinalizada($programacion)) {
+            return response()->json([
+                'valido' => false,
+                'errores' => [$error],
+            ], 422);
+        }
+
+        $cambios = (array) $request->input('cambios', []);
+        if ($cambios === []) {
+            return response()->json([
+                'valido' => false,
+                'errores' => ['La cesta de cambios está vacía. Agregue al menos un cambio antes de guardar.'],
+            ], 422);
+        }
+
+        $nuevoTurnoId = $programacion->turno_id;
+        $nuevoVehiculoId = $programacion->vehiculo_id;
+        $nuevoConductorId = $programacion->conductor_id;
+        $nuevosAyudantesIds = $programacion->ayudantes->pluck('id')->all();
+
+        foreach ($cambios as $item) {
+            $tipo = strtolower((string) ($item['tipo'] ?? ''));
+            $nuevoId = ! empty($item['valor_nuevo_id']) ? (int) $item['valor_nuevo_id'] : (! empty($item['id']) ? (int) $item['id'] : null);
+
+            if ($tipo === 'turno' && $nuevoId) {
+                $nuevoTurnoId = $nuevoId;
+            } elseif (($tipo === 'vehiculo' || $tipo === 'vehículo') && $nuevoId) {
+                $nuevoVehiculoId = $nuevoId;
+            } elseif ($tipo === 'personal' || $tipo === 'conductor' || $tipo === 'ayudante') {
+                $rol = strtolower((string) ($item['rol'] ?? ($tipo === 'conductor' ? 'conductor' : 'ayudante')));
+                if ($rol === 'conductor' && $nuevoId) {
+                    $nuevoConductorId = $nuevoId;
+                } elseif ($nuevoId) {
+                    $aReemplazar = ! empty($item['reemplazar_id']) ? (int) $item['reemplazar_id'] : (int) ($item['valor_anterior_id'] ?? 0);
+                    $indice = array_search($aReemplazar, $nuevosAyudantesIds, true);
+                    if ($indice !== false) {
+                        $nuevosAyudantesIds[$indice] = $nuevoId;
+                    } else {
+                        $nuevosAyudantesIds[] = $nuevoId;
+                    }
+                    $nuevosAyudantesIds = array_values(array_unique($nuevosAyudantesIds));
+                }
+            }
+        }
+
+        $errores = [];
+        $inicio = $programacion->fecha_inicio->toDateString();
+        $fin = $programacion->fecha_termino->toDateString();
+        $dias = (array) $programacion->dias_semana;
+        // La cesta solo rehace los días pendientes desde hoy: sobre esos se valida
+        $fechasEfectivas = $this->fechasQueCambian($programacion, $this->diasEfectivos($inicio, $fin, $dias));
+
+        if ($fechasEfectivas === []) {
+            $errores[] = 'Esta programación no tiene días de recolección desde hoy: no hay nada que modificar.';
+        }
+
+        if ($nuevoConductorId && in_array((int) $nuevoConductorId, array_map('intval', $nuevosAyudantesIds), true)) {
+            $errores[] = 'El conductor no puede ser asignado también como ayudante.';
+        }
+
+        if ($nuevoConductorId && ! $this->tieneFuncion($nuevoConductorId, 'Conductor')) {
+            $errores[] = 'El personal asignado como conductor no tiene la función de Conductor.';
+        }
+
+        foreach ($nuevosAyudantesIds as $ayudanteId) {
+            if (! $this->tieneFuncion($ayudanteId, 'Ayudante')) {
+                $errores[] = 'Uno o más de los ayudantes asignados no tienen la función de Ayudante.';
+                break;
+            }
+        }
+
+        $vehiculo = Vehiculo::find($nuevoVehiculoId);
+        if (! $vehiculo || (! $vehiculo->estado && $programacion->vehiculo_id !== $vehiculo->id)) {
+            $errores[] = 'El vehículo seleccionado está inactivo.';
+        }
+
+        $personasTotal = ($nuevoConductorId ? 1 : 0) + count($nuevosAyudantesIds);
+        if ($vehiculo && $personasTotal > $vehiculo->capacidad_ocupantes) {
+            $errores[] = "El vehículo {$vehiculo->placa} solo admite {$vehiculo->capacidad_ocupantes} personas y se intentaron asignar {$personasTotal}.";
+        }
+
+        $problemasPersonal = $this->problemasDePersonal($nuevoConductorId, $nuevosAyudantesIds, $fechasEfectivas);
+        foreach ($problemasPersonal as $problema) {
+            $errores[] = $problema['mensaje'];
+        }
+
+        /** @var Programacion $existente */
+        foreach ($this->programacionesQueCruzan($nuevoTurnoId, $fechasEfectivas, [$programacion->id]) as $existente) {
+            foreach ($this->choques($nuevoVehiculoId, $nuevoConductorId, $nuevosAyudantesIds, $existente) as [, $msj]) {
+                $errores[] = $msj;
+            }
+        }
+
+        $errores = array_values(array_unique($errores));
+
+        if ($errores !== []) {
+            return response()->json([
+                'valido' => false,
+                'errores' => $errores,
+            ], 422);
+        }
+
+        DB::transaction(function () use ($programacion, $nuevoTurnoId, $nuevoVehiculoId, $nuevoConductorId, $nuevosAyudantesIds, $cambios) {
+            $antes = $programacion->resumenParaHistorial();
+
+            $programacion->update([
+                'turno_id' => $nuevoTurnoId,
+                'vehiculo_id' => $nuevoVehiculoId,
+                'conductor_id' => $nuevoConductorId,
+                'estado' => Programacion::ESTADO_REPROGRAMADO,
+            ]);
+
+            $programacion->ayudantes()->sync($nuevosAyudantesIds);
+            $programacion->generarDias(now()->toDateString());
+
+            $despues = $programacion->resumenParaHistorial();
+            $diferencias = Programacion::diferencias($antes, $despues);
+
+            foreach ($cambios as $c) {
+                $t = strtolower((string) ($c['tipo'] ?? ''));
+                $motivoStr = trim(($c['motivo_predefinido'] ?? '').' '.($c['motivo_detalle'] ?? $c['motivo_texto'] ?? ''));
+                if ($t === 'turno' && isset($diferencias['Turno'])) {
+                    $diferencias['Turno']['motivo'] = $motivoStr;
+                } elseif (($t === 'vehiculo' || $t === 'vehículo') && isset($diferencias['Vehículo'])) {
+                    $diferencias['Vehículo']['motivo'] = $motivoStr;
+                } elseif ($t === 'conductor' && isset($diferencias['Conductor'])) {
+                    $diferencias['Conductor']['motivo'] = $motivoStr;
+                }
+            }
+
+            $resumenMotivos = collect($cambios)->map(function ($c) {
+                $tipo = ucfirst($c['tipo'] ?? 'Cambio');
+                $pre = $c['motivo_predefinido'] ?? 'Imprevistos';
+                $det = ! empty($c['motivo_detalle']) ? " - {$c['motivo_detalle']}" : (! empty($c['motivo_texto']) ? " - {$c['motivo_texto']}" : '');
+
+                return "{$tipo}: {$pre}{$det}";
+            })->implode('; ');
+
+            $programacion->registrarHistorial(
+                'modificada',
+                $resumenMotivos ?: 'Reprogramación aplicada desde cesta de cambios.',
+                $diferencias
+            );
+        });
+
+        return response()->json([
+            'valido' => true,
+            'success' => true,
+            'estado' => Programacion::ESTADO_REPROGRAMADO,
+            'mensaje' => 'La programación se actualizó correctamente y pasó al estado Reprogramado.',
+        ]);
     }
 
     public function edit(Programacion $programacion): RedirectResponse
@@ -293,8 +629,11 @@ class ProgramacionController extends Controller
 
         $antes = $programacion->resumenParaHistorial();
 
-        $programacion->update($datos);
-        $programacion->ayudantes()->sync($ayudantes);
+        DB::transaction(function () use ($programacion, $datos, $ayudantes) {
+            $programacion->update($datos);
+            $programacion->ayudantes()->sync($ayudantes);
+            $programacion->generarDias(now()->toDateString());
+        });
 
         $cambios = Programacion::diferencias($antes, $programacion->resumenParaHistorial());
 
@@ -318,8 +657,16 @@ class ProgramacionController extends Controller
             return back()->with('error', 'No se puede finalizar: tiene un recorrido en curso. Complétalo o cancélalo primero.');
         }
 
-        $programacion->update(['estado' => Programacion::ESTADO_FINALIZADA]);
-        $programacion->registrarHistorial('finalizada', 'Programación finalizada.');
+        DB::transaction(function () use ($programacion) {
+            $programacion->update(['estado' => Programacion::ESTADO_FINALIZADA]);
+
+            // Los días que faltaban ya no se van a recorrer
+            $programacion->recorridos()->where('estado', 'pendiente')
+                ->whereDate('fecha_ejecucion', '>=', now()->toDateString())
+                ->get()->each->delete();
+
+            $programacion->registrarHistorial('finalizada', 'Programación finalizada.');
+        });
 
         return redirect()->route('panel.programaciones.index')->with('exito', 'Programación finalizada correctamente.');
     }
@@ -383,7 +730,7 @@ class ProgramacionController extends Controller
      */
     private function sugerenciasDeLaSolicitud(Request $request, ?Programacion $programacion, array $dias, string $inicio, string $fin): array
     {
-        $fechas = $this->diasEfectivos($inicio, $fin, $dias);
+        $fechas = $this->fechasQueCambian($programacion, $this->diasEfectivos($inicio, $fin, $dias));
         $conductorId = $request->filled('conductor_id') ? (int) $request->input('conductor_id') : null;
         $ayudanteIds = array_values(array_filter(array_map('intval', (array) $request->input('ayudantes', []))));
 
@@ -393,14 +740,8 @@ class ProgramacionController extends Controller
 
         $problemas = $this->problemasDePersonal($conductorId, $ayudanteIds, $fechas);
 
-        // También se sugiere reemplazo para quien ya está en otra programación del mismo turno y fechas
-        $enOtraProgramacion = Programacion::with('ayudantes:id')
-            ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
-            ->where('turno_id', $request->input('turno_id'))
-            ->whereDate('fecha_inicio', '<=', $fin)
-            ->whereDate('fecha_termino', '>=', $inicio)
-            ->when($programacion, fn ($consulta) => $consulta->where('id', '!=', $programacion->id))
-            ->get()
+        // También se sugiere reemplazo para quien ya está en otra programación del mismo turno y días
+        $enOtraProgramacion = $this->programacionesQueCruzan($request->input('turno_id'), $fechas, $programacion ? [$programacion->id] : [])
             ->flatMap(fn (Programacion $otra) => [$otra->conductor_id, ...$otra->ayudantes->pluck('id')->all()])
             ->all();
 
@@ -417,8 +758,6 @@ class ProgramacionController extends Controller
             array_filter([$conductorId, ...$ayudanteIds]),
             $fechas,
             (int) $request->input('turno_id'),
-            $inicio,
-            $fin,
             $programacion,
         );
     }
@@ -458,11 +797,12 @@ class ProgramacionController extends Controller
     }
 
     /**
-     * Actualización masiva de Turno o Vehículo para múltiples programaciones.
+     * Actualización masiva de Turno o Vehículo para múltiples programaciones. Solo cambian la
+     * cabecera y los días pendientes desde hoy; los días ya realizados se conservan.
      */
     public function actualizacionMasiva(Request $request): RedirectResponse
     {
-        $datos = $request->validate([
+        $validador = Validator::make($request->all(), [
             'programacion_ids' => ['required', 'array', 'min:1'],
             'programacion_ids.*' => ['required', 'exists:programaciones,id'],
             'turno_id' => ['nullable', 'exists:turnos,id'],
@@ -472,8 +812,15 @@ class ProgramacionController extends Controller
             'programacion_ids.min' => 'Debe seleccionar al menos una programación de la tabla.',
         ]);
 
+        // Los errores van en su propia clave para mostrarlos en la página sin reabrir el modal de crear/editar
+        if ($validador->fails()) {
+            return back()->withErrors(['edicion_masiva' => $validador->errors()->all()]);
+        }
+
+        $datos = $validador->validated();
+
         if (empty($datos['turno_id']) && empty($datos['vehiculo_id'])) {
-            return back()->with('error', 'Debe seleccionar al menos un campo a modificar (Turno o Vehículo).');
+            return back()->withErrors(['edicion_masiva' => 'Debe seleccionar al menos un campo a modificar (Turno o Vehículo).']);
         }
 
         $campos = array_filter([
@@ -481,27 +828,37 @@ class ProgramacionController extends Controller
             'vehiculo_id' => $datos['vehiculo_id'] ?? null,
         ]);
 
-        $seleccionadas = Programacion::with('ayudantes')->whereIn('id', $datos['programacion_ids'])->get();
+        $seleccionadas = Programacion::with(['ayudantes', 'recorridos'])->whereIn('id', $datos['programacion_ids'])->get();
         $problemas = $this->problemasDeActualizacionMasiva($seleccionadas, $campos);
 
         if ($problemas !== []) {
-            return back()->withErrors(['programacion_ids' => $problemas]);
+            return back()->withErrors(['edicion_masiva' => $problemas]);
         }
 
-        foreach ($seleccionadas as $programacion) {
-            $antes = $programacion->resumenParaHistorial();
-            $programacion->update($campos);
-            $cambiosDeLaProgramacion = Programacion::diferencias($antes, $programacion->resumenParaHistorial());
+        $modificadas = 0;
 
-            if ($cambiosDeLaProgramacion !== []) {
-                $programacion->registrarHistorial('modificada', 'Modificación masiva.', $cambiosDeLaProgramacion);
+        DB::transaction(function () use ($seleccionadas, $campos, &$modificadas) {
+            /** @var Programacion $programacion */
+            foreach ($seleccionadas as $programacion) {
+                $antes = $programacion->resumenParaHistorial();
+                $programacion->update($campos);
+                $programacion->generarDias(now()->toDateString());
+                $cambiosDeLaProgramacion = Programacion::diferencias($antes, $programacion->resumenParaHistorial());
+
+                // Igual que en la cesta de cambios: si algo cambió, la programación queda Reprogramada
+                if ($cambiosDeLaProgramacion !== []) {
+                    $programacion->update(['estado' => Programacion::ESTADO_REPROGRAMADO]);
+                    $programacion->registrarHistorial('modificada', 'Reprogramación masiva (días pendientes desde hoy).', $cambiosDeLaProgramacion);
+                    $modificadas++;
+                }
             }
-        }
+        });
 
-        $total = count($datos['programacion_ids']);
+        $mensaje = $modificadas === 0
+            ? 'No hubo cambios: las programaciones seleccionadas ya tenían ese turno y vehículo.'
+            : "Se reprogramaron {$modificadas} programaciones; sus días pendientes desde hoy ya tienen los nuevos datos.";
 
-        return redirect()->route('panel.programaciones.index')
-            ->with('exito', "Se actualizaron {$total} programaciones correctamente.");
+        return redirect()->route('panel.programaciones.index')->with('exito', $mensaje);
     }
 
     /**
@@ -534,6 +891,7 @@ class ProgramacionController extends Controller
         $inicio = (string) $request->input('fecha_inicio');
         $fin = (string) $request->input('fecha_termino');
         $grupoIds = array_map('intval', (array) $request->input('grupo_ids'));
+        $gruposInput = (array) $request->input('grupos', []);
 
         $grupos = GrupoPersonal::with(['ayudantes', 'turno', 'zona', 'vehiculo', 'conductor'])
             ->whereIn('id', $grupoIds)
@@ -542,6 +900,8 @@ class ProgramacionController extends Controller
         $errores = [];
         $resumenGrupos = [];
         $feriadosTodos = [];
+        $sugerencias = [];
+        $gruposEfectivos = [];
 
         // 1. Validar cada grupo individualmente
         foreach ($grupos as $grupo) {
@@ -561,11 +921,20 @@ class ProgramacionController extends Controller
                 $errores[] = "{$prefijo}: El vehículo {$grupo->vehiculo?->placa} está inactivo.";
             }
 
-            $ayudanteIds = $grupo->ayudantes->pluck('id')->all();
-            $personasTotal = ($grupo->conductor_id ? 1 : 0) + count($ayudanteIds);
+            [$conductorId, $ayudanteIds] = $this->personalDelGrupo($grupo, $gruposInput);
+
+            if (count($ayudanteIds) !== count(array_unique($ayudanteIds))) {
+                $errores[] = "{$prefijo}: Un mismo ayudante está elegido más de una vez.";
+            }
+
+            $personasTotal = ($conductorId ? 1 : 0) + count($ayudanteIds);
 
             if ($grupo->vehiculo && $personasTotal > $grupo->vehiculo->capacidad_ocupantes) {
                 $errores[] = "{$prefijo}: El vehículo {$grupo->vehiculo->placa} solo admite {$grupo->vehiculo->capacidad_ocupantes} personas y el grupo tiene {$personasTotal}.";
+            }
+
+            if ($conductorId && in_array((int) $conductorId, array_map('intval', $ayudanteIds), true)) {
+                $errores[] = "{$prefijo}: El conductor no puede repetirse como ayudante.";
             }
 
             $dias = (array) $grupo->dias_semana;
@@ -582,8 +951,8 @@ class ProgramacionController extends Controller
                 $feriadosTodos[$fg['fecha']] = $fg;
             }
 
-            if ($grupo->conductor_id) {
-                if (! $this->tieneFuncion($grupo->conductor_id, 'Conductor')) {
+            if ($conductorId) {
+                if (! $this->tieneFuncion($conductorId, 'Conductor')) {
                     $errores[] = "{$prefijo}: El conductor asignado no tiene la función de Conductor.";
                 }
             } else {
@@ -602,25 +971,37 @@ class ProgramacionController extends Controller
             }
 
             // Disponibilidad de personal: contratos y vacaciones
-            $problemasPersonal = $this->problemasDePersonal($grupo->conductor_id, $ayudanteIds, $fechasEfectivas);
+            $problemasPersonal = $this->problemasDePersonal($conductorId, $ayudanteIds, $fechasEfectivas);
             foreach ($problemasPersonal as $problema) {
                 $errores[] = "{$prefijo}: {$problema['mensaje']}";
             }
 
-            // Validar choques contra programaciones ya existentes en la BD
-            $superpuestas = Programacion::with('ayudantes')
-                ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
-                ->where('turno_id', $grupo->turno_id)
-                ->whereDate('fecha_inicio', '<=', $fin)
-                ->whereDate('fecha_termino', '>=', $inicio)
-                ->get();
+            // Si hay problemas en el personal, calcular sugerencias de reemplazo
+            if ($problemasPersonal !== [] && $grupo->turno_id) {
+                $sugs = $this->sugerirReemplazos(
+                    $problemasPersonal,
+                    array_filter([$conductorId, ...$ayudanteIds]),
+                    $fechasEfectivas,
+                    (int) $grupo->turno_id,
+                    null
+                );
 
-            foreach ($superpuestas as $existente) {
-                $diasExistente = (array) $existente->dias_semana;
-                if (array_intersect($dias, $diasExistente) === []) {
-                    continue;
+                foreach ($sugs as $s) {
+                    $sugerencias[] = [
+                        'grupo_id' => $grupo->id,
+                        'grupo_nombre' => $grupo->nombre,
+                        'rol' => $s['rol'],
+                        'reemplazar_id' => $s['reemplazar_id'],
+                        'por_id' => $s['por_id'],
+                        'texto' => "«{$grupo->nombre}»: {$s['texto']}",
+                    ];
                 }
-                foreach ($this->choques($grupo->vehiculo_id, $grupo->conductor_id, $ayudanteIds, $existente) as [, $mensaje]) {
+            }
+
+            // Validar choques contra programaciones ya existentes en la BD
+            /** @var Programacion $existente */
+            foreach ($this->programacionesQueCruzan($grupo->turno_id, $fechasEfectivas) as $existente) {
+                foreach ($this->choques($grupo->vehiculo_id, $conductorId, $ayudanteIds, $existente) as [, $mensaje]) {
                     $errores[] = "{$prefijo}: {$mensaje}";
                 }
             }
@@ -630,27 +1011,37 @@ class ProgramacionController extends Controller
                 'nombre' => $grupo->nombre,
                 'dias_efectivos' => count($fechasEfectivas),
             ];
+
+            $gruposEfectivos[] = [
+                'id' => $grupo->id,
+                'nombre' => $grupo->nombre,
+                'turno_id' => (int) $grupo->turno_id,
+                'vehiculo_id' => (int) $grupo->vehiculo_id,
+                'vehiculo_placa' => $grupo->vehiculo?->placa,
+                'conductor_id' => $conductorId,
+                'ayudante_ids' => $ayudanteIds,
+                'fechas' => $fechasEfectivas,
+            ];
         }
 
         // 2. Validar colisiones entre los grupos seleccionados del lote
-        $totalSeleccionados = $grupos->count();
+        $totalSeleccionados = count($gruposEfectivos);
         for ($i = 0; $i < $totalSeleccionados; $i++) {
             for ($j = $i + 1; $j < $totalSeleccionados; $j++) {
-                $g1 = $grupos[$i];
-                $g2 = $grupos[$j];
+                $g1 = $gruposEfectivos[$i];
+                $g2 = $gruposEfectivos[$j];
 
-                if ((int) $g1->turno_id === (int) $g2->turno_id && array_intersect((array) $g1->dias_semana, (array) $g2->dias_semana) !== []) {
-                    if ((int) $g1->vehiculo_id === (int) $g2->vehiculo_id) {
-                        $errores[] = "Conflicto entre «{$g1->nombre}» y «{$g2->nombre}»: Comparten el mismo vehículo ({$g1->vehiculo?->placa}) en el mismo turno.";
+                if ($g1['turno_id'] === $g2['turno_id'] && array_intersect($g1['fechas'], $g2['fechas']) !== []) {
+                    if ($g1['vehiculo_id'] === $g2['vehiculo_id']) {
+                        $errores[] = "Conflicto entre «{$g1['nombre']}» y «{$g2['nombre']}»: Comparten el mismo vehículo ({$g1['vehiculo_placa']}) en el mismo turno.";
                     }
-                    if ((int) $g1->conductor_id === (int) $g2->conductor_id) {
-                        $errores[] = "Conflicto entre «{$g1->nombre}» y «{$g2->nombre}»: Comparten el mismo conductor ({$this->nombreDe($g1->conductor_id)}) en el mismo turno.";
-                    }
-                    $ayudantes1 = $g1->ayudantes->pluck('id')->all();
-                    $ayudantes2 = $g2->ayudantes->pluck('id')->all();
-                    $compartidos = array_intersect($ayudantes1, $ayudantes2);
+                    // Una persona no puede estar en dos grupos el mismo día y turno, sea como conductor o ayudante
+                    $compartidos = array_intersect(
+                        array_filter([$g1['conductor_id'], ...$g1['ayudante_ids']]),
+                        array_filter([$g2['conductor_id'], ...$g2['ayudante_ids']]),
+                    );
                     foreach ($compartidos as $compId) {
-                        $errores[] = "Conflicto entre «{$g1->nombre}» y «{$g2->nombre}»: El ayudante {$this->nombreDe($compId)} está en ambos grupos en el mismo turno.";
+                        $errores[] = "Conflicto entre «{$g1['nombre']}» y «{$g2['nombre']}»: {$this->nombreDe($compId)} está en ambos grupos en el mismo turno y fechas.";
                     }
                 }
             }
@@ -661,6 +1052,8 @@ class ProgramacionController extends Controller
         return response()->json([
             'valido' => $errores === [],
             'errores' => $errores,
+            'conflictos' => $errores,
+            'sugerencias' => $sugerencias,
             'total_grupos' => $grupos->count(),
             'resumen' => $resumenGrupos,
             'feriados_excluidos' => array_values($feriadosTodos),
@@ -670,7 +1063,7 @@ class ProgramacionController extends Controller
     /**
      * Creación masiva de programaciones a partir de los grupos de personal seleccionados.
      */
-    public function generacionMasiva(Request $request): RedirectResponse
+    public function generacionMasiva(Request $request): RedirectResponse|JsonResponse
     {
         $validacion = $this->validarMasiva($request);
         $resultado = $validacion->getData(true);
@@ -678,22 +1071,33 @@ class ProgramacionController extends Controller
         if (! ($resultado['valido'] ?? false)) {
             $errores = $resultado['errores'] ?? ['Error de validación masiva.'];
 
+            if ($request->wantsJson() || $request->ajax()) {
+                return response()->json([
+                    'valido' => false,
+                    'errores' => $errores,
+                ], 422);
+            }
+
             return back()->with('error', 'No se pudieron generar las programaciones: '.implode(' ', array_slice($errores, 0, 2)));
         }
 
         $inicio = (string) $request->input('fecha_inicio');
         $fin = (string) $request->input('fecha_termino');
         $grupoIds = array_map('intval', (array) $request->input('grupo_ids'));
+        $gruposInput = (array) $request->input('grupos', []);
 
         $grupos = GrupoPersonal::with('ayudantes')->whereIn('id', $grupoIds)->get();
         $creadas = 0;
+        $diasCreados = 0;
 
-        DB::transaction(function () use ($grupos, $inicio, $fin, &$creadas) {
+        DB::transaction(function () use ($grupos, $gruposInput, $inicio, $fin, &$creadas, &$diasCreados) {
             foreach ($grupos as $grupo) {
+                [$conductorId, $ayudanteIds] = $this->personalDelGrupo($grupo, $gruposInput);
+
                 $programacion = Programacion::create([
                     'zona_id' => $grupo->zona_id,
                     'vehiculo_id' => $grupo->vehiculo_id,
-                    'conductor_id' => $grupo->conductor_id,
+                    'conductor_id' => $conductorId,
                     'turno_id' => $grupo->turno_id,
                     'dias_semana' => $grupo->dias_semana,
                     'fecha_inicio' => $inicio,
@@ -702,7 +1106,8 @@ class ProgramacionController extends Controller
                     'estado' => Programacion::ESTADO_PENDIENTE,
                 ]);
 
-                $programacion->ayudantes()->sync($grupo->ayudantes->pluck('id')->all());
+                $programacion->ayudantes()->sync($ayudanteIds);
+                $programacion->generarDias();
 
                 $resumen = $programacion->resumenParaHistorial();
                 $programacion->registrarHistorial(
@@ -712,11 +1117,23 @@ class ProgramacionController extends Controller
                 );
 
                 $creadas++;
+                $diasCreados += $programacion->recorridos()->count();
             }
         });
 
-        return redirect()->route('panel.programaciones.index')
-            ->with('exito', "Se crearon {$creadas} programaciones correctamente mediante la programación masiva.");
+        $mensaje = "Se crearon {$creadas} programaciones con {$diasCreados} días de recolección en total.";
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'valido' => true,
+                'success' => true,
+                'mensaje' => $mensaje,
+                'total_creadas' => $creadas,
+                'total_dias' => $diasCreados,
+            ]);
+        }
+
+        return redirect()->route('panel.programaciones.index')->with('exito', $mensaje);
     }
 
     /**
@@ -728,12 +1145,15 @@ class ProgramacionController extends Controller
             return back()->with('error', $error);
         }
 
-        if ($programacion->recorridos()->exists()) {
-            return back()->with('error', 'No se puede eliminar una programación que tiene recorridos registrados.');
+        if ($programacion->recorridos()->where('estado', '!=', 'pendiente')->exists()) {
+            return back()->with('error', 'No se puede eliminar una programación que tiene recorridos iniciados o completados.');
         }
 
-        $programacion->ayudantes()->detach();
-        $programacion->delete();
+        DB::transaction(function () use ($programacion) {
+            $programacion->recorridos()->get()->each->delete();
+            $programacion->ayudantes()->detach();
+            $programacion->delete();
+        });
 
         return redirect()->route('panel.programaciones.index')->with('exito', 'Programación eliminada correctamente.');
     }
@@ -844,22 +1264,17 @@ class ProgramacionController extends Controller
                 }
             }
 
+            $fechasQueCambian = $this->fechasQueCambian($programacion, $fechasDeRecoleccion);
+
             // 2. Personal con contrato vigente y sin vacaciones aprobadas en los días de recolección: se nombra a la
             // persona y las fechas afectadas
-            foreach ($this->problemasDePersonal($conductorId ? (int) $conductorId : null, array_map('intval', $ayudantesValidos), $fechasDeRecoleccion) as $problema) {
+            foreach ($this->problemasDePersonal($conductorId ? (int) $conductorId : null, array_map('intval', $ayudantesValidos), $fechasQueCambian) as $problema) {
                 $validador->errors()->add($problema['campo'], $problema['mensaje']);
             }
 
-            // 3. Unicidad Compuesta: no coincidir en Turno, Vehículo, Conductor ni Ayudantes para fechas superpuestas
-            $superpuestas = Programacion::with('ayudantes')
-                ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
-                ->where('turno_id', $turnoId)
-                ->whereDate('fecha_inicio', '<=', $fechaTermino)
-                ->whereDate('fecha_termino', '>=', $fechaInicio)
-                ->when($programacion, fn ($q) => $q->where('id', '!=', $programacion->id))
-                ->get();
-
-            foreach ($superpuestas as $existente) {
+            // 3. Unicidad Compuesta: no coincidir en Vehículo, Conductor ni Ayudantes el mismo turno y día
+            /** @var Programacion $existente */
+            foreach ($this->programacionesQueCruzan($turnoId, $fechasQueCambian, $programacion ? [$programacion->id] : []) as $existente) {
                 foreach ($this->choques($vehiculoId, $conductorId, $ayudantes, $existente) as [$campo, $mensaje]) {
                     $validador->errors()->add($campo, $mensaje);
                 }
@@ -1021,15 +1436,9 @@ class ProgramacionController extends Controller
      * @param  array<int, string>  $fechas
      * @return array<int, array{reemplazar_id: int, por_id: ?int, rol: string, texto: string}>
      */
-    private function sugerirReemplazos(array $problemas, array $asignados, array $fechas, int $turnoId, string $inicio, string $fin, ?Programacion $programacion): array
+    private function sugerirReemplazos(array $problemas, array $asignados, array $fechas, int $turnoId, ?Programacion $programacion): array
     {
-        $ocupados = Programacion::with('ayudantes:id')
-            ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
-            ->where('turno_id', $turnoId)
-            ->whereDate('fecha_inicio', '<=', $fin)
-            ->whereDate('fecha_termino', '>=', $inicio)
-            ->when($programacion, fn ($consulta) => $consulta->where('id', '!=', $programacion->id))
-            ->get()
+        $ocupados = $this->programacionesQueCruzan($turnoId, $fechas, $programacion ? [$programacion->id] : [])
             ->flatMap(fn (Programacion $otra) => [$otra->conductor_id, ...$otra->ayudantes->pluck('id')->all()])
             ->all();
 
@@ -1078,62 +1487,152 @@ class ProgramacionController extends Controller
     private function problemasDeActualizacionMasiva(EloquentCollection $seleccionadas, array $cambios): array
     {
         $problemas = [];
-
-        foreach ($seleccionadas->where('estado', Programacion::ESTADO_FINALIZADA) as $finalizada) {
-            $problemas[] = "Programación #{$finalizada->id}: está finalizada y no se puede modificar.";
-        }
+        $hoy = now()->toDateString();
 
         if (isset($cambios['vehiculo_id']) && ! Vehiculo::whereKey($cambios['vehiculo_id'])->where('estado', true)->exists()) {
             $problemas[] = 'El vehículo seleccionado está inactivo.';
         }
 
-        $resultantes = $seleccionadas->map(fn (Programacion $p) => (object) [
-            'id' => $p->id,
-            'turno_id' => $cambios['turno_id'] ?? $p->turno_id,
-            'vehiculo_id' => $cambios['vehiculo_id'] ?? $p->vehiculo_id,
-            'programacion' => $p,
-        ]);
+        // Cómo quedaría cada seleccionada después del cambio (sin guardar todavía)
+        $resultantes = $seleccionadas->map(function (Programacion $original) use ($cambios) {
+            $copia = $original->replicate()->fill($cambios);
+            $copia->id = $original->id;
+            $copia->setRelation('ayudantes', $original->ayudantes);
+            $copia->setRelation('recorridos', $original->recorridos);
+
+            return $copia;
+        });
 
         foreach ($resultantes as $nueva) {
-            $original = $nueva->programacion;
-            $ayudantes = $original->ayudantes->pluck('id')->all();
-            $vehiculo = Vehiculo::find($nueva->vehiculo_id);
-            $personas = count($ayudantes) + 1;
+            $prefijo = "Programación #{$nueva->id}";
 
-            if ($vehiculo && $personas > $vehiculo->capacidad_ocupantes) {
-                $problemas[] = "Programación #{$original->id}: el vehículo {$vehiculo->placa} solo admite {$vehiculo->capacidad_ocupantes} personas y la programación tiene {$personas}.";
+            if ($nueva->estado === Programacion::ESTADO_FINALIZADA) {
+                $problemas[] = "{$prefijo}: está finalizada y no se puede modificar.";
+
+                continue;
             }
 
-            $otras = Programacion::with('ayudantes')
-                ->where('turno_id', $nueva->turno_id)
-                ->whereDate('fecha_inicio', '<=', $original->fecha_termino)
-                ->whereDate('fecha_termino', '>=', $original->fecha_inicio)
-                ->whereNotIn('id', $seleccionadas->pluck('id'))
-                ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
-                ->get();
+            // Solo cambian los días pendientes desde hoy: ahí es donde no debe haber choques
+            $fechasQueCambian = $nueva->recorridos
+                ->where('estado', 'pendiente')
+                ->map(fn (Recorrido $dia) => $dia->fecha_ejecucion->toDateString())
+                ->filter(fn (string $fecha) => $fecha >= $hoy)
+                ->values()
+                ->all();
 
-            // Las otras seleccionadas, con el turno y vehículo que tendrían después del cambio
-            $otrasSeleccionadas = $resultantes
-                ->where('id', '!=', $nueva->id)
-                ->where('turno_id', $nueva->turno_id)
-                ->filter(fn ($o) => $o->programacion->fecha_inicio <= $original->fecha_termino
-                    && $o->programacion->fecha_termino >= $original->fecha_inicio)
-                ->map(function ($o) {
-                    $copia = $o->programacion->replicate();
-                    $copia->id = $o->id;
-                    $copia->vehiculo_id = $o->vehiculo_id;
-                    $copia->setRelation('ayudantes', $o->programacion->ayudantes);
+            if ($fechasQueCambian === []) {
+                $problemas[] = "{$prefijo}: no tiene días pendientes desde hoy, no hay nada que modificar.";
 
-                    return $copia;
-                });
+                continue;
+            }
+
+            $ayudantes = $nueva->ayudantes->pluck('id')->all();
+            $vehiculo = Vehiculo::find($nueva->vehiculo_id);
+            $personas = count($ayudantes) + ($nueva->conductor_id ? 1 : 0);
+
+            if ($vehiculo && $personas > $vehiculo->capacidad_ocupantes) {
+                $problemas[] = "{$prefijo}: el vehículo {$vehiculo->placa} solo admite {$vehiculo->capacidad_ocupantes} personas y la programación tiene {$personas}.";
+            }
+
+            $otras = $this->programacionesQueCruzan($nueva->turno_id, $fechasQueCambian, $seleccionadas->pluck('id')->all());
+            $otrasSeleccionadas = $resultantes->where('id', '!=', $nueva->id)->where('turno_id', $nueva->turno_id);
 
             foreach ($otras->concat($otrasSeleccionadas) as $existente) {
-                foreach ($this->choques($nueva->vehiculo_id, $original->conductor_id, $ayudantes, $existente) as [, $mensaje]) {
-                    $problemas[] = "Programación #{$original->id}: {$mensaje}";
+                if (array_intersect($fechasQueCambian, $this->fechasDeTrabajo($existente)) === []) {
+                    continue;
+                }
+
+                foreach ($this->choques($nueva->vehiculo_id, $nueva->conductor_id, $ayudantes, $existente) as [, $mensaje]) {
+                    $problemas[] = "{$prefijo} (con #{$existente->id}): {$mensaje}";
                 }
             }
         }
 
         return array_values(array_unique($problemas));
+    }
+
+    /**
+     * Conductor y ayudantes con los que se programará un grupo en la creación masiva: lo que quedó
+     * en su tarjeta (aunque se haya vaciado) o, si la tarjeta no se envió, lo que tiene el grupo.
+     *
+     * @param  array<int|string, mixed>  $gruposInput
+     * @return array{0: ?int, 1: array<int, int>}
+     */
+    private function personalDelGrupo(GrupoPersonal $grupo, array $gruposInput): array
+    {
+        if (! isset($gruposInput[$grupo->id])) {
+            return [$grupo->conductor_id, $grupo->ayudantes->pluck('id')->all()];
+        }
+
+        $tarjeta = (array) $gruposInput[$grupo->id];
+        $conductorId = empty($tarjeta['conductor_id']) ? null : (int) $tarjeta['conductor_id'];
+        $ayudanteIds = array_values(array_map('intval', array_filter((array) ($tarjeta['ayudantes'] ?? []))));
+
+        return [$conductorId, $ayudanteIds];
+    }
+
+    /**
+     * Fechas en que trabaja una programación según su detalle día por día (sin los días cancelados).
+     * Si todavía no tiene detalle, se calculan con su rango y sus días de la semana.
+     *
+     * @return array<int, string>
+     */
+    private function fechasDeTrabajo(Programacion $programacion): array
+    {
+        if ($programacion->recorridos->isEmpty()) {
+            return $this->diasEfectivos(
+                $programacion->fecha_inicio->toDateString(),
+                $programacion->fecha_termino->toDateString(),
+                (array) $programacion->dias_semana,
+            );
+        }
+
+        return $programacion->recorridos
+            ->where('estado', '!=', 'cancelado')
+            ->map(fn (Recorrido $dia) => $dia->fecha_ejecucion->toDateString())
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Fechas que se van a guardar: al crear, todas; al editar, solo desde hoy, porque los días
+     * anteriores ya pasaron y no se rehacen.
+     *
+     * @param  array<int, string>  $fechas
+     * @return array<int, string>
+     */
+    private function fechasQueCambian(?Programacion $programacion, array $fechas): array
+    {
+        if (! $programacion) {
+            return $fechas;
+        }
+
+        $hoy = now()->toDateString();
+
+        return array_values(array_filter($fechas, fn (string $fecha) => $fecha >= $hoy));
+    }
+
+    /**
+     * Programaciones activas del turno que trabajan en alguna de esas fechas, según su detalle día por día.
+     *
+     * @param  array<int, string>  $fechas
+     * @param  array<int, int>  $exceptoIds
+     * @return EloquentCollection<int, Programacion>
+     */
+    private function programacionesQueCruzan(mixed $turnoId, array $fechas, array $exceptoIds = []): EloquentCollection
+    {
+        if ($fechas === []) {
+            return new EloquentCollection;
+        }
+
+        return Programacion::with(['ayudantes', 'recorridos'])
+            ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
+            ->where('turno_id', $turnoId)
+            ->whereDate('fecha_inicio', '<=', max($fechas))
+            ->whereDate('fecha_termino', '>=', min($fechas))
+            ->whereNotIn('id', $exceptoIds)
+            ->get()
+            ->filter(fn (Programacion $otra) => array_intersect($fechas, $this->fechasDeTrabajo($otra)) !== [])
+            ->values();
     }
 }

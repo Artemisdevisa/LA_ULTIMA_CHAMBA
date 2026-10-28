@@ -26,6 +26,17 @@
 
     @include('panel.personal._alertas')
 
+    @if ($errors->has('edicion_masiva'))
+        <div class="alert alert-danger" role="alert">
+            <div class="fw-semibold"><i class="bi bi-x-circle me-1"></i> No se aplicó la edición masiva:</div>
+            <ul class="mb-0 small">
+                @foreach ($errors->get('edicion_masiva') as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     {{-- ============ BARRA DE ACCIONES ============ --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
         @if ($erroresDeFiltro->any())
@@ -84,6 +95,7 @@
                     <option value="">Todos</option>
                     <option value="pendiente" @selected($filtros['estado'] === 'pendiente')>Pendiente</option>
                     <option value="iniciado" @selected($filtros['estado'] === 'iniciado')>Iniciada</option>
+                    <option value="reprogramado" @selected($filtros['estado'] === 'reprogramado')>Reprogramado</option>
                     <option value="finalizada" @selected($filtros['estado'] === 'finalizada')>Finalizada</option>
                 </select>
             </div>
@@ -101,6 +113,9 @@
                 {{-- Plantillas de personal para crear programaciones más rápido --}}
                 <a href="{{ route('panel.grupos-personal.index') }}" class="btn btn-outline-neutro">
                     <i class="bi bi-people me-1"></i> Grupos de Personal
+                </a>
+                <a href="{{ route('panel.zonas.mapa') }}" class="btn btn-outline-neutro">
+                    <i class="bi bi-map me-1"></i> Ver Mapa de Zonas
                 </a>
 
                 {{-- Exportan lo que cumple los filtros actuales, no solo la página visible --}}
@@ -142,7 +157,7 @@
                 <thead>
                     <tr>
                         <th scope="col" style="width: 40px;">
-                            <input type="checkbox" id="check-todos" class="form-check-input" title="Seleccionar todas">
+                            <input type="checkbox" id="check-todos" class="form-check-input" title="Seleccionar todas las de esta página (no finalizadas)">
                         </th>
                         <th scope="col">Turno</th>
                         <th scope="col">Vehículo</th>
@@ -158,7 +173,9 @@
                     @forelse ($programaciones as $prog)
                         <tr>
                             <td>
-                                <input type="checkbox" class="form-check-input check-fila" value="{{ $prog->id }}">
+                                @if ($prog->estado !== 'finalizada')
+                                    <input type="checkbox" class="form-check-input check-fila" value="{{ $prog->id }}">
+                                @endif
                             </td>
                             <td>
                                 <div class="d-flex align-items-center gap-2">
@@ -225,6 +242,7 @@
                                     $estadoProg = match ($prog->estado) {
                                         'finalizada' => ['etiqueta-verde', 'Finalizada'],
                                         'iniciado' => ['etiqueta-azul', 'Iniciada'],
+                                        'reprogramado' => ['etiqueta-ambar', 'Reprogramado'],
                                         default => ['etiqueta-gris', 'Pendiente'],
                                     };
                                 @endphp
@@ -232,17 +250,12 @@
                             </td>
                             <td>
                                 <div class="d-flex gap-2 justify-content-end">
-                                    <x-boton-ver modal="modalProgramacionVer" :registro="[
-                                        'turno' => $prog->turno ? ($prog->turno->nombre . ' (' . substr($prog->turno->hora_inicio, 0, 5) . ' - ' . substr($prog->turno->hora_fin, 0, 5) . ')') : '—',
-                                        'vehiculo' => ($prog->vehiculo->placa ?? '—') . ($prog->vehiculo?->modelo ? ' - ' . $prog->vehiculo->modelo->nombre : ''),
-                                        'conductor' => $prog->conductor->nombre_completo ?? '—',
-                                        'ayudantes' => $prog->ayudantes->pluck('nombre_completo')->implode(', ') ?: 'Sin ayudantes',
-                                        'zona' => $prog->zona->nombre ?? ('Zona #' . $prog->zona_id),
-                                        'dias_semana' => is_array($prog->dias_semana) ? implode(', ', $prog->dias_semana) : $prog->dias_semana,
-                                        'periodo' => $prog->fecha_inicio->format('d/m/Y') . ' al ' . $prog->fecha_termino->format('d/m/Y'),
-                                        'creado_en' => optional($prog->creado_en)->format('d/m/Y H:i') ?? '—',
-                                        'actualizado_en' => optional($prog->actualizado_en)->format('d/m/Y H:i') ?? '—',
-                                    ]" />
+                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-ver-prog"
+                                            title="Ver detalle de la programación"
+                                            data-id="{{ $prog->id }}"
+                                            data-url="{{ route('panel.programaciones.show', $prog) }}">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
 
                                     <button type="button" class="btn btn-sm btn-outline-oscuro btn-historial"
                                             title="Ver historial de cambios"
@@ -261,8 +274,22 @@
                                         </button>
                                     </form>
 
-                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-editar-prog"
-                                            title="Editar programación"
+                                    {{-- Botón Modificar Programación (Cesta de Cambios) --}}
+                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-modificar-prog btn-editar-prog"
+                                            title="Modificar programación (Cesta de Cambios)"
+                                            data-id="{{ $prog->id }}"
+                                            data-url="{{ route('panel.programaciones.modificar-cesta', $prog) }}"
+                                            data-turno-id="{{ $prog->turno_id }}"
+                                            data-turno-nombre="{{ $prog->turno ? ($prog->turno->nombre . ' (' . substr($prog->turno->hora_inicio, 0, 5) . ' - ' . substr($prog->turno->hora_fin, 0, 5) . ')') : '—' }}"
+                                            data-vehiculo-id="{{ $prog->vehiculo_id }}"
+                                            data-vehiculo-placa="{{ $prog->vehiculo->placa ?? '—' }}@if ($prog->vehiculo?->modelo) - {{ $prog->vehiculo->modelo->nombre }}@endif"
+                                            data-conductor-id="{{ $prog->conductor_id }}"
+                                            data-conductor-nombre="{{ $prog->conductor->nombre_completo ?? '—' }}"
+                                            data-ayudantes="{{ json_encode($prog->ayudantes->map(fn ($a) => ['id' => $a->id, 'nombre' => $a->nombre_completo])->values()) }}"
+                                            data-zona="{{ $prog->zona->nombre ?? ('Zona #' . $prog->zona_id) }}"
+                                            data-dias="{{ is_array($prog->dias_semana) ? implode(', ', $prog->dias_semana) : $prog->dias_semana }}"
+                                            data-periodo="{{ $prog->fecha_inicio->format('d/m/Y') . ' al ' . $prog->fecha_termino->format('d/m/Y') }}"
+                                            data-estado="{{ $estadoProg[1] }}"
                                             data-prog="{{ json_encode([
                                                 'id' => $prog->id,
                                                 'turno_id' => $prog->turno_id,
@@ -500,6 +527,8 @@
                 <div class="modal-body">
                     <div class="alert alert-info py-2 small mb-3">
                         <i class="bi bi-info-circle me-1"></i> Se actualizarán las <strong><span id="cantidad-modal-masivo">0</span> programaciones</strong> seleccionadas.
+                        <div class="mt-1">Solo cambian sus <strong>días pendientes desde hoy</strong>; los días ya realizados o en curso se conservan.
+                            Las programaciones que cambien pasarán al estado <strong>Reprogramado</strong>.</div>
                     </div>
 
                     {{-- Contenedor dinámico de IDs seleccionados --}}
@@ -535,7 +564,7 @@
 
     {{-- ============ MODAL PROGRAMACIÓN MASIVA (CREACIÓN EN LOTE) ============ --}}
     <div class="modal fade" id="modalProgramacionMasiva" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
             <form method="POST" action="{{ route('panel.programaciones.generacion-masiva') }}" class="modal-content" id="formProgramacionMasiva">
                 @csrf
                 <div class="modal-header">
@@ -544,73 +573,164 @@
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body p-3 p-md-4">
                     <p class="small texto-suave mb-3">
-                        Crea programaciones en bloque para un período a partir de los Grupos de Personal activos.
-                        El sistema validará disponibilidad, feriados, vacaciones y contratos de cada grupo antes de guardar.
+                        Configura y crea programaciones en bloque para un período a partir de los Grupos de Personal activos.
+                        Puedes ajustar el personal asignado directamente en las tarjetas de cada grupo antes de generar la programación masiva.
                     </p>
 
-                    <div class="row g-2 mb-3">
-                        <div class="col-12 col-md-6">
-                            <label for="masiva_fecha_inicio" class="form-label small fw-semibold">Fecha de Inicio <span class="text-danger">*</span></label>
-                            <input type="date" name="fecha_inicio" id="masiva_fecha_inicio" class="form-control" required>
-                        </div>
-                        <div class="col-12 col-md-6">
-                            <label for="masiva_fecha_termino" class="form-label small fw-semibold">Fecha de Fin <span class="text-danger">*</span></label>
-                            <input type="date" name="fecha_termino" id="masiva_fecha_termino" class="form-control" required>
-                        </div>
-                    </div>
-
-                    <div class="mb-3">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <label class="form-label small fw-semibold mb-0">
-                                Grupos de Personal Activos <span class="text-danger">*</span>
-                            </label>
-                            <div class="form-check form-check-inline mb-0">
-                                <input type="checkbox" id="check-todos-grupos-masivos" class="form-check-input">
-                                <label for="check-todos-grupos-masivos" class="form-check-label small">Seleccionar todos</label>
+                    {{-- Fase 1: Filtro Superior con Feriados Asíncronos y Filtro por Turno --}}
+                    <div class="p-3 rounded bg-light border mb-4">
+                        <div class="row g-2 align-items-end">
+                            <div class="col-12 col-md-3">
+                                <label for="masiva_fecha_inicio" class="form-label small fw-semibold">Fecha de Inicio <span class="text-danger">*</span></label>
+                                <input type="date" name="fecha_inicio" id="masiva_fecha_inicio" class="form-control form-control-sm" required>
+                            </div>
+                            <div class="col-12 col-md-3">
+                                <label for="masiva_fecha_termino" class="form-label small fw-semibold">Fecha de Fin <span class="text-danger">*</span></label>
+                                <input type="date" name="fecha_termino" id="masiva_fecha_termino" class="form-control form-control-sm" required>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label for="masiva_feriados_rango" class="form-label small fw-semibold">Días Feriados en el Rango Seleccionado</label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white text-muted"><i class="bi bi-flag"></i></span>
+                                    <input type="text" id="masiva_feriados_rango" class="form-control form-control-sm bg-white" readonly
+                                           placeholder="Elija fechas para consultar feriados...">
+                                </div>
                             </div>
                         </div>
 
-                        <div class="border rounded p-2 bg-light overflow-auto" style="max-height: 260px;">
-                            @php
-                                $gruposActivosParaMasiva = $grupos->where('activo', true);
-                            @endphp
-                            @forelse ($gruposActivosParaMasiva as $g)
-                                <div class="form-check border-bottom pb-2 mb-2 item-grupo-masivo">
-                                    <input type="checkbox" name="grupo_ids[]" value="{{ $g->id }}"
-                                           id="grupo_masivo_{{ $g->id }}" class="form-check-input check-grupo-masivo">
-                                    <label for="grupo_masivo_{{ $g->id }}" class="form-check-label d-block ms-1">
-                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-1">
-                                            <strong class="text-dark">{{ $g->nombre }}</strong>
-                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
-                                                {{ $g->turno->nombre }} ({{ substr($g->turno->hora_inicio, 0, 5) }}-{{ substr($g->turno->hora_fin, 0, 5) }})
-                                            </span>
-                                        </div>
-                                        <div class="small texto-suave mt-1">
-                                            <span class="me-2"><i class="bi bi-geo-alt me-1"></i>{{ $g->zona->nombre }}</span>
-                                            <span class="me-2"><i class="bi bi-truck me-1"></i>{{ $g->vehiculo->placa }}</span>
-                                            <span class="me-2"><i class="bi bi-person-badge me-1"></i>{{ $g->conductor->nombre_legible }}</span>
-                                        </div>
-                                        <div class="mt-1">
-                                            @foreach ((array) $g->dias_semana as $dia)
-                                                <span class="badge bg-light text-dark border me-1" style="font-size: 0.7rem;">{{ mb_substr($dia, 0, 3) }}</span>
-                                            @endforeach
-                                        </div>
-                                    </label>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-2 border-top">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="small fw-semibold text-muted">Filtrar Turno:</span>
+                                <div class="btn-group btn-group-sm" role="group" id="grupo-filtro-turnos-masiva">
+                                    <button type="button" class="btn btn-primary active btn-filtro-turno" data-turno="todos">Todos</button>
+                                    <button type="button" class="btn btn-outline-primary btn-filtro-turno" data-turno="mañana">Mañana</button>
+                                    <button type="button" class="btn btn-outline-primary btn-filtro-turno" data-turno="tarde">Tarde</button>
+                                    <button type="button" class="btn btn-outline-primary btn-filtro-turno" data-turno="noche">Noche</button>
                                 </div>
-                            @empty
-                                <div class="text-center py-3 texto-suave small">
-                                    No hay grupos de personal activos registrados.
-                                    <a href="{{ route('panel.grupos-personal.index') }}">Crear un grupo</a> primero.
-                                </div>
-                            @endforelse
+                            </div>
+                            <div class="form-check mb-0">
+                                <input type="checkbox" id="check-todos-grupos-masivos" class="form-check-input">
+                                <label for="check-todos-grupos-masivos" class="form-check-label small fw-semibold cursor-pointer">Seleccionar todos los visibles</label>
+                            </div>
                         </div>
                     </div>
 
-                    <div class="d-flex justify-content-end mb-2">
+                    {{-- Fase 1: Tarjetas de Grupos (UI Dinámica) con Edición en Línea --}}
+                    <div class="mb-2 d-flex justify-content-between align-items-center">
+                        <label class="form-label small fw-semibold mb-0">
+                            Grupos de Personal Activos <span class="text-danger">*</span>
+                        </label>
+                        <span class="small text-muted" id="contador-grupos-visibles"></span>
+                    </div>
+
+                    <div class="row g-3 row-cols-1 row-cols-md-2 row-cols-xl-3 mb-3" id="contenedor-tarjetas-grupos" style="max-height: 480px; overflow-y: auto;">
+                        @php
+                            $gruposActivosParaMasiva = $grupos->where('activo', true);
+                        @endphp
+                        @forelse ($gruposActivosParaMasiva as $g)
+                            @php
+                                $nombreTurno = mb_strtolower($g->turno->nombre ?? '');
+                                $badgeTurnoColor = match(true) {
+                                    str_contains($nombreTurno, 'mañana') => 'bg-warning text-dark',
+                                    str_contains($nombreTurno, 'tarde') => 'bg-info text-dark',
+                                    str_contains($nombreTurno, 'noche') => 'bg-dark text-white',
+                                    default => 'bg-primary text-white',
+                                };
+                                // Un select por cada ayudante del grupo y, como mínimo, dos
+                                $ayudantesDelGrupo = $g->ayudantes->pluck('id')->pad(max(2, $g->ayudantes->count()), null);
+                            @endphp
+                            <div class="col item-tarjeta-grupo" data-turno="{{ $nombreTurno }}" id="item_grupo_{{ $g->id }}">
+                                <div class="card h-100 shadow-sm border card-grupo-trabajo">
+                                    <div class="card-header bg-white d-flex justify-content-between align-items-center py-2 border-bottom">
+                                        <div class="form-check mb-0">
+                                            <input type="checkbox" name="grupo_ids[]" value="{{ $g->id }}"
+                                                   id="grupo_masivo_{{ $g->id }}" class="form-check-input check-grupo-masivo">
+                                            <label for="grupo_masivo_{{ $g->id }}" class="form-check-label fw-bold text-dark cursor-pointer">
+                                                {{ $g->nombre }}
+                                            </label>
+                                        </div>
+                                        <span class="badge {{ $badgeTurnoColor }}">
+                                            {{ $g->turno->nombre ?? 'Sin turno' }}
+                                        </span>
+                                    </div>
+                                    <div class="card-body p-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-1 small">
+                                            <span class="text-muted"><i class="bi bi-geo-alt text-danger me-1"></i>Zona:</span>
+                                            <span class="fw-semibold text-truncate ms-2" style="max-width: 170px;">{{ $g->zona->nombre ?? '—' }}</span>
+                                        </div>
+                                        <div class="d-flex justify-content-between align-items-center mb-1 small">
+                                            <span class="text-muted"><i class="bi bi-truck text-primary me-1"></i>Vehículo:</span>
+                                            <span class="badge bg-light text-dark border">{{ $g->vehiculo->placa ?? '—' }}</span>
+                                        </div>
+                                        <div class="mb-2 small">
+                                            <span class="text-muted me-1"><i class="bi bi-calendar-week me-1"></i>Días:</span>
+                                            @foreach ((array) $g->dias_semana as $dia)
+                                                <span class="badge bg-light text-secondary border me-1" style="font-size: 0.68rem;">{{ mb_substr($dia, 0, 3) }}</span>
+                                            @endforeach
+                                        </div>
+
+                                        <div class="p-2 rounded bg-light border mt-2">
+                                            <div class="small fw-semibold text-muted mb-2 border-bottom pb-1">
+                                                <i class="bi bi-pencil-square me-1"></i>Personal Asignado (Edición en Línea)
+                                            </div>
+
+                                            {{-- Conductor Editable --}}
+                                            <div class="mb-2">
+                                                <label class="form-label small mb-1 fw-semibold text-dark d-flex justify-content-between">
+                                                    <span><i class="bi bi-person-badge text-success me-1"></i>Conductor</span>
+                                                </label>
+                                                <select name="grupos[{{ $g->id }}][conductor_id]"
+                                                        class="form-select form-select-sm select-inline-conductor"
+                                                        id="select_conductor_grupo_{{ $g->id }}"
+                                                        data-grupo-id="{{ $g->id }}">
+                                                    <option value="">-- Seleccionar Conductor --</option>
+                                                    @foreach ($todosConductores as $cond)
+                                                        <option value="{{ $cond->id }}" @selected($cond->id == $g->conductor_id)>
+                                                            {{ $cond->nombre_completo }}
+                                                        </option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+
+                                            {{-- Ayudantes Editables --}}
+                                            @foreach ($ayudantesDelGrupo as $posicion => $ayudanteId)
+                                                <div class="{{ $loop->last ? 'mb-0' : 'mb-2' }}">
+                                                    <label class="form-label small mb-1 fw-semibold text-dark d-flex justify-content-between">
+                                                        <span><i class="bi bi-person text-info me-1"></i>Ayudante {{ $posicion + 1 }}</span>
+                                                    </label>
+                                                    <select name="grupos[{{ $g->id }}][ayudantes][]"
+                                                            class="form-select form-select-sm select-inline-ayudante"
+                                                            id="select_ayudante{{ $posicion + 1 }}_grupo_{{ $g->id }}"
+                                                            data-grupo-id="{{ $g->id }}">
+                                                        <option value="">-- Sin Ayudante {{ $posicion + 1 }} --</option>
+                                                        @foreach ($todosAyudantes as $ayu)
+                                                            <option value="{{ $ayu->id }}" @selected($ayu->id == $ayudanteId)>
+                                                                {{ $ayu->nombre_completo }}
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        @empty
+                            <div class="col-12 text-center py-4 text-muted small">
+                                No hay grupos de personal activos registrados.
+                                <a href="{{ route('panel.grupos-personal.index') }}">Crear un grupo</a> primero.
+                            </div>
+                        @endforelse
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small text-muted">
+                            <i class="bi bi-info-circle me-1"></i> Valida la disponibilidad antes de guardar para verificar feriados y cruces de personal.
+                        </span>
                         <button type="button" class="btn btn-outline-primary" id="btn-validar-disponibilidad-masiva">
-                            <i class="bi bi-shield-check me-1"></i> Validar Disponibilidad Masiva
+                            <i class="bi bi-shield-check me-1"></i> Validar Disponibilidad
                         </button>
                     </div>
 
@@ -626,7 +746,203 @@
         </div>
     </div>
 
-    {{-- ============ MODAL HISTORIAL DE CAMBIOS ============ --}}
+    {{-- ============ FASE 2: MODAL MODIFICAR PROGRAMACIÓN ('CESTA DE CAMBIOS') ============ --}}
+    <div class="modal fade" id="modalModificarProgramacion" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title fw-bold mb-0">
+                            <i class="bi bi-pencil-square text-primary me-2"></i>Modificar Programación
+                        </h5>
+                        <span class="small text-muted" id="mod-prog-subtitulo">Ajuste de recursos y registro en historial</span>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body p-3 p-md-4">
+                    {{-- Barra resumen superior --}}
+                    <div class="alert alert-light border py-2 px-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+                        <div>
+                            <span class="text-muted">Zona:</span> <strong id="mod-resumen-zona">—</strong> |
+                            <span class="text-muted">Período:</span> <strong id="mod-resumen-periodo">—</strong> |
+                            <span class="text-muted">Días:</span> <strong id="mod-resumen-dias">—</strong>
+                        </div>
+                        <div>
+                            <span class="badge bg-secondary" id="mod-resumen-estado">Pendiente</span>
+                        </div>
+                    </div>
+
+                    {{-- Estructura de 3 Columnas --}}
+                    <div class="row g-3 mb-3">
+                        {{-- Columna 1: Cambio de Turno --}}
+                        <div class="col-12 col-md-4">
+                            <div class="card h-100 shadow-sm border">
+                                <div class="card-header bg-light py-2 fw-bold small text-dark d-flex align-items-center">
+                                    <i class="bi bi-clock text-primary me-2"></i>Cambio de Turno
+                                </div>
+                                <div class="card-body p-3 small">
+                                    <div class="mb-2">
+                                        <span class="text-muted d-block small">Turno Actual:</span>
+                                        <div class="p-2 rounded bg-light border fw-semibold text-dark" id="mod-turno-actual-texto">—</div>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="mod-nuevo-turno-select" class="form-label small fw-semibold text-muted mb-1">Nuevo Turno:</label>
+                                        <select class="form-select form-select-sm" id="mod-nuevo-turno-select">
+                                            <option value="">-- Seleccionar nuevo turno --</option>
+                                            @foreach ($turnos as $t)
+                                                <option value="{{ $t->id }}" data-nombre="{{ $t->nombre }} ({{ substr($t->hora_inicio, 0, 5) }} - {{ substr($t->hora_fin, 0, 5) }})">
+                                                    {{ $t->nombre }} ({{ substr($t->hora_inicio, 0, 5) }} - {{ substr($t->hora_fin, 0, 5) }})
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="mod-motivo-turno-select" class="form-label small fw-semibold text-muted mb-1">Motivo predefinido:</label>
+                                        <select class="form-select form-select-sm" id="mod-motivo-turno-select">
+                                            <option value="Imprevistos">Imprevistos</option>
+                                            <option value="Ajuste operativo">Ajuste operativo</option>
+                                            <option value="Mantenimiento de ruta">Mantenimiento de ruta</option>
+                                            <option value="Emergencia climática">Emergencia climática</option>
+                                            <option value="Otro">Otro motivo</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="mod-motivo-turno-texto" class="form-label small fw-semibold text-muted mb-1">Motivo del cambio:</label>
+                                        <input type="text" class="form-control form-control-sm" id="mod-motivo-turno-texto" placeholder="Detalle o justificación...">
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-primary w-100" id="btn-agregar-cesta-turno">
+                                        <i class="bi bi-plus-lg me-1"></i> Agregar cambio
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {{-- Columna 2: Cambio de Vehículo --}}
+                        <div class="col-12 col-md-4">
+                            <div class="card h-100 shadow-sm border">
+                                <div class="card-header bg-light py-2 fw-bold small text-dark d-flex align-items-center">
+                                    <i class="bi bi-truck text-primary me-2"></i>Cambio de Vehículo
+                                </div>
+                                <div class="card-body p-3 small">
+                                    <div class="mb-2">
+                                        <span class="text-muted d-block small">Vehículo Actual:</span>
+                                        <div class="p-2 rounded bg-light border fw-semibold text-dark" id="mod-vehiculo-actual-texto">—</div>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="mod-nuevo-vehiculo-select" class="form-label small fw-semibold text-muted mb-1">Nuevo Vehículo:</label>
+                                        <select class="form-select form-select-sm" id="mod-nuevo-vehiculo-select">
+                                            <option value="">-- Seleccionar nuevo vehículo --</option>
+                                            @foreach ($vehiculos as $v)
+                                                <option value="{{ $v->id }}" data-placa="{{ $v->placa }}@if ($v->modelo) ({{ $v->modelo->nombre }})@endif">
+                                                    {{ $v->placa }} @if ($v->modelo) - {{ $v->modelo->nombre }} @endif (Cap: {{ $v->capacidad_ocupantes }})
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="mod-motivo-vehiculo-select" class="form-label small fw-semibold text-muted mb-1">Motivo predefinido:</label>
+                                        <select class="form-select form-select-sm" id="mod-motivo-vehiculo-select">
+                                            <option value="Falla mecánica">Falla mecánica</option>
+                                            <option value="Mantenimiento preventivo">Mantenimiento preventivo</option>
+                                            <option value="Sustitución de flota">Sustitución de flota</option>
+                                            <option value="Imprevistos">Imprevistos</option>
+                                            <option value="Otro">Otro motivo</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="mod-motivo-vehiculo-texto" class="form-label small fw-semibold text-muted mb-1">Motivo del cambio:</label>
+                                        <input type="text" class="form-control form-control-sm" id="mod-motivo-vehiculo-texto" placeholder="Detalle o justificación...">
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-primary w-100" id="btn-agregar-cesta-vehiculo">
+                                        <i class="bi bi-plus-lg me-1"></i> Agregar cambio
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {{-- Columna 3: Cambio de Personal --}}
+                        <div class="col-12 col-md-4">
+                            <div class="card h-100 shadow-sm border">
+                                <div class="card-header bg-light py-2 fw-bold small text-dark d-flex align-items-center">
+                                    <i class="bi bi-people text-primary me-2"></i>Cambio de Personal
+                                </div>
+                                <div class="card-body p-3 small">
+                                    <div class="mb-2">
+                                        <label for="mod-personal-reemplazar-select" class="form-label small fw-semibold text-muted mb-1">Personal a reemplazar:</label>
+                                        <select class="form-select form-select-sm" id="mod-personal-reemplazar-select">
+                                            <!-- Rellenado dinámicamente con Conductor y ayudantes -->
+                                        </select>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="mod-nuevo-personal-select" class="form-label small fw-semibold text-muted mb-1">Nuevo Personal (Reemplazo):</label>
+                                        <select class="form-select form-select-sm" id="mod-nuevo-personal-select">
+                                            <option value="">-- Seleccione reemplazo --</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="mod-motivo-personal-select" class="form-label small fw-semibold text-muted mb-1">Motivo predefinido:</label>
+                                        <select class="form-select form-select-sm" id="mod-motivo-personal-select">
+                                            <option value="Descanso médico">Descanso médico</option>
+                                            <option value="Permiso particular">Permiso particular</option>
+                                            <option value="Falta injustificada">Falta injustificada</option>
+                                            <option value="Reasignación operativa">Reasignación operativa</option>
+                                            <option value="Imprevistos">Imprevistos</option>
+                                            <option value="Otro">Otro motivo</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label for="mod-motivo-personal-texto" class="form-label small fw-semibold text-muted mb-1">Motivo del cambio:</label>
+                                        <input type="text" class="form-control form-control-sm" id="mod-motivo-personal-texto" placeholder="Detalle o justificación...">
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-primary w-100" id="btn-agregar-cesta-personal">
+                                        <i class="bi bi-plus-lg me-1"></i> Agregar cambio
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- La 'Cesta' (Cambios Registrados) --}}
+                    <div class="mt-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold mb-0 text-dark">
+                                <i class="bi bi-basket me-1 text-primary"></i>Cambios Registrados (Cesta de Modificaciones)
+                            </h6>
+                            <span class="badge bg-light text-dark border" id="contador-cesta-badge">0 cambios</span>
+                        </div>
+                        <div class="table-responsive border rounded bg-white">
+                            <table class="table table-sm table-hover align-middle mb-0" id="tabla-cesta-cambios">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th scope="col" style="width: 15%;">Tipo de cambio</th>
+                                        <th scope="col" style="width: 25%;">Valor anterior</th>
+                                        <th scope="col" style="width: 25%;">Valor nuevo</th>
+                                        <th scope="col" style="width: 25%;">Motivo</th>
+                                        <th scope="col" class="text-center" style="width: 10%;">Acción</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="cuerpo-cesta-cambios">
+                                    <tr id="fila-cesta-vacia">
+                                        <td colspan="5" class="text-center py-3 text-muted fst-italic">
+                                            No hay cambios registrados en la cesta todavía. Utilice los botones «+ Agregar cambio» en cada columna.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-neutro" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-verde" id="btn-guardar-cesta-cambios">
+                        <i class="bi bi-check2-circle me-1"></i> Guardar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- ============ MODAL HISTORIAL DE CAMBIOS (ACCESO DIRECTO) ============ --}}
     <div class="modal fade" id="modalHistorial" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
             <div class="modal-content">
@@ -639,37 +955,124 @@
         </div>
     </div>
 
-    {{-- ============ MODAL VER DETALLE ============ --}}
-    <x-modal-detalle id="modalProgramacionVer" titulo="Detalle de Programación" tamano="modal-lg">
-        <dl class="row mb-0">
-            <dt class="col-sm-4 texto-suave">Turno:</dt>
-            <dd class="col-sm-8 fw-bold" data-campo="turno"></dd>
+    {{-- ============ FASE 3: MODAL DE DETALLES DEL GRUPO (HISTORIAL - AVANCE 05) ============ --}}
+    <div class="modal fade" id="modalProgramacionVer" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold">
+                        <i class="bi bi-info-circle text-primary me-2"></i>Detalle de Programación <span id="ver-prog-subtitulo" class="texto-suave fw-normal fs-6"></span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body p-3 p-md-4">
+                    {{-- Información General --}}
+                    <div class="row g-3 mb-4">
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 bg-light rounded border h-100">
+                                <span class="text-muted small d-block mb-1"><i class="bi bi-clock me-1 text-primary"></i>Turno y Horario</span>
+                                <div class="fw-bold fs-6 text-dark" id="ver-turno">—</div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 bg-light rounded border h-100">
+                                <span class="text-muted small d-block mb-1"><i class="bi bi-truck me-1 text-primary"></i>Vehículo Asignado</span>
+                                <div class="fw-bold fs-6 text-dark" id="ver-vehiculo">—</div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 bg-light rounded border h-100">
+                                <span class="text-muted small d-block mb-1"><i class="bi bi-geo-alt me-1 text-danger"></i>Zona / Cobertura</span>
+                                <div class="fw-bold fs-6 text-dark" id="ver-zona">—</div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 bg-light rounded border h-100">
+                                <span class="text-muted small d-block mb-1"><i class="bi bi-calendar-range me-1 text-info"></i>Período de Ejecución</span>
+                                <div class="fw-bold fs-6 text-dark" id="ver-periodo">—</div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 bg-light rounded border h-100">
+                                <span class="text-muted small d-block mb-1"><i class="bi bi-calendar-week me-1 text-secondary"></i>Días de Recolección</span>
+                                <div class="fw-bold fs-6 text-dark" id="ver-dias">—</div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            <div class="p-3 bg-light rounded border h-100">
+                                <span class="text-muted small d-block mb-1"><i class="bi bi-shield-check me-1 text-success"></i>Estado Actual</span>
+                                <div class="fw-bold fs-6" id="ver-estado">—</div>
+                            </div>
+                        </div>
+                    </div>
 
-            <dt class="col-sm-4 texto-suave">Vehículo Asignado:</dt>
-            <dd class="col-sm-8 fw-bold" data-campo="vehiculo"></dd>
+                    {{-- Fase 3: Personal Asignado --}}
+                    <div class="mb-4">
+                        <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">
+                            <i class="bi bi-people-fill text-primary me-2"></i>Personal Asignado
+                        </h6>
+                        <div class="row g-3" id="ver-contenedor-personal">
+                            <div class="col-12 text-center text-muted py-2">Cargando personal...</div>
+                        </div>
+                    </div>
 
-            <dt class="col-sm-4 texto-suave">Conductor:</dt>
-            <dd class="col-sm-8" data-campo="conductor"></dd>
+                    {{-- Detalle día por día (un recorrido por fecha de recolección) --}}
+                    <div class="mb-4">
+                        <h6 class="fw-bold text-dark border-bottom pb-2 mb-3 d-flex justify-content-between">
+                            <span><i class="bi bi-calendar3 text-primary me-2"></i>Detalle Día por Día</span>
+                            <span class="small texto-suave fw-normal" id="ver-dias-resumen"></span>
+                        </h6>
+                        <div class="table-responsive border rounded bg-white" style="max-height: 300px; overflow-y: auto;">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th scope="col">FECHA</th>
+                                        <th scope="col">DÍA</th>
+                                        <th scope="col">CONDUCTOR</th>
+                                        <th scope="col">AYUDANTES</th>
+                                        <th scope="col">ESTADO</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ver-tabla-dias-cuerpo">
+                                    <tr>
+                                        <td colspan="5" class="text-center py-3 text-muted">Cargando días...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
 
-            <dt class="col-sm-4 texto-suave">Ayudantes:</dt>
-            <dd class="col-sm-8" data-campo="ayudantes"></dd>
-
-            <dt class="col-sm-4 texto-suave">Zona / Cobertura:</dt>
-            <dd class="col-sm-8" data-campo="zona"></dd>
-
-            <dt class="col-sm-4 texto-suave">Días de Semana:</dt>
-            <dd class="col-sm-8" data-campo="dias_semana"></dd>
-
-            <dt class="col-sm-4 texto-suave">Período de Ejecución:</dt>
-            <dd class="col-sm-8" data-campo="periodo"></dd>
-
-            <dt class="col-sm-4 texto-suave">Registrado el:</dt>
-            <dd class="col-sm-8" data-campo="creado_en"></dd>
-
-            <dt class="col-sm-4 texto-suave">Última Actualización:</dt>
-            <dd class="col-sm-8" data-campo="actualizado_en"></dd>
-        </dl>
-    </x-modal-detalle>
+                    {{-- Fase 3: Historial de Cambios --}}
+                    <div>
+                        <h6 class="fw-bold text-dark border-bottom pb-2 mb-3">
+                            <i class="bi bi-clock-history text-primary me-2"></i>Historial de Cambios
+                        </h6>
+                        <div class="table-responsive border rounded bg-white">
+                            <table class="table table-sm table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th scope="col" style="width: 18%;">FECHA</th>
+                                        <th scope="col" style="width: 14%;">TIPO</th>
+                                        <th scope="col" style="width: 22%;">ANTERIOR</th>
+                                        <th scope="col" style="width: 22%;">NUEVO</th>
+                                        <th scope="col" style="width: 24%;">MOTIVO</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ver-tabla-historial-cuerpo">
+                                    <tr>
+                                        <td colspan="5" class="text-center py-3 text-muted">Cargando historial...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-neutro" data-bs-dismiss="modal">Cerrar</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
 @endsection
 
@@ -1097,47 +1500,129 @@
             });
         });
 
-        // ============ PROGRAMACIÓN MASIVA (CREACIÓN EN LOTE) ============
+        // ============ FASE 1: PROGRAMACIÓN MASIVA (CREACIÓN EN LOTE) ============
         const formMasiva = document.getElementById('formProgramacionMasiva');
         if (formMasiva) {
+            const inputMasivaInicio = document.getElementById('masiva_fecha_inicio');
+            const inputMasivaFin = document.getElementById('masiva_fecha_termino');
+            const inputMasivaFeriados = document.getElementById('masiva_feriados_rango');
             const btnValidarMasiva = document.getElementById('btn-validar-disponibilidad-masiva');
             const btnGuardarMasiva = document.getElementById('btn-guardar-masiva');
             const resValidacionMasiva = document.getElementById('resultado-validacion-masiva');
             const checkTodosGrupos = document.getElementById('check-todos-grupos-masivos');
-            const checksGrupos = formMasiva.querySelectorAll('.check-grupo-masivo');
+            const tarjetasGrupos = formMasiva.querySelectorAll('.item-tarjeta-grupo');
+            const contadorGruposVisibles = document.getElementById('contador-grupos-visibles');
+
+            // Actualizar contador y visibilidad
+            function actualizarContadorVisibles() {
+                const visibles = formMasiva.querySelectorAll('.item-tarjeta-grupo:not(.d-none)');
+                if (contadorGruposVisibles) {
+                    contadorGruposVisibles.textContent = `Mostrando ${visibles.length} de ${tarjetasGrupos.length} grupos`;
+                }
+            }
+            actualizarContadorVisibles();
+
+            // Filtro por Turno (Todos, Mañana, Tarde, Noche)
+            const botonesFiltroTurno = document.querySelectorAll('.btn-filtro-turno');
+            botonesFiltroTurno.forEach(btn => {
+                btn.addEventListener('click', function () {
+                    botonesFiltroTurno.forEach(b => {
+                        b.classList.remove('active', 'btn-primary');
+                        b.classList.add('btn-outline-primary');
+                    });
+                    this.classList.add('active', 'btn-primary');
+                    this.classList.remove('btn-outline-primary');
+
+                    const turnoFiltro = this.dataset.turno.toLowerCase();
+                    tarjetasGrupos.forEach(card => {
+                        const turnoCard = (card.dataset.turno || '').toLowerCase();
+                        if (turnoFiltro === 'todos' || turnoCard.includes(turnoFiltro)) {
+                            card.classList.remove('d-none');
+                        } else {
+                            // Un grupo oculto no debe enviarse sin que el usuario lo vea
+                            card.classList.add('d-none');
+                            card.querySelector('.check-grupo-masivo').checked = false;
+                        }
+                    });
+
+                    // Sincronizar checkbox "todos" con los visibles
+                    if (checkTodosGrupos) checkTodosGrupos.checked = false;
+                    actualizarContadorVisibles();
+                    invalidarMasiva();
+                });
+            });
+
+            // Consulta Asíncrona de Feriados en el Rango Seleccionado
+            async function consultarFeriadosRango() {
+                const inicio = inputMasivaInicio.value;
+                const fin = inputMasivaFin.value;
+
+                if (!inicio || !fin) {
+                    inputMasivaFeriados.value = '';
+                    inputMasivaFeriados.placeholder = 'Elija fechas para consultar feriados...';
+                    return;
+                }
+
+                inputMasivaFeriados.value = 'Consultando feriados...';
+
+                try {
+                    const url = `{{ route('panel.programaciones.feriados-rango') }}?inicio=${encodeURIComponent(inicio)}&fin=${encodeURIComponent(fin)}`;
+                    const res = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } });
+                    if (!res.ok) throw new Error('Error al consultar feriados');
+                    const datos = await res.json();
+                    inputMasivaFeriados.value = datos.texto || 'Sin feriados en el rango';
+                } catch (e) {
+                    inputMasivaFeriados.value = 'No se pudo verificar feriados';
+                }
+            }
+
+            inputMasivaInicio.addEventListener('change', () => {
+                consultarFeriadosRango();
+                invalidarMasiva();
+            });
+            inputMasivaFin.addEventListener('change', () => {
+                consultarFeriadosRango();
+                invalidarMasiva();
+            });
 
             function invalidarMasiva() {
                 btnGuardarMasiva.disabled = true;
                 if (resValidacionMasiva.children.length > 0 && !resValidacionMasiva.querySelector('[data-aviso]')) {
                     resValidacionMasiva.innerHTML = `
                         <div class="alert alert-info py-2 small mb-0" data-aviso="1">
-                            <i class="bi bi-info-circle me-1"></i> Los datos han cambiado. Valida la disponibilidad masiva nuevamente.
+                            <i class="bi bi-info-circle me-1"></i> Los datos han cambiado. Valida la disponibilidad nuevamente antes de guardar.
                         </div>
                     `;
                 }
             }
 
+            // Checkbox Seleccionar Todos (solo los visibles)
             if (checkTodosGrupos) {
                 checkTodosGrupos.addEventListener('change', function () {
-                    checksGrupos.forEach(c => c.checked = checkTodosGrupos.checked);
+                    const visibles = formMasiva.querySelectorAll('.item-tarjeta-grupo:not(.d-none) .check-grupo-masivo');
+                    visibles.forEach(c => c.checked = checkTodosGrupos.checked);
                     invalidarMasiva();
                 });
             }
 
-            checksGrupos.forEach(c => {
-                c.addEventListener('change', function () {
-                    if (!c.checked && checkTodosGrupos) checkTodosGrupos.checked = false;
+            // Cambios en checkboxes o selects inline de personal
+            formMasiva.addEventListener('change', function (e) {
+                if (e.target.matches('.check-grupo-masivo, .select-inline-conductor, .select-inline-ayudante')) {
+                    // Si se modifica un select en una tarjeta, marcar automáticamente su checkbox si no estaba marcado
+                    const tarjeta = e.target.closest('.item-tarjeta-grupo');
+                    if (tarjeta && e.target.matches('select')) {
+                        const chk = tarjeta.querySelector('.check-grupo-masivo');
+                        if (chk) chk.checked = true;
+                    }
                     invalidarMasiva();
-                });
+                }
             });
 
-            formMasiva.querySelector('#masiva_fecha_inicio')?.addEventListener('input', invalidarMasiva);
-            formMasiva.querySelector('#masiva_fecha_termino')?.addEventListener('input', invalidarMasiva);
-
+            // Botón Validar Disponibilidad Masiva
             btnValidarMasiva.addEventListener('click', async function () {
-                const inicio = formMasiva.querySelector('#masiva_fecha_inicio').value;
-                const fin = formMasiva.querySelector('#masiva_fecha_termino').value;
-                const seleccionados = Array.from(checksGrupos).filter(c => c.checked);
+                const inicio = inputMasivaInicio.value;
+                const fin = inputMasivaFin.value;
+                const checksMarcados = formMasiva.querySelectorAll('.check-grupo-masivo:checked');
 
                 if (!inicio || !fin) {
                     resValidacionMasiva.innerHTML = `
@@ -1148,17 +1633,17 @@
                     return;
                 }
 
-                if (seleccionados.length === 0) {
+                if (checksMarcados.length === 0) {
                     resValidacionMasiva.innerHTML = `
                         <div class="alert alert-warning py-2 small mb-0">
-                            <i class="bi bi-exclamation-triangle me-1"></i> Debes seleccionar al menos un grupo de personal.
+                            <i class="bi bi-exclamation-triangle me-1"></i> Debes seleccionar al menos un grupo de personal en las tarjetas.
                         </div>
                     `;
                     return;
                 }
 
                 btnValidarMasiva.disabled = true;
-                btnValidarMasiva.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Validando...';
+                btnValidarMasiva.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Validando disponibilidad...';
                 resValidacionMasiva.replaceChildren();
 
                 const formData = new FormData(formMasiva);
@@ -1175,27 +1660,55 @@
 
                     const datos = await resp.json();
 
-                    if (!resp.ok) {
+                    if (!resp.ok && resp.status !== 422) {
                         throw new Error(datos.message || 'Error en la validación.');
                     }
 
                     if (!datos.valido) {
-                        const lista = (datos.errores || []).map(e => `<li>${e}</li>`).join('');
-                        resValidacionMasiva.innerHTML = `
-                            <div class="alert alert-danger py-2 mb-0">
-                                <div class="fw-semibold small"><i class="bi bi-x-circle me-1"></i> Conflictos detectados en los grupos:</div>
-                                <ul class="mb-0 small ps-3 mt-1">${lista}</ul>
+                        let html = `
+                            <div class="alert alert-danger py-2 mb-2">
+                                <div class="fw-semibold small"><i class="bi bi-x-circle me-1"></i> Inconsistencias detectadas en la validación:</div>
+                                <ul class="mb-0 small ps-3 mt-1">
+                                    ${(datos.errores || []).map(e => `<li>${e}</li>`).join('')}
+                                </ul>
                             </div>
                         `;
+
+                        // Mostrar sugerencias si las hay
+                        if (datos.sugerencias && datos.sugerencias.length > 0) {
+                            html += `
+                                <div class="alert alert-info py-2 mb-0">
+                                    <div class="fw-semibold small"><i class="bi bi-lightbulb me-1"></i> Sugerencias de reemplazo recomendadas:</div>
+                                    <div class="mt-2">
+                            `;
+
+                            datos.sugerencias.forEach(sug => {
+                                html += `
+                                    <div class="d-flex justify-content-between align-items-center bg-white p-2 rounded border mb-1 small">
+                                        <span>${sug.texto}</span>
+                                        ${sug.por_id ? `
+                                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 btn-aplicar-sug-masiva ms-2"
+                                                    data-grupo-id="${sug.grupo_id}" data-rol="${sug.rol}" data-reemplazo-id="${sug.por_id}" data-reemplazar-id="${sug.reemplazar_id}">
+                                                Aplicar en tarjeta
+                                            </button>
+                                        ` : ''}
+                                    </div>
+                                `;
+                            });
+
+                            html += `</div></div>`;
+                        }
+
+                        resValidacionMasiva.innerHTML = html;
                         btnGuardarMasiva.disabled = true;
                     } else {
                         let html = `
                             <div class="alert alert-success py-2 mb-2">
                                 <div class="fw-semibold small">
-                                    <i class="bi bi-check-circle me-1"></i> ¡Disponibilidad confirmada!
+                                    <i class="bi bi-check-circle me-1"></i> ¡Disponibilidad confirmada correctamente!
                                 </div>
                                 <div class="small">
-                                    Se verificaron <strong>${datos.total_grupos}</strong> grupos de personal sin conflictos. Ya puedes guardar.
+                                    Se verificaron <strong>${datos.total_grupos}</strong> grupos de personal sin inconsistencias. Ya puedes presionar <strong>Guardar</strong>.
                                 </div>
                             </div>
                         `;
@@ -1222,9 +1735,619 @@
                     btnGuardarMasiva.disabled = true;
                 } finally {
                     btnValidarMasiva.disabled = false;
-                    btnValidarMasiva.innerHTML = '<i class="bi bi-shield-check me-1"></i> Validar Disponibilidad Masiva';
+                    btnValidarMasiva.innerHTML = '<i class="bi bi-shield-check me-1"></i> Validar Disponibilidad';
                 }
             });
+
+            // Aplicar sugerencia directamente en la tarjeta del grupo
+            resValidacionMasiva.addEventListener('click', function (e) {
+                const btnSug = e.target.closest('.btn-aplicar-sug-masiva');
+                if (!btnSug) return;
+
+                const grupoId = btnSug.dataset.grupoId;
+                const rol = btnSug.dataset.rol;
+                const reemplazoId = btnSug.dataset.reemplazoId;
+
+                const tarjeta = document.getElementById(`item_grupo_${grupoId}`);
+                if (!tarjeta) return;
+
+                // Se reemplaza en el select donde está la persona con el problema (no siempre en el primero)
+                const sel = rol === 'conductor'
+                    ? tarjeta.querySelector('.select-inline-conductor')
+                    : Array.from(tarjeta.querySelectorAll('.select-inline-ayudante')).find(s => s.value === btnSug.dataset.reemplazarId);
+                if (sel) {
+                    sel.value = reemplazoId;
+                    sel.classList.add('bg-warning-subtle');
+                    setTimeout(() => sel.classList.remove('bg-warning-subtle'), 1500);
+                }
+
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'info',
+                    title: 'Reemplazo aplicado en la tarjeta. Vuelve a validar la disponibilidad.',
+                    showConfirmButton: false,
+                    timer: 2500,
+                });
+
+                invalidarMasiva();
+            });
+
+            // Guardar Masiva con Fetch y SweetAlert2
+            formMasiva.addEventListener('submit', async function (e) {
+                e.preventDefault();
+
+                btnGuardarMasiva.disabled = true;
+                btnGuardarMasiva.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando...';
+
+                const formData = new FormData(formMasiva);
+
+                try {
+                    const resp = await fetch(formMasiva.action, {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        body: formData,
+                    });
+
+                    const datos = await resp.json();
+
+                    if (!resp.ok) {
+                        throw new Error(datos.message || (datos.errores ? datos.errores.join(' ') : 'Error al guardar'));
+                    }
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: '¡Programación Masiva Exitosa!',
+                        text: datos.mensaje || 'Se crearon las programaciones correctamente.',
+                        confirmButtonColor: '#16A34A',
+                        confirmButtonText: 'Aceptar',
+                    }).then(() => {
+                        window.location.reload();
+                    });
+                } catch (err) {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Error al generar programación masiva',
+                        text: err.message || 'Ocurrió un error inesperado.',
+                    });
+                    btnGuardarMasiva.disabled = false;
+                    btnGuardarMasiva.innerHTML = '<i class="bi bi-check-lg me-1"></i> Guardar';
+                }
+            });
+        }
+
+        // ============ FASE 2: MODIFICAR PROGRAMACIÓN INDIVIDUAL ('CESTA DE CAMBIOS') ============
+        const modalModificarEl = document.getElementById('modalModificarProgramacion');
+        if (modalModificarEl) {
+            const modalModificarInstance = bootstrap.Modal.getOrCreateInstance(modalModificarEl);
+
+            const todosConductoresList = @json($todosConductores->map(fn ($c) => ['id' => $c->id, 'nombre' => $c->nombre_completo]));
+            const todosAyudantesList = @json($todosAyudantes->map(fn ($a) => ['id' => $a->id, 'nombre' => $a->nombre_completo]));
+
+            let programacionActiva = null;
+            let cestaCambios = [];
+
+            // Abrir modal de Modificar Programación
+            document.querySelectorAll('.btn-modificar-prog').forEach(btn => {
+                btn.addEventListener('click', function () {
+                    programacionActiva = {
+                        id: this.dataset.id,
+                        url: this.dataset.url,
+                        turnoId: this.dataset.turnoId,
+                        turnoNombre: this.dataset.turnoNombre,
+                        vehiculoId: this.dataset.vehiculoId,
+                        vehiculoPlaca: this.dataset.vehiculoPlaca,
+                        conductorId: this.dataset.conductorId,
+                        conductorNombre: this.dataset.conductorNombre,
+                        ayudantes: JSON.parse(this.dataset.ayudantes || '[]'),
+                        zona: this.dataset.zona,
+                        dias: this.dataset.dias,
+                        periodo: this.dataset.periodo,
+                        estado: this.dataset.estado,
+                    };
+
+                    // Rellenar cabecera y resumen
+                    document.getElementById('mod-prog-subtitulo').textContent = `Programación #${programacionActiva.id} (${programacionActiva.zona})`;
+                    document.getElementById('mod-resumen-zona').textContent = programacionActiva.zona;
+                    document.getElementById('mod-resumen-periodo').textContent = programacionActiva.periodo;
+                    document.getElementById('mod-resumen-dias').textContent = programacionActiva.dias;
+                    document.getElementById('mod-resumen-estado').textContent = programacionActiva.estado;
+
+                    // Columna 1: Turno actual
+                    document.getElementById('mod-turno-actual-texto').textContent = programacionActiva.turnoNombre;
+                    document.getElementById('mod-nuevo-turno-select').value = '';
+                    document.getElementById('mod-motivo-turno-texto').value = '';
+
+                    // Columna 2: Vehículo actual
+                    document.getElementById('mod-vehiculo-actual-texto').textContent = programacionActiva.vehiculoPlaca;
+                    document.getElementById('mod-nuevo-vehiculo-select').value = '';
+                    document.getElementById('mod-motivo-vehiculo-texto').value = '';
+
+                    // Columna 3: Personal actual
+                    const selectReemplazar = document.getElementById('mod-personal-reemplazar-select');
+                    selectReemplazar.innerHTML = '';
+
+                    // Opción conductor
+                    const optCond = document.createElement('option');
+                    optCond.value = `conductor:${programacionActiva.conductorId}`;
+                    optCond.dataset.rol = 'conductor';
+                    optCond.dataset.id = programacionActiva.conductorId;
+                    optCond.dataset.nombre = programacionActiva.conductorNombre;
+                    optCond.textContent = `Conductor: ${programacionActiva.conductorNombre}`;
+                    selectReemplazar.appendChild(optCond);
+
+                    // Opciones ayudantes
+                    programacionActiva.ayudantes.forEach((ayu, idx) => {
+                        const optAyu = document.createElement('option');
+                        optAyu.value = `ayudante:${ayu.id}`;
+                        optAyu.dataset.rol = 'ayudante';
+                        optAyu.dataset.id = ayu.id;
+                        optAyu.dataset.nombre = ayu.nombre;
+                        optAyu.textContent = `Ayudante ${idx + 1}: ${ayu.nombre}`;
+                        selectReemplazar.appendChild(optAyu);
+                    });
+
+                    actualizarOpcionesNuevoPersonal();
+                    document.getElementById('mod-motivo-personal-texto').value = '';
+
+                    // Reiniciar cesta
+                    cestaCambios = [];
+                    renderCesta();
+
+                    modalModificarInstance.show();
+                });
+            });
+
+            // Actualizar opciones del select de nuevo personal según lo elegido
+            function actualizarOpcionesNuevoPersonal() {
+                const selectReemplazar = document.getElementById('mod-personal-reemplazar-select');
+                const selectNuevoPersonal = document.getElementById('mod-nuevo-personal-select');
+                const optSeleccionada = selectReemplazar.selectedOptions[0];
+
+                selectNuevoPersonal.innerHTML = '<option value="">-- Seleccione reemplazo --</option>';
+                if (!optSeleccionada) return;
+
+                const rol = optSeleccionada.dataset.rol;
+                const idActual = optSeleccionada.dataset.id;
+                const catalogo = rol === 'conductor' ? todosConductoresList : todosAyudantesList;
+
+                catalogo.forEach(persona => {
+                    if (String(persona.id) !== String(idActual)) {
+                        const opt = document.createElement('option');
+                        opt.value = persona.id;
+                        opt.dataset.nombre = persona.nombre;
+                        opt.textContent = persona.nombre;
+                        selectNuevoPersonal.appendChild(opt);
+                    }
+                });
+            }
+
+            document.getElementById('mod-personal-reemplazar-select')?.addEventListener('change', actualizarOpcionesNuevoPersonal);
+
+            // Renderizar la tabla temporal de la Cesta
+            function renderCesta() {
+                const cuerpoCesta = document.getElementById('cuerpo-cesta-cambios');
+                const contadorBadge = document.getElementById('contador-cesta-badge');
+                cuerpoCesta.innerHTML = '';
+
+                contadorBadge.textContent = `${cestaCambios.length} cambio${cestaCambios.length === 1 ? '' : 's'}`;
+
+                if (cestaCambios.length === 0) {
+                    cuerpoCesta.innerHTML = `
+                        <tr id="fila-cesta-vacia">
+                            <td colspan="5" class="text-center py-3 text-muted fst-italic">
+                                No hay cambios registrados en la cesta todavía. Utilice los botones «+ Agregar cambio» en cada columna.
+                            </td>
+                        </tr>
+                    `;
+                    return;
+                }
+
+                cestaCambios.forEach((item, index) => {
+                    const badgeTipo = matchBadgeTipo(item.tipo);
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td><span class="badge ${badgeTipo}">${item.tipo_texto}</span></td>
+                        <td class="small text-muted"><span class="text-decoration-line-through">${item.valor_anterior_texto}</span></td>
+                        <td class="small fw-bold text-dark">${item.valor_nuevo_texto}</td>
+                        <td class="small">
+                            <span class="badge bg-light text-dark border me-1">${item.motivo_predefinido}</span>
+                            <span class="texto-suave">${item.motivo_detalle ? `(${item.motivo_detalle})` : ''}</span>
+                        </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-item-cesta" data-index="${index}" title="Quitar de la cesta">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </td>
+                    `;
+                    cuerpoCesta.appendChild(tr);
+                });
+            }
+
+            function matchBadgeTipo(tipo) {
+                switch (tipo) {
+                    case 'turno': return 'bg-primary';
+                    case 'vehiculo': return 'bg-dark text-white';
+                    case 'personal': return 'bg-success';
+                    default: return 'bg-secondary';
+                }
+            }
+
+            // Quitar ítem de la cesta
+            document.getElementById('cuerpo-cesta-cambios')?.addEventListener('click', function (e) {
+                const btnEliminar = e.target.closest('.btn-eliminar-item-cesta');
+                if (!btnEliminar) return;
+                const idx = parseInt(btnEliminar.dataset.index, 10);
+                cestaCambios.splice(idx, 1);
+                renderCesta();
+            });
+
+            // Agregar Cambio de Turno
+            document.getElementById('btn-agregar-cesta-turno')?.addEventListener('click', function () {
+                const sel = document.getElementById('mod-nuevo-turno-select');
+                const nuevoId = sel.value;
+                if (!nuevoId) {
+                    Swal.fire({ icon: 'warning', title: 'Atención', text: 'Seleccione un nuevo turno para agregarlo a la cesta.' });
+                    return;
+                }
+                const nuevoTexto = sel.selectedOptions[0].dataset.nombre || sel.selectedOptions[0].textContent;
+                const motivoPre = document.getElementById('mod-motivo-turno-select').value;
+                const motivoDet = document.getElementById('mod-motivo-turno-texto').value.trim();
+
+                // Eliminar previo cambio de turno si existía en la cesta
+                cestaCambios = cestaCambios.filter(c => c.tipo !== 'turno');
+
+                cestaCambios.push({
+                    tipo: 'turno',
+                    tipo_texto: 'Turno',
+                    valor_anterior_id: programacionActiva.turnoId,
+                    valor_anterior_texto: programacionActiva.turnoNombre,
+                    valor_nuevo_id: nuevoId,
+                    valor_nuevo_texto: nuevoTexto,
+                    motivo_predefinido: motivoPre,
+                    motivo_detalle: motivoDet,
+                });
+
+                renderCesta();
+                sel.value = '';
+                document.getElementById('mod-motivo-turno-texto').value = '';
+
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: 'Cambio de turno agregado a la cesta',
+                    showConfirmButton: false,
+                    timer: 2000,
+                });
+            });
+
+            // Agregar Cambio de Vehículo
+            document.getElementById('btn-agregar-cesta-vehiculo')?.addEventListener('click', function () {
+                const sel = document.getElementById('mod-nuevo-vehiculo-select');
+                const nuevoId = sel.value;
+                if (!nuevoId) {
+                    Swal.fire({ icon: 'warning', title: 'Atención', text: 'Seleccione un nuevo vehículo para agregarlo a la cesta.' });
+                    return;
+                }
+                const nuevoTexto = sel.selectedOptions[0].dataset.placa || sel.selectedOptions[0].textContent;
+                const motivoPre = document.getElementById('mod-motivo-vehiculo-select').value;
+                const motivoDet = document.getElementById('mod-motivo-vehiculo-texto').value.trim();
+
+                // Eliminar previo cambio de vehículo si existía
+                cestaCambios = cestaCambios.filter(c => c.tipo !== 'vehiculo');
+
+                cestaCambios.push({
+                    tipo: 'vehiculo',
+                    tipo_texto: 'Vehículo',
+                    valor_anterior_id: programacionActiva.vehiculoId,
+                    valor_anterior_texto: programacionActiva.vehiculoPlaca,
+                    valor_nuevo_id: nuevoId,
+                    valor_nuevo_texto: nuevoTexto,
+                    motivo_predefinido: motivoPre,
+                    motivo_detalle: motivoDet,
+                });
+
+                renderCesta();
+                sel.value = '';
+                document.getElementById('mod-motivo-vehiculo-texto').value = '';
+
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: 'Cambio de vehículo agregado a la cesta',
+                    showConfirmButton: false,
+                    timer: 2000,
+                });
+            });
+
+            // Agregar Cambio de Personal
+            document.getElementById('btn-agregar-cesta-personal')?.addEventListener('click', function () {
+                const selReemplazar = document.getElementById('mod-personal-reemplazar-select');
+                const selNuevo = document.getElementById('mod-nuevo-personal-select');
+
+                const optReemplazar = selReemplazar.selectedOptions[0];
+                const optNuevo = selNuevo.selectedOptions[0];
+
+                if (!optNuevo || !selNuevo.value) {
+                    Swal.fire({ icon: 'warning', title: 'Atención', text: 'Seleccione el nuevo personal para agregarlo a la cesta.' });
+                    return;
+                }
+
+                const rol = optReemplazar.dataset.rol;
+                const anteriorId = optReemplazar.dataset.id;
+                const anteriorNombre = optReemplazar.dataset.nombre;
+                const nuevoId = selNuevo.value;
+                const nuevoNombre = optNuevo.dataset.nombre || optNuevo.textContent;
+                const motivoPre = document.getElementById('mod-motivo-personal-select').value;
+                const motivoDet = document.getElementById('mod-motivo-personal-texto').value.trim();
+
+                // Quitar cambio previo para esta misma persona si ya estaba
+                cestaCambios = cestaCambios.filter(c => !(c.tipo === 'personal' && String(c.reemplazar_id) === String(anteriorId)));
+
+                cestaCambios.push({
+                    tipo: 'personal',
+                    rol: rol,
+                    tipo_texto: rol === 'conductor' ? 'Conductor' : 'Ayudante',
+                    reemplazar_id: anteriorId,
+                    valor_anterior_id: anteriorId,
+                    valor_anterior_texto: `${rol === 'conductor' ? 'Conductor' : 'Ayudante'}: ${anteriorNombre}`,
+                    valor_nuevo_id: nuevoId,
+                    valor_nuevo_texto: `${rol === 'conductor' ? 'Conductor' : 'Ayudante'}: ${nuevoNombre}`,
+                    motivo_predefinido: motivoPre,
+                    motivo_detalle: motivoDet,
+                });
+
+                renderCesta();
+                selNuevo.value = '';
+                document.getElementById('mod-motivo-personal-texto').value = '';
+
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: 'Cambio de personal agregado a la cesta',
+                    showConfirmButton: false,
+                    timer: 2000,
+                });
+            });
+
+            // Guardar Cambios de la Cesta (Envío al backend y estado Reprogramado)
+            document.getElementById('btn-guardar-cesta-cambios')?.addEventListener('click', async function () {
+                if (cestaCambios.length === 0) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Cesta Vacía',
+                        text: 'No hay cambios en la cesta. Utilice los botones «+ Agregar cambio» en alguna columna para registrar modificaciones.',
+                    });
+                    return;
+                }
+
+                const confirmacion = await Swal.fire({
+                    title: '¿Guardar y reprogramar?',
+                    text: `Se aplicarán ${cestaCambios.length} cambio(s) y el estado de la programación cambiará a Reprogramado.`,
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonText: 'Sí, guardar y reprogramar',
+                    cancelButtonText: 'Cancelar',
+                    confirmButtonColor: '#16A34A',
+                });
+
+                if (!confirmacion.isConfirmed) return;
+
+                const btnGuardar = this;
+                btnGuardar.disabled = true;
+                btnGuardar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Guardando...';
+
+                try {
+                    const resp = await fetch(programacionActiva.url, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}',
+                            'X-Requested-With': 'XMLHttpRequest',
+                        },
+                        body: JSON.stringify({ cambios: cestaCambios }),
+                    });
+
+                    const datos = await resp.json();
+
+                    if (!resp.ok) {
+                        const lista = (datos.errores || [datos.message || 'Error al guardar']).map(e => `<li>${e}</li>`).join('');
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Conflictos en la reprogramación',
+                            html: `<div class="text-start small text-danger"><ul class="ps-3 mb-0">${lista}</ul></div>`,
+                        });
+                        return;
+                    }
+
+                    Swal.fire({
+                        icon: 'success',
+                        title: '¡Programación Reprogramada!',
+                        text: datos.mensaje || 'Los cambios se aplicaron exitosamente y quedaron registrados en el historial.',
+                        confirmButtonColor: '#16A34A',
+                    }).then(() => {
+                        window.location.reload();
+                    });
+                } catch (err) {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Error de conexión',
+                        text: err.message || 'No se pudo guardar la modificación.',
+                    });
+                } finally {
+                    btnGuardar.disabled = false;
+                    btnGuardar.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Guardar';
+                }
+            });
+        }
+
+        // ============ FASE 3: MODAL DE DETALLES DEL GRUPO (PERSONAL E HISTORIAL) ============
+        const modalVerEl = document.getElementById('modalProgramacionVer');
+        if (modalVerEl) {
+            const modalVerInstance = bootstrap.Modal.getOrCreateInstance(modalVerEl);
+
+            document.querySelectorAll('.btn-ver-prog').forEach(btn => {
+                btn.addEventListener('click', async function () {
+                    const url = this.dataset.url;
+                    const id = this.dataset.id;
+
+                    // Abrir modal y mostrar placeholders
+                    document.getElementById('ver-prog-subtitulo').textContent = `#${id}`;
+                    document.getElementById('ver-turno').textContent = 'Cargando...';
+                    document.getElementById('ver-vehiculo').textContent = 'Cargando...';
+                    document.getElementById('ver-zona').textContent = 'Cargando...';
+                    document.getElementById('ver-periodo').textContent = 'Cargando...';
+                    document.getElementById('ver-dias').textContent = 'Cargando...';
+                    document.getElementById('ver-estado').textContent = 'Cargando...';
+                    document.getElementById('ver-contenedor-personal').innerHTML = '<div class="col-12 text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-1"></span> Cargando personal...</div>';
+                    document.getElementById('ver-tabla-historial-cuerpo').innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cargando historial...</td></tr>';
+                    document.getElementById('ver-tabla-dias-cuerpo').innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cargando días...</td></tr>';
+                    document.getElementById('ver-dias-resumen').textContent = '';
+
+                    modalVerInstance.show();
+
+                    try {
+                        const resp = await fetch(url, {
+                            credentials: 'same-origin',
+                            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                        });
+                        if (!resp.ok) throw new Error('No se pudo cargar la programación.');
+                        const data = await resp.json();
+
+                        document.getElementById('ver-prog-subtitulo').textContent = `#${data.id} - ${data.grupo_nombre}`;
+                        document.getElementById('ver-turno').textContent = data.turno;
+                        document.getElementById('ver-vehiculo').textContent = data.vehiculo;
+                        document.getElementById('ver-zona').textContent = data.zona;
+                        document.getElementById('ver-periodo').textContent = data.periodo;
+                        document.getElementById('ver-dias').textContent = data.dias_semana;
+
+                        // Estado con badge
+                        const estadoEl = document.getElementById('ver-estado');
+                        const estadoClase = matchEstadoClase(data.estado);
+                        estadoEl.innerHTML = `<span class="badge ${estadoClase}">${data.estado.toUpperCase()}</span>`;
+
+                        // Renderizar Personal Asignado (Conductor + Ayudantes)
+                        const contPersonal = document.getElementById('ver-contenedor-personal');
+                        contPersonal.innerHTML = '';
+
+                        // Conductor
+                        const colCond = document.createElement('div');
+                        colCond.className = 'col-12 col-md-6';
+                        colCond.innerHTML = `
+                            <div class="card border-success border-2 shadow-sm h-100">
+                                <div class="card-body p-3">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="badge bg-success"><i class="bi bi-person-badge me-1"></i>Conductor</span>
+                                        <span class="small text-muted">${data.conductor?.numero_documento ? 'Doc: ' + data.conductor.numero_documento : ''}</span>
+                                    </div>
+                                    <div class="fw-bold fs-6 text-dark mt-1">${data.conductor?.nombre || 'Sin conductor asignado'}</div>
+                                </div>
+                            </div>
+                        `;
+                        contPersonal.appendChild(colCond);
+
+                        // Ayudantes
+                        (data.ayudantes || []).forEach((ayu, idx) => {
+                            const colAyu = document.createElement('div');
+                            colAyu.className = 'col-12 col-md-6';
+                            colAyu.innerHTML = `
+                                <div class="card border-info border-2 shadow-sm h-100">
+                                    <div class="card-body p-3">
+                                        <div class="d-flex justify-content-between align-items-center mb-1">
+                                            <span class="badge bg-info text-dark"><i class="bi bi-person me-1"></i>Ayudante ${idx + 1}</span>
+                                            <span class="small text-muted">${ayu.numero_documento ? 'Doc: ' + ayu.numero_documento : ''}</span>
+                                        </div>
+                                        <div class="fw-bold fs-6 text-dark mt-1">${ayu.nombre}</div>
+                                    </div>
+                                </div>
+                            `;
+                            contPersonal.appendChild(colAyu);
+                        });
+
+                        // Renderizar Detalle Día por Día
+                        const tablaDias = document.getElementById('ver-tabla-dias-cuerpo');
+                        const dias = data.detalle_dias || [];
+                        const etiquetasDia = {
+                            pendiente: ['etiqueta-gris', 'Pendiente'],
+                            en_curso: ['etiqueta-azul', 'En curso'],
+                            completado: ['etiqueta-verde', 'Completado'],
+                            cancelado: ['etiqueta-ambar', 'Cancelado'],
+                        };
+                        const hechos = dias.filter(d => d.estado === 'completado').length;
+                        document.getElementById('ver-dias-resumen').textContent = `${hechos} de ${dias.length} días completados`;
+
+                        tablaDias.innerHTML = dias.length === 0
+                            ? '<tr><td colspan="5" class="text-center py-3 text-muted fst-italic">Esta programación no tiene días generados.</td></tr>'
+                            : dias.map(d => {
+                                const [clase, texto] = etiquetasDia[d.estado] || ['etiqueta-gris', d.estado];
+                                return `
+                                    <tr>
+                                        <td class="small fw-semibold text-nowrap">${d.fecha}</td>
+                                        <td class="small">${d.dia}</td>
+                                        <td class="small">${d.conductor}</td>
+                                        <td class="small">${d.ayudantes}</td>
+                                        <td><span class="etiqueta ${clase}">${texto}</span></td>
+                                    </tr>
+                                `;
+                            }).join('');
+
+                        // Renderizar Historial de Cambios
+                        const tablaHistorial = document.getElementById('ver-tabla-historial-cuerpo');
+                        tablaHistorial.innerHTML = '';
+
+                        if (!data.historial || data.historial.length === 0) {
+                            tablaHistorial.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted fst-italic">No hay cambios registrados en el historial de esta programación.</td></tr>';
+                        } else {
+                            data.historial.forEach(h => {
+                                const tr = document.createElement('tr');
+                                const badgeTipo = matchHistorialBadge(h.tipo);
+                                tr.innerHTML = `
+                                    <td class="small fw-semibold text-nowrap">
+                                        <i class="bi bi-calendar-event me-1 text-muted"></i>${h.fecha}
+                                        <div class="texto-suave" style="font-size: 0.72rem;">${h.usuario}</div>
+                                    </td>
+                                    <td><span class="badge ${badgeTipo}">${h.tipo}</span></td>
+                                    <td class="small text-muted"><span class="text-decoration-line-through">${h.anterior}</span></td>
+                                    <td class="small fw-bold text-dark">${h.nuevo}</td>
+                                    <td class="small">${h.motivo}</td>
+                                `;
+                                tablaHistorial.appendChild(tr);
+                            });
+                        }
+                    } catch (e) {
+                        document.getElementById('ver-contenedor-personal').innerHTML = `<div class="col-12 text-danger small py-2">${e.message}</div>`;
+                        document.getElementById('ver-tabla-historial-cuerpo').innerHTML = `<tr><td colspan="5" class="text-center text-danger small py-3">${e.message}</td></tr>`;
+                    }
+                });
+            });
+
+            function matchEstadoClase(estado) {
+                switch (estado) {
+                    case 'finalizada': return 'bg-success';
+                    case 'iniciado': return 'bg-primary';
+                    case 'reprogramado': return 'bg-warning text-dark';
+                    default: return 'bg-secondary';
+                }
+            }
+
+            function matchHistorialBadge(tipo) {
+                switch (tipo?.toLowerCase()) {
+                    case 'turno': return 'bg-primary';
+                    case 'vehículo':
+                    case 'vehiculo': return 'bg-dark text-white';
+                    case 'personal': return 'bg-success';
+                    case 'creada': return 'bg-secondary';
+                    case 'finalizada': return 'bg-dark';
+                    default: return 'bg-info text-dark';
+                }
+            }
         }
     });
 </script>

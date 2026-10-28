@@ -31,7 +31,7 @@ class RecorridoController extends Controller
             ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
             ->when($feriadoHoy, fn ($consulta) => $consulta->whereRaw('1 = 0'))
             ->whereDoesntHave('recorridos', function ($consulta) use ($hoy) {
-                $consulta->whereDate('fecha_ejecucion', $hoy);
+                $consulta->whereDate('fecha_ejecucion', $hoy)->where('estado', '!=', 'pendiente');
             })
             ->orderByDesc('id')
             ->get();
@@ -67,6 +67,7 @@ class RecorridoController extends Controller
             'ayudantes',
         ])
             ->whereDate('fecha_ejecucion', $hoy)
+            ->where('estado', '!=', 'pendiente')
             ->orderByDesc('id')
             ->paginate(15);
 
@@ -191,6 +192,7 @@ class RecorridoController extends Controller
         // 1. Validar que no exista ya un recorrido hoy para esta programación
         $yaExiste = Recorrido::where('programacion_id', $programacion->id)
             ->whereDate('fecha_ejecucion', $hoy)
+            ->where('estado', '!=', 'pendiente')
             ->exists();
 
         if ($yaExiste) {
@@ -288,15 +290,19 @@ class RecorridoController extends Controller
             ])->withInput();
         }
 
-        // 5. Crear el recorrido en curso, con su lista final de ayudantes
-        $recorrido = Recorrido::create([
+        // 5. Iniciar el día: se usa el recorrido pendiente que generó la programación (o uno nuevo si no lo hay)
+        $recorrido = Recorrido::where('programacion_id', $programacion->id)
+            ->whereDate('fecha_ejecucion', $hoy)
+            ->first() ?? new Recorrido;
+
+        $recorrido->fill([
             'programacion_id' => $programacion->id,
             'fecha_ejecucion' => $hoy,
             'estado' => 'en_curso',
             'hora_inicio_real' => now(),
             'conductor_id' => $conductorFinalId,
             'ayudantes_finales' => $ayudantesFinales,
-        ]);
+        ])->save();
 
         if ($programacion->estado === Programacion::ESTADO_PENDIENTE) {
             $programacion->update(['estado' => Programacion::ESTADO_INICIADO]);

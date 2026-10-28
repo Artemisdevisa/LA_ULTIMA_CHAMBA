@@ -151,6 +151,9 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
     Route::get('/programaciones/{programacion}/historial', [ProgramacionController::class, 'historial'])
         ->middleware('auth')
         ->name('programaciones.historial');
+    Route::get('/programaciones/feriados-rango', [ProgramacionController::class, 'feriadosEnRango'])
+        ->middleware('auth')
+        ->name('programaciones.feriados-rango');
     Route::post('/programaciones/validar-disponibilidad', [ProgramacionController::class, 'validarDisponibilidad'])
         ->middleware('auth')
         ->name('programaciones.validar-disponibilidad');
@@ -163,6 +166,9 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
     Route::post('/programaciones/programacion-masiva', [ProgramacionController::class, 'generacionMasiva'])
         ->middleware('auth')
         ->name('programaciones.programacion-masiva');
+    Route::post('/programaciones/{programacion}/modificar-cesta', [ProgramacionController::class, 'modificarCesta'])
+        ->middleware('auth')
+        ->name('programaciones.modificar-cesta');
     Route::post('/programaciones/actualizacion-masiva', [ProgramacionController::class, 'actualizacionMasiva'])
         ->middleware('auth')
         ->name('programaciones.actualizacion-masiva');
@@ -173,6 +179,7 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
 
     Route::get('/grupos-personal/disponibles', [GrupoPersonalController::class, 'disponibles'])->name('grupos-personal.disponibles');
     Route::patch('/grupos-personal/{grupoPersonal}/estado', [GrupoPersonalController::class, 'cambiarEstado'])->name('grupos-personal.estado');
+    Route::get('/grupos-personal/{grupoPersonal}/historial', [GrupoPersonalController::class, 'historial'])->name('grupos-personal.historial');
     Route::resource('grupos-personal', GrupoPersonalController::class)
         ->only(['index', 'store', 'update', 'destroy'])
         ->parameters(['grupos-personal' => 'grupoPersonal']);

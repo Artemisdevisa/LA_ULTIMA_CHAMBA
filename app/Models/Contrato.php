@@ -6,7 +6,21 @@ use Database\Factories\ContratoFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $personal_id
+ * @property string $tipo
+ * @property Carbon $fecha_inicio
+ * @property Carbon|null $fecha_termino
+ * @property float $salario
+ * @property int|null $periodo_prueba_meses
+ * @property bool $activo
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read Personal $personal
+ */
 class Contrato extends Model
 {
     /** @use HasFactory<ContratoFactory> */

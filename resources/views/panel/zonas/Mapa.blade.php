@@ -2,7 +2,7 @@
 
 @section('title', 'Explorador de Zonas Geográficas - Mapa de Zonas - RECOLECTA')
 @section('greeting', 'Explorador de Zonas Geográficas')
-@section('role', 'Mapa de Zonas y cobertura del servicio')
+@section('role', 'Mapa de Zonas y cobertura del servicio · ' . count($perimetros) . ' ' . (count($perimetros) === 1 ? 'zona registrada' : 'zonas registradas'))
 
 @push('estilos')
     @include('panel.zonas._estilos')

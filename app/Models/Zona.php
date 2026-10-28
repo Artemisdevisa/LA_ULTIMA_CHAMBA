@@ -2,11 +2,26 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $distrito_id
+ * @property string $nombre
+ * @property float $area
+ * @property string|null $descripcion
+ * @property float $residuos_promedio_kg
+ * @property bool $estado
+ * @property Carbon|null $creado_en
+ * @property Carbon|null $actualizado_en
+ * @property-read Distrito|null $distrito
+ * @property-read Collection<int, ZonaCoordenada> $coordenadas
+ */
 class Zona extends Model
 {
     use HasFactory;

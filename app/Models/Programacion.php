@@ -3,13 +3,38 @@
 namespace App\Models;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 
+/**
+ * @property int $id
+ * @property string $estado
+ * @property int|null $grupo_personal_id
+ * @property int $zona_id
+ * @property int $vehiculo_id
+ * @property int $conductor_id
+ * @property int|null $ayudante_id
+ * @property int $turno_id
+ * @property array<string>|null $dias_semana
+ * @property Carbon $fecha_inicio
+ * @property Carbon $fecha_termino
+ * @property Carbon|null $creado_en
+ * @property Carbon|null $actualizado_en
+ * @property-read Zona|null $zona
+ * @property-read Turno|null $turno
+ * @property-read Vehiculo|null $vehiculo
+ * @property-read Personal|null $conductor
+ * @property-read GrupoPersonal|null $grupo
+ * @property-read Collection<int, Personal> $ayudantes
+ * @property-read Collection<int, HistorialProgramacion> $historial
+ * @property-read Collection<int, Recorrido> $recorridos
+ */
 class Programacion extends Model
 {
     use HasFactory;
@@ -25,6 +50,8 @@ class Programacion extends Model
     public const ESTADO_INICIADO = 'iniciado';
 
     public const ESTADO_FINALIZADA = 'finalizada';
+
+    public const ESTADO_REPROGRAMADO = 'reprogramado';
 
     public const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
@@ -201,5 +228,40 @@ class Programacion extends Model
     public function recorridos(): HasMany
     {
         return $this->hasMany(Recorrido::class, 'programacion_id');
+    }
+
+    /**
+     * Genera el detalle día por día: un recorrido "pendiente" por cada fecha de recolección
+     * (días elegidos del rango, sin feriados). Desde $desde se rehacen los días pendientes con
+     * los datos actuales; los días ya iniciados o completados no se tocan.
+     */
+    public function generarDias(?string $desde = null): void
+    {
+        $inicio = $this->fecha_inicio->toDateString();
+        $fin = $this->fecha_termino->toDateString();
+        $desde ??= $inicio;
+
+        $feriados = Feriado::activosEntre($inicio, $fin)->map(fn (Feriado $feriado) => $feriado->fecha->toDateString())->all();
+        $fechas = array_values(array_diff(self::fechasDeRecoleccion($inicio, $fin, (array) $this->dias_semana), $feriados));
+
+        // Se quitan los pendientes que se van a rehacer y los que quedaron fuera del nuevo calendario
+        $this->recorridos()->where('estado', 'pendiente')->get()
+            ->filter(fn (Recorrido $dia) => $dia->fecha_ejecucion->toDateString() >= $desde
+                || ! in_array($dia->fecha_ejecucion->toDateString(), $fechas, true))
+            ->each->delete();
+
+        $ocupadas = $this->recorridos()->get()->map(fn (Recorrido $dia) => $dia->fecha_ejecucion->toDateString())->all();
+        $ayudanteIds = $this->ayudantes()->get()->pluck('id')->all();
+
+        foreach ($fechas as $fecha) {
+            if ($fecha >= $desde && ! in_array($fecha, $ocupadas, true)) {
+                $this->recorridos()->create([
+                    'fecha_ejecucion' => $fecha,
+                    'estado' => 'pendiente',
+                    'conductor_id' => $this->conductor_id,
+                    'ayudantes_finales' => $ayudanteIds,
+                ]);
+            }
+        }
     }
 }
