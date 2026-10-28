@@ -139,7 +139,7 @@ it('registra la actualización masiva en cada programación', function () {
     $registro = $programacion->historial()->first();
 
     expect($registro->accion)->toBe('modificada')
-        ->and($registro->detalle)->toBe('Modificación masiva.')
+        ->and($registro->detalle)->toBe('Reprogramación masiva (días pendientes desde hoy).')
         ->and($registro->cambios['Vehículo']['despues'])->toBe('MAS123');
 });
 
@@ -228,7 +228,7 @@ it('la actualización masiva rechaza programaciones finalizadas', function () {
     $otroVehiculo = Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 3]);
 
     $this->post(route('panel.programaciones.actualizacion-masiva'), ['programacion_ids' => [$programacion->id], 'vehiculo_id' => $otroVehiculo->id])
-        ->assertSessionHasErrors('programacion_ids');
+        ->assertSessionHasErrors('edicion_masiva');
 
     expect($programacion->refresh()->vehiculo_id)->not->toBe($otroVehiculo->id);
 });

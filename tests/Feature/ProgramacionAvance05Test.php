@@ -117,6 +117,7 @@ it('valida disponibilidad masiva respetando la edicion en linea de conductor y a
     $response = $this->postJson(route('panel.programaciones.validar-masiva'), [
         'fecha_inicio' => '2031-09-01',
         'fecha_termino' => '2031-09-30',
+        'grupo_ids' => [$grupo->id],
         'grupos' => [
             $grupo->id => [
                 'conductor_id' => $nuevoConductor->id,

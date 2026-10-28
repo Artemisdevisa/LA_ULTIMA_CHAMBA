@@ -264,8 +264,8 @@ it('rechaza programaciones duplicadas en mismo turno con vehiculo superpuesto', 
         'conductor_id' => $base['conductor']->id,
         'turno_id' => $base['turno']->id,
         'dias_semana' => ['Lunes'],
-        'fecha_inicio' => '2026-10-01',
-        'fecha_termino' => '2026-10-31',
+        'fecha_inicio' => '2031-10-01',
+        'fecha_termino' => '2031-10-31',
     ]);
     $prog1->ayudantes()->sync([$base['ayudante']->id]);
 
@@ -284,8 +284,8 @@ it('rechaza programaciones duplicadas en mismo turno con vehiculo superpuesto', 
             'ayudantes' => [$otroAyudante->id],
             'turno_id' => $base['turno']->id,
             'dias_semana' => ['Viernes'],
-            'fecha_inicio' => '2026-10-15',
-            'fecha_termino' => '2026-11-15',
+            'fecha_inicio' => '2031-10-15',
+            'fecha_termino' => '2031-11-15',
         ])
         ->assertSessionHasErrors(['vehiculo_id']);
 });
@@ -332,8 +332,8 @@ it('permite actualizacion masiva de turno o vehiculo para multiples programacion
         'conductor_id' => $base['conductor']->id,
         'turno_id' => $base['turno']->id,
         'dias_semana' => ['Lunes'],
-        'fecha_inicio' => '2026-10-01',
-        'fecha_termino' => '2026-10-31',
+        'fecha_inicio' => '2031-10-01',
+        'fecha_termino' => '2031-10-31',
     ]);
 
     $otroVehiculo = Vehiculo::factory()->create(['estado' => true]);
@@ -346,8 +346,8 @@ it('permite actualizacion masiva de turno o vehiculo para multiples programacion
         'conductor_id' => $otroConductor->id,
         'turno_id' => $base['turno']->id,
         'dias_semana' => ['Martes'],
-        'fecha_inicio' => '2026-10-01',
-        'fecha_termino' => '2026-10-31',
+        'fecha_inicio' => '2031-10-01',
+        'fecha_termino' => '2031-10-31',
     ]);
 
     $nuevoTurno = Turno::create(['nombre' => 'Noche', 'hora_inicio' => '22:00:00', 'hora_fin' => '06:00:00']);
@@ -422,11 +422,12 @@ it('impide eliminar una programacion si tiene recorridos vinculados', function (
         'programacion_id' => $programacion->id,
         'fecha_ejecucion' => '2026-10-05',
         'conductor_id' => $base['conductor']->id,
+        'estado' => 'completado',
     ]);
 
     $this->actingAs($user)
         ->delete(route('panel.programaciones.destroy', $programacion))
-        ->assertSessionHas('error', 'No se puede eliminar una programación que tiene recorridos registrados.');
+        ->assertSessionHas('error', 'No se puede eliminar una programación que tiene recorridos iniciados o completados.');
 
     $this->assertDatabaseHas('programaciones', ['id' => $programacion->id]);
 });

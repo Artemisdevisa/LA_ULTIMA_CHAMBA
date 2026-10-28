@@ -129,7 +129,7 @@ it('detecta colisiones entre los grupos seleccionados en la validacion masiva', 
 
     $respuesta->assertOk()->assertJson(['valido' => false]);
     expect($respuesta->json('errores'))->toContain(
-        "Conflicto entre «Grupo Alfa» y «Grupo Beta»: Comparten el mismo conductor ({$conductorComun->nombre_legible}) en el mismo turno."
+        "Conflicto entre «Grupo Alfa» y «Grupo Beta»: {$conductorComun->nombre_legible} está en ambos grupos en el mismo turno y fechas."
     );
 });
 

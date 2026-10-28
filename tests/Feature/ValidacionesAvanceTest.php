@@ -172,7 +172,7 @@ it('revalida los choques en la actualización masiva', function () {
         'programacion_ids' => [$programacionTarde->id],
         'turno_id' => $primera['turno_id'],
         'vehiculo_id' => $primera['vehiculo_id'],
-    ])->assertSessionHasErrors('programacion_ids');
+    ])->assertSessionHasErrors('edicion_masiva');
 
     expect($programacionTarde->refresh()->turno_id)->toBe($segunda['turno_id']);
 });
@@ -184,9 +184,9 @@ it('rechaza en la actualización masiva un vehículo inactivo o sin capacidad', 
     $pequeno = Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 1]);
 
     $this->post(route('panel.programaciones.actualizacion-masiva'), ['programacion_ids' => [$programacion->id], 'vehiculo_id' => $inactivo->id])
-        ->assertSessionHasErrors('programacion_ids');
+        ->assertSessionHasErrors('edicion_masiva');
     $this->post(route('panel.programaciones.actualizacion-masiva'), ['programacion_ids' => [$programacion->id], 'vehiculo_id' => $pequeno->id])
-        ->assertSessionHasErrors('programacion_ids');
+        ->assertSessionHasErrors('edicion_masiva');
 });
 
 it('aplica la actualización masiva cuando no hay choques', function () {
