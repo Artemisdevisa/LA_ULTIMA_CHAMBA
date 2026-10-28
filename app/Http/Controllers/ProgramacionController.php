@@ -38,12 +38,24 @@ class ProgramacionController extends Controller
         [$filtradas, $filtros, $erroresDeFiltro] = $this->programacionesFiltradas($request);
         $busqueda = $filtros['q'];
 
-        /** @var LengthAwarePaginator<Programacion> $programaciones */
-        $programaciones = $filtradas
-            ->with(['vehiculo.modelo', 'conductor', 'ayudantes', 'turno', 'zona'])
-            ->latest('id')
-            ->paginate(10)
+        // La tabla lista cada línea del detalle (un registro por día), en orden de registro: las
+        // programaciones más recientes primero y, dentro de cada una, sus días en orden de fecha
+        /** @var LengthAwarePaginator<Recorrido> $lineas */
+        $lineas = Recorrido::with([
+            'programacion.vehiculo.modelo', 'programacion.conductor', 'programacion.ayudantes', 'programacion.turno', 'programacion.zona',
+            'programacion.recorridos' => fn ($consulta) => $consulta->select('id', 'programacion_id', 'fecha_ejecucion')->orderBy('fecha_ejecucion'),
+            'conductor', 'ayudantes',
+        ])
+            ->whereIn('programacion_id', $filtradas->select('id'))
+            ->when($filtros['desde'], fn ($consulta, $desde) => $consulta->whereDate('fecha_ejecucion', '>=', $desde))
+            ->when($filtros['hasta'], fn ($consulta, $hasta) => $consulta->whereDate('fecha_ejecucion', '<=', $hasta))
+            ->orderByDesc('programacion_id')
+            ->orderBy('fecha_ejecucion')
+            ->paginate(25)
             ->withQueryString();
+
+        /** @var Collection<int, Programacion> $programaciones */
+        $programaciones = $lineas->getCollection()->pluck('programacion')->unique('id')->values();
 
         /** @var Collection<int, Vehiculo> $vehiculos */
         $vehiculos = Vehiculo::where('estado', true)->with('modelo')->orderBy('placa')->get();
@@ -93,6 +105,7 @@ class ProgramacionController extends Controller
             ->get();
 
         return view('panel.programaciones.Index', compact(
+            'lineas',
             'programaciones',
             'vehiculos',
             'conductores',

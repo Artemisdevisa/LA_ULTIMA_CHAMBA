@@ -247,6 +247,37 @@
                     <div class="text-danger small mt-1">{{ $message }}</div>
                 @enderror
             </div>
+
+            {{-- Solo al editar: por qué se cambia el grupo (queda en su historial) --}}
+            <div class="col-12 d-none" id="seccionMotivo">
+                <div class="p-3 rounded border bg-light">
+                    <div class="fw-semibold mb-2"><i class="bi bi-chat-left-text me-1"></i>Motivo del cambio</div>
+                    <div class="row g-2">
+                        <div class="col-12 col-md-5">
+                            <label for="motivo" class="form-label small mb-1">Motivo <span class="text-danger">*</span></label>
+                            <select class="form-select @error('motivo') is-invalid @enderror" id="motivo" name="motivo">
+                                <option value="">-- Elige el motivo --</option>
+                                @foreach (\App\Models\GrupoPersonal::MOTIVOS_DE_CAMBIO as $motivoDeCambio)
+                                    <option value="{{ $motivoDeCambio }}" @selected(old('motivo') === $motivoDeCambio)>{{ $motivoDeCambio }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-7">
+                            <label for="motivo_detalle" class="form-label small mb-1">Detalle <span class="texto-suave">(obligatorio si eliges «Otro»)</span></label>
+                            <input type="text" class="form-control @error('motivo_detalle') is-invalid @enderror" id="motivo_detalle"
+                                   name="motivo_detalle" maxlength="200" value="{{ old('motivo_detalle') }}"
+                                   placeholder="Ej.: el vehículo entra a mantenimiento por dos semanas">
+                        </div>
+                    </div>
+                    <div class="form-text">Obligatorio si cambias algo del grupo (turno, vehículo, zona, días o personal). Queda en el historial.</div>
+                    @error('motivo')
+                        <div class="text-danger small mt-1">{{ $message }}</div>
+                    @enderror
+                    @error('motivo_detalle')
+                        <div class="text-danger small mt-1">{{ $message }}</div>
+                    @enderror
+                </div>
+            </div>
         </div>
 
     </x-modal-crear-editar>
@@ -643,6 +674,15 @@
             });
 
             mostrarCapacidadDelVehiculo();
+
+            // El motivo del cambio solo se pide al editar un grupo (al crearlo no hay nada que justificar)
+            function mostrarSeccionMotivo() {
+                const editando = (formulario.elements['registro_id']?.value ?? '') !== '';
+                document.getElementById('seccionMotivo').classList.toggle('d-none', !editando);
+            }
+            modal.addEventListener('show.bs.modal', mostrarSeccionMotivo);
+            // Si el modal se reabrió por errores, ya se mostró antes de este script
+            mostrarSeccionMotivo();
 
             // Si el formulario volvió con errores, se repite la consulta con lo que ya estaba escrito
             if (modal.dataset.reabrir === '1') {

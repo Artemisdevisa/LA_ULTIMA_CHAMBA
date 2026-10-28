@@ -150,8 +150,16 @@
         </div>
     </div>
 
-    {{-- ============ TABLA DE PROGRAMACIONES ============ --}}
+    {{-- ============ TABLA DE PROGRAMACIONES: UNA FILA POR CADA DÍA (LÍNEA DEL DETALLE) ============ --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <span class="small texto-suave">
+                <i class="bi bi-info-circle me-1"></i>Cada fila es un día de recolección. Las programaciones más recientes van primero y sus días en orden de fecha.
+            </span>
+            <span class="small texto-suave">
+                Mostrando {{ $lineas->firstItem() ?? 0 }}–{{ $lineas->lastItem() ?? 0 }} de {{ $lineas->total() }} registros
+            </span>
+        </div>
         <div class="table-responsive">
             <table class="table table-hover tabla-panel align-middle">
                 <thead>
@@ -159,99 +167,87 @@
                         <th scope="col" style="width: 40px;">
                             <input type="checkbox" id="check-todos" class="form-check-input" title="Seleccionar todas las de esta página (no finalizadas)">
                         </th>
+                        <th scope="col">Programación</th>
+                        <th scope="col">Fecha</th>
                         <th scope="col">Turno</th>
                         <th scope="col">Vehículo</th>
                         <th scope="col">Conductor</th>
                         <th scope="col">Ayudantes</th>
                         <th scope="col">Zona</th>
-                        <th scope="col">Días y Período</th>
-                        <th scope="col">Estado</th>
+                        <th scope="col">Estado del día</th>
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse ($programaciones as $prog)
-                        <tr>
+                    @forelse ($lineas as $linea)
+                        @php
+                            $prog = $linea->programacion;
+                            $posicion = $prog->recorridos->search(fn ($dia) => $dia->id === $linea->id) + 1;
+                            $iniciaProgramacion = $loop->first || $lineas[$loop->index - 1]->programacion_id !== $linea->programacion_id;
+                            $estadoProg = match ($prog->estado) {
+                                'finalizada' => ['etiqueta-verde', 'Finalizada'],
+                                'iniciado' => ['etiqueta-azul', 'Iniciada'],
+                                'reprogramado' => ['etiqueta-ambar', 'Reprogramado'],
+                                default => ['etiqueta-gris', 'Pendiente'],
+                            };
+                            $estadoDia = match ($linea->estado) {
+                                'en_curso' => ['etiqueta-azul', 'En curso'],
+                                'completado' => ['etiqueta-verde', 'Completado'],
+                                'cancelado' => ['etiqueta-roja', 'Cancelado'],
+                                default => $linea->fecha_ejecucion->isBefore(today())
+                                    ? ['etiqueta-ambar', 'No realizado']
+                                    : ['etiqueta-gris', 'Pendiente'],
+                            };
+                        @endphp
+                        {{-- Una línea gruesa separa una programación de la siguiente --}}
+                        <tr @class(['table-primary' => $linea->fecha_ejecucion->isToday()])
+                            @style(['border-top: 2px solid #94a3b8' => $iniciaProgramacion && ! $loop->first])>
                             <td>
                                 @if ($prog->estado !== 'finalizada')
-                                    <input type="checkbox" class="form-check-input check-fila" value="{{ $prog->id }}">
+                                    <input type="checkbox" class="form-check-input check-fila" value="{{ $prog->id }}"
+                                           title="Selecciona la programación #{{ $prog->id }} (todos sus días)">
+                                @endif
+                            </td>
+                            <td class="text-nowrap">
+                                <div class="fw-bold">#{{ $prog->id }} <span class="texto-suave fw-normal">· día {{ $posicion }} de {{ $prog->recorridos->count() }}</span></div>
+                                <span class="etiqueta {{ $estadoProg[0] }}" style="font-size: 0.7rem;">{{ $estadoProg[1] }}</span>
+                            </td>
+                            <td class="text-nowrap">
+                                <div class="fw-semibold">{{ $linea->fecha_ejecucion->format('d/m/Y') }}</div>
+                                <div class="small texto-suave">{{ ucfirst($linea->fecha_ejecucion->locale('es')->dayName) }}</div>
+                            </td>
+                            <td class="text-nowrap">
+                                <span class="fw-semibold">{{ $prog->turno->nombre ?? '—' }}</span>
+                                @if ($prog->turno)
+                                    <div class="small texto-suave">{{ substr($prog->turno->hora_inicio, 0, 5) }} - {{ substr($prog->turno->hora_fin, 0, 5) }}</div>
+                                @endif
+                            </td>
+                            <td class="text-nowrap">
+                                <span class="badge bg-light text-dark border fw-bold">
+                                    <i class="bi bi-truck me-1"></i>{{ $prog->vehiculo->placa ?? '—' }}
+                                </span>
+                            </td>
+                            <td class="small fw-semibold">{{ $linea->conductor?->nombre_completo ?? '—' }}</td>
+                            <td class="small">
+                                @forelse ($linea->ayudantes as $ayu)
+                                    <div class="text-nowrap"><i class="bi bi-person me-1 texto-suave"></i>{{ $ayu->nombre_completo }}</div>
+                                @empty
+                                    <span class="texto-suave fst-italic">Sin ayudantes</span>
+                                @endforelse
+                            </td>
+                            <td>
+                                <span class="etiqueta etiqueta-azul text-nowrap">{{ $prog->zona->nombre ?? ('Zona #' . $prog->zona_id) }}</span>
+                            </td>
+                            <td class="text-nowrap">
+                                <span class="etiqueta {{ $estadoDia[0] }}">{{ $estadoDia[1] }}</span>
+                                @if ($linea->hora_inicio_real)
+                                    <div class="small texto-suave">{{ $linea->hora_inicio_real->format('H:i') }} – {{ $linea->hora_fin_real?->format('H:i') ?? '…' }}</div>
                                 @endif
                             </td>
                             <td>
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="rounded-circle d-inline-flex align-items-center justify-content-center bg-light text-primary" style="width: 32px; height: 32px;">
-                                        <i class="bi bi-clock"></i>
-                                    </span>
-                                    <div>
-                                        <span class="fw-bold">{{ $prog->turno->nombre ?? '—' }}</span>
-                                        @if ($prog->turno)
-                                            <div class="small texto-suave text-nowrap">
-                                                {{ substr($prog->turno->hora_inicio, 0, 5) }} - {{ substr($prog->turno->hora_fin, 0, 5) }}
-                                            </div>
-                                        @endif
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <div>
-                                    <span class="badge bg-light text-dark border fw-bold fs-6">
-                                        <i class="bi bi-truck me-1"></i>{{ $prog->vehiculo->placa ?? '—' }}
-                                    </span>
-                                    @if ($prog->vehiculo?->modelo)
-                                        <div class="small texto-suave mt-1">
-                                            {{ $prog->vehiculo->modelo->nombre }}
-                                        </div>
-                                    @endif
-                                </div>
-                            </td>
-                            <td>
-                                <div class="fw-bold">{{ $prog->conductor->nombre_completo ?? '—' }}</div>
-                            </td>
-                            <td>
-                                <div class="d-flex flex-column align-items-start gap-1">
-                                    @forelse ($prog->ayudantes as $ayu)
-                                        <span class="badge bg-light text-dark border">
-                                            <i class="bi bi-person me-1"></i>{{ $ayu->nombre_completo }}
-                                        </span>
-                                    @empty
-                                        <span class="texto-suave fst-italic">Sin ayudantes</span>
-                                    @endforelse
-                                </div>
-                            </td>
-                            <td>
-                                <span class="etiqueta etiqueta-azul text-nowrap">
-                                    {{ $prog->zona->nombre ?? ('Zona #' . $prog->zona_id) }}
-                                </span>
-                            </td>
-                            <td>
-                                <div class="mb-1 text-nowrap">
-                                    @if (is_array($prog->dias_semana))
-                                        @foreach ($prog->dias_semana as $dia)
-                                            <span class="badge-dia me-1">{{ substr($dia, 0, 2) }}</span>
-                                        @endforeach
-                                    @else
-                                        <span class="small fw-semibold">{{ $prog->dias_semana }}</span>
-                                    @endif
-                                </div>
-                                <div class="small texto-suave">
-                                    {{ $prog->fecha_inicio->format('d/m/Y') }} al {{ $prog->fecha_termino->format('d/m/Y') }}
-                                </div>
-                            </td>
-                            <td>
-                                @php
-                                    $estadoProg = match ($prog->estado) {
-                                        'finalizada' => ['etiqueta-verde', 'Finalizada'],
-                                        'iniciado' => ['etiqueta-azul', 'Iniciada'],
-                                        'reprogramado' => ['etiqueta-ambar', 'Reprogramado'],
-                                        default => ['etiqueta-gris', 'Pendiente'],
-                                    };
-                                @endphp
-                                <span class="etiqueta {{ $estadoProg[0] }}">{{ $estadoProg[1] }}</span>
-                            </td>
-                            <td>
-                                <div class="d-flex gap-2 justify-content-end">
+                                <div class="d-flex gap-1 justify-content-end">
                                     <button type="button" class="btn btn-sm btn-outline-oscuro btn-ver-prog"
-                                            title="Ver detalle de la programación"
+                                            title="Ver detalle de la programación #{{ $prog->id }}"
                                             data-id="{{ $prog->id }}"
                                             data-url="{{ route('panel.programaciones.show', $prog) }}">
                                         <i class="bi bi-eye"></i>
@@ -306,14 +302,14 @@
                                     </button>
 
                                     <x-boton-eliminar :ruta="route('panel.programaciones.destroy', $prog)"
-                                                      :nombre="'Programación #' . $prog->id . ' (' . ($prog->vehiculo->placa ?? '') . ' - ' . ($prog->turno->nombre ?? '') . ')'" />
+                                                      :nombre="'Programación #' . $prog->id . ' (' . ($prog->vehiculo->placa ?? '') . ' - ' . ($prog->turno->nombre ?? '') . ') y todos sus días'" />
                                     @endif
                                 </div>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="text-center texto-suave py-4">No hay programaciones registradas.</td>
+                            <td colspan="10" class="text-center texto-suave py-4">No hay programaciones registradas.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -321,9 +317,9 @@
         </div>
     </div>
 
-    @if ($programaciones->hasPages())
+    @if ($lineas->hasPages())
         <div class="mt-4">
-            {{ $programaciones->links() }}
+            {{ $lineas->links() }}
         </div>
     @endif
 
@@ -1469,7 +1465,8 @@
         const contenedorIdsMasivos = document.getElementById('contenedor-ids-masivos');
 
         function actualizarSeleccionMasiva() {
-            const seleccionados = Array.from(checksFila).filter(c => c.checked).map(c => c.value);
+            // Cada programación aparece en varias filas (una por día): se cuenta y envía una sola vez
+            const seleccionados = [...new Set(Array.from(checksFila).filter(c => c.checked).map(c => c.value))];
             const total = seleccionados.length;
 
             contadorSeleccionados.textContent = total;
@@ -1495,6 +1492,8 @@
 
         checksFila.forEach(c => {
             c.addEventListener('change', function () {
+                // Marcar un día marca todas las filas de esa misma programación
+                checksFila.forEach(otro => { if (otro.value === c.value) otro.checked = c.checked; });
                 if (!c.checked && checkTodos) checkTodos.checked = false;
                 actualizarSeleccionMasiva();
             });
