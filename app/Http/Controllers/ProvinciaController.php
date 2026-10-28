@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Departamento;
 use App\Models\Provincia;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -11,25 +13,26 @@ use Illuminate\View\View;
 
 class ProvinciaController extends Controller
 {
+    use RespondeTabla;
+
     /**
-     * Display a listing of the resource.
+     * Listado para DataTables: la página carga vacía y la tabla pide los datos en JSON.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $provincias = Provincia::with('departamento')->withCount('distritos')
-            ->when($request->string('buscar')->trim()->value(), function ($consulta, string $termino) {
-                $consulta->where(function ($filtro) use ($termino) {
-                    $filtro->where('nombre', 'like', "%{$termino}%")
-                        ->orWhere('codigo', 'like', "%{$termino}%");
-                });
-            })
-            ->when($request->integer('departamento_id'), fn ($consulta, int $id) => $consulta->where('departamento_id', $id))
-            ->orderBy('nombre')
-            ->paginate(20)
-            ->withQueryString();
+        if ($request->expectsJson()) {
+            return response()->json(['data' => Provincia::with('departamento')->withCount('distritos')->orderBy('nombre')->get()->map(fn (Provincia $provincia): array => [
+                ...$provincia->only(['id', 'nombre', 'codigo', 'departamento_id', 'distritos_count']),
+                'departamento' => $provincia->departamento->nombre,
+                'distritos' => $provincia->distritos_count,
+                'creado' => $provincia->created_at->format('d/m/Y'),
+                'actualizado' => $provincia->updated_at->format('d/m/Y'),
+                'actualizar_url' => route('panel.zonas.provincias.update', $provincia),
+                'eliminar_url' => route('panel.zonas.provincias.destroy', $provincia),
+            ])]);
+        }
 
         return view('panel.zonas.provincias.Index', [
-            'provincias' => $provincias,
             'departamentos' => Departamento::orderBy('nombre')->get(),
         ]);
     }
@@ -37,7 +40,7 @@ class ProvinciaController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $request->validate([
             'departamento_id' => 'required|exists:departamentos,id',
@@ -47,13 +50,13 @@ class ProvinciaController extends Controller
 
         Provincia::create($datos);
 
-        return redirect()->route('panel.zonas.provincias.index')->with('exito', 'Provincia registrada correctamente.');
+        return $this->responderPanel($request, 'Provincia registrada correctamente.', 'panel.zonas.provincias.index', 201);
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Provincia $provincia): RedirectResponse
+    public function update(Request $request, Provincia $provincia): RedirectResponse|JsonResponse
     {
         $datos = $request->validate([
             'departamento_id' => 'required|exists:departamentos,id',
@@ -63,20 +66,20 @@ class ProvinciaController extends Controller
 
         $provincia->update($datos);
 
-        return redirect()->route('panel.zonas.provincias.index')->with('exito', 'Provincia actualizada correctamente.');
+        return $this->responderPanel($request, 'Provincia actualizada correctamente.', 'panel.zonas.provincias.index');
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Provincia $provincia): RedirectResponse
+    public function destroy(Request $request, Provincia $provincia): RedirectResponse|JsonResponse
     {
         if ($provincia->distritos()->exists()) {
-            return back()->with('error', 'No se puede eliminar una provincia que tiene distritos registrados.');
+            return $this->responderPanel($request, 'No se puede eliminar una provincia que tiene distritos registrados.', null, 422);
         }
 
         $provincia->delete();
 
-        return redirect()->route('panel.zonas.provincias.index')->with('exito', 'Provincia eliminada correctamente.');
+        return $this->responderPanel($request, 'Provincia eliminada correctamente.', 'panel.zonas.provincias.index');
     }
 }

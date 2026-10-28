@@ -168,3 +168,34 @@ it('ofrece el acceso al mapa desde la pantalla de programación', function () {
         ->assertSee('Ver Mapa de Zonas')
         ->assertSee(route('panel.zonas.mapa'));
 });
+
+it('la tabla de zonas pide sus filas en JSON, con la ubicación, el perímetro y las URLs de cada acción', function () {
+    $zona = Zona::factory()->create(['nombre' => 'Sector Tabla']);
+    CoordenadasZona::factory()->for($zona)->create(['orden_punto' => 1]);
+
+    $this->get(route('panel.zonas.zonas-servicio.index'))->assertOk()->assertSee('tablaZonas');
+
+    $this->getJson(route('panel.zonas.zonas-servicio.index'))
+        ->assertOk()
+        ->assertJsonPath('data.0.nombre', 'Sector Tabla')
+        ->assertJsonPath('data.0.coordenadas_count', 1)
+        ->assertJsonPath('data.0.distrito_id', $zona->distrito_id)
+        ->assertJsonStructure(['data' => [['departamento_id', 'provincia_id', 'puntos', 'coordenadas' => [['latitud', 'longitud']], 'creado' => ['mostrar', 'ordenar'], 'actualizar_url', 'eliminar_url', 'estado_url']], 'perimetros'])
+        ->assertJsonCount(1, 'perimetros');
+});
+
+it('guarda, actualiza y elimina zonas por JSON, y devuelve los errores del perímetro como JSON', function () {
+    $distrito = Distrito::factory()->create();
+    $datos = ['distrito_id' => $distrito->id, 'nombre' => 'Sector JSON', 'coordenadas' => cuadradoEnPeru(1000)];
+
+    $this->postJson(route('panel.zonas.zonas-servicio.store'), $datos)->assertCreated()->assertJsonStructure(['message']);
+    $this->postJson(route('panel.zonas.zonas-servicio.store'), ['distrito_id' => $distrito->id, 'nombre' => 'Corta', 'coordenadas' => array_slice(cuadradoEnPeru(500), 0, 2)])
+        ->assertUnprocessable()->assertJsonValidationErrors('coordenadas');
+
+    $zona = Zona::firstWhere('nombre', 'Sector JSON');
+    $this->putJson(route('panel.zonas.zonas-servicio.update', $zona), [...$datos, 'nombre' => 'Sector JSON 2'])->assertOk();
+    expect($zona->fresh()->nombre)->toBe('Sector JSON 2');
+
+    $this->deleteJson(route('panel.zonas.zonas-servicio.destroy', $zona))->assertOk();
+    $this->assertModelMissing($zona);
+});

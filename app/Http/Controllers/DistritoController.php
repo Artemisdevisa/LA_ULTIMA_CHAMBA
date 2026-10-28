@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Departamento;
 use App\Models\Distrito;
 use App\Models\Provincia;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -12,64 +14,61 @@ use Illuminate\View\View;
 
 class DistritoController extends Controller
 {
+    use RespondeTabla;
+
     /**
-     * Display a listing of the resource.
+     * Listado para DataTables: la página carga vacía y la tabla pide los datos en JSON.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $distritos = Distrito::with(['departamento', 'provincia'])
-            ->when($request->string('buscar')->trim()->value(), function ($consulta, string $termino) {
-                $consulta->where(function ($filtro) use ($termino) {
-                    $filtro->where('nombre', 'like', "%{$termino}%")
-                        ->orWhere('codigo', 'like', "%{$termino}%");
-                });
-            })
-            ->when($request->integer('departamento_id'), fn ($consulta, int $id) => $consulta->where('departamento_id', $id))
-            ->when($request->integer('provincia_id'), fn ($consulta, int $id) => $consulta->where('provincia_id', $id))
-            ->orderBy('nombre')
-            ->paginate(20)
-            ->withQueryString();
+        if ($request->expectsJson()) {
+            return response()->json(['data' => Distrito::with(['departamento', 'provincia'])->orderBy('nombre')->get()->map(fn (Distrito $distrito): array => [
+                ...$distrito->only(['id', 'nombre', 'codigo', 'departamento_id', 'provincia_id']),
+                'provincia' => $distrito->provincia->nombre,
+                'departamento' => $distrito->departamento->nombre,
+                'creado' => $distrito->created_at->format('d/m/Y'),
+                'actualizado' => $distrito->updated_at->format('d/m/Y'),
+                'actualizar_url' => route('panel.zonas.distritos.update', $distrito),
+                'eliminar_url' => route('panel.zonas.distritos.destroy', $distrito),
+            ])]);
+        }
 
         return view('panel.zonas.distritos.Index', [
-            'distritos' => $distritos,
             'departamentos' => Departamento::orderBy('nombre')->get(),
             'provincias' => Provincia::orderBy('nombre')->get(),
-            'provinciasFiltro' => Provincia::when($request->integer('departamento_id'), fn ($consulta, int $id) => $consulta->where('departamento_id', $id))
-                ->orderBy('nombre')
-                ->get(),
         ]);
     }
 
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $request->validate($this->reglas($request));
 
         Distrito::create($datos);
 
-        return redirect()->route('panel.zonas.distritos.index')->with('exito', 'Distrito registrado correctamente.');
+        return $this->responderPanel($request, 'Distrito registrado correctamente.', 'panel.zonas.distritos.index', 201);
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Distrito $distrito): RedirectResponse
+    public function update(Request $request, Distrito $distrito): RedirectResponse|JsonResponse
     {
         $distrito->update($request->validate($this->reglas($request, $distrito)));
 
-        return redirect()->route('panel.zonas.distritos.index')->with('exito', 'Distrito actualizado correctamente.');
+        return $this->responderPanel($request, 'Distrito actualizado correctamente.', 'panel.zonas.distritos.index');
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Distrito $distrito): RedirectResponse
+    public function destroy(Request $request, Distrito $distrito): RedirectResponse|JsonResponse
     {
         $distrito->delete();
 
-        return redirect()->route('panel.zonas.distritos.index')->with('exito', 'Distrito eliminado correctamente.');
+        return $this->responderPanel($request, 'Distrito eliminado correctamente.', 'panel.zonas.distritos.index');
     }
 
     /**

@@ -2,14 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Departamento;
 use App\Models\Distrito;
 use App\Models\Provincia;
 use App\Models\Zona;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -17,6 +18,8 @@ use Illuminate\View\View;
 
 class ZonaController extends Controller
 {
+    use RespondeTabla;
+
     /** Límites geográficos del Perú: [mínimo, máximo]. */
     private const LATITUD_PERU = [-18.5, 0.1];
 
@@ -25,34 +28,75 @@ class ZonaController extends Controller
     private const AREA_MINIMA_M2 = 10;
 
     /**
-     * Display a listing of the resource.
+     * Listado para DataTables: la página carga vacía y la tabla pide los datos en JSON
+     * (con los perímetros de todas las zonas, que el mapa del modal pinta como referencia).
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $busqueda = trim((string) $request->query('q'));
+        if ($request->expectsJson()) {
+            $zonas = Zona::with(['distrito.provincia.departamento', 'coordenadas' => fn ($query) => $query->orderBy('orden_punto')])
+                ->withCount('coordenadas')
+                ->orderBy('nombre')
+                ->get();
 
-        $zonas = Zona::with(['distrito.provincia.departamento', 'coordenadas' => fn ($query) => $query->orderBy('orden_punto')])
-            ->withCount('coordenadas')
-            ->when($busqueda !== '', fn ($query) => $query->where('nombre', 'like', "%{$busqueda}%"))
-            ->when($request->integer('departamento_id'), fn ($query, int $id) => $query->whereHas('distrito.provincia', fn ($q) => $q->where('departamento_id', $id)))
-            ->when($request->integer('provincia_id'), fn ($query, int $id) => $query->whereHas('distrito', fn ($q) => $q->where('provincia_id', $id)))
-            ->when($request->integer('distrito_id'), fn ($query, int $id) => $query->where('distrito_id', $id))
-            ->when($request->filled('estado'), fn ($query) => $query->where('estado', $request->boolean('estado')))
-            ->orderBy('nombre')
-            ->paginate(20)
-            ->withQueryString();
+            return response()->json([
+                'data' => $zonas->map(fn (Zona $zona): array => $this->filaParaTabla($zona)),
+                'perimetros' => $this->perimetrosExistentes(),
+            ]);
+        }
 
         return view('panel.zonas.zonas_servicio.Index', [
-            'zonas' => $zonas,
-            'busqueda' => $busqueda,
-            'distritos' => $this->distritosParaFiltro($request),
-            'estadoSeleccionado' => $request->boolean('estado'),
-            'perimetrosExistentes' => $this->perimetrosExistentes(),
             'departamentos' => Departamento::orderBy('nombre')->get(['id', 'nombre']),
             'provincias' => Provincia::orderBy('nombre')->get(['id', 'nombre', 'departamento_id']),
             'distritosUbicacion' => Distrito::orderBy('nombre')->get(['id', 'nombre', 'provincia_id']),
             'distritoPredeterminado' => $this->distritoPredeterminado(),
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function filaParaTabla(Zona $zona): array
+    {
+        $distrito = $zona->distrito;
+
+        return [
+            'id' => $zona->id,
+            'nombre' => $zona->nombre,
+            'descripcion' => $zona->descripcion,
+            'residuos_promedio_kg' => $zona->residuos_promedio_kg,
+            'residuos_texto' => $zona->residuos_promedio_kg !== null ? number_format($zona->residuos_promedio_kg, 2) : '—',
+            'distrito_id' => $zona->distrito_id,
+            'provincia_id' => $distrito?->provincia_id,
+            'departamento_id' => $distrito?->provincia?->departamento_id,
+            'distrito' => $distrito?->nombre ?? '—',
+            'provincia' => $distrito?->provincia?->nombre ?? '—',
+            'departamento' => $distrito?->provincia?->departamento?->nombre ?? '—',
+            'area' => (float) $zona->area,
+            'coordenadas_count' => $zona->coordenadas_count,
+            'estado' => (bool) $zona->estado,
+            'creado' => [
+                'mostrar' => $zona->creado_en?->format('d/m/Y') ?? '—',
+                'ordenar' => $zona->creado_en?->getTimestamp() ?? 0,
+            ],
+            'puntos' => $zona->coordenadas->map(fn ($c) => [(float) $c->latitud, (float) $c->longitud])->all(),
+            'coordenadas' => $zona->coordenadas->map(fn ($c) => ['latitud' => (float) $c->latitud, 'longitud' => (float) $c->longitud])->all(),
+            'actualizar_url' => route('panel.zonas.zonas-servicio.update', $zona),
+            'eliminar_url' => route('panel.zonas.zonas-servicio.destroy', $zona),
+            'estado_url' => route('panel.zonas.zonas-servicio.estado', $zona),
+        ];
+    }
+
+    /**
+     * Igual que responderPanel, pero el JSON trae también "mensaje" (clave que usaba esta pantalla antes).
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    private function responderZona(Request $request, string $mensaje, ?string $ruta = null, int $estado = 200, array $extra = []): RedirectResponse|JsonResponse
+    {
+        return $request->expectsJson()
+            ? response()->json(['message' => $mensaje, 'mensaje' => $mensaje, ...$extra], $estado)
+            : $this->responderPanel($request, $mensaje, $ruta, $estado);
     }
 
     /**
@@ -182,7 +226,7 @@ class ZonaController extends Controller
         $this->validarPerimetro($datos['coordenadas']);
         $this->validarSinSuperposicion($datos['coordenadas']);
 
-        $zona = DB::transaction(function () use ($datos) {
+        DB::transaction(function () use ($datos) {
             $zona = Zona::create([
                 'distrito_id' => $datos['distrito_id'],
                 'nombre' => $datos['nombre'],
@@ -197,14 +241,7 @@ class ZonaController extends Controller
             return $zona;
         });
 
-        if ($request->wantsJson()) {
-            return response()->json([
-                'mensaje' => 'Zona registrada correctamente.',
-                'zona' => $zona,
-            ], 201);
-        }
-
-        return redirect()->route('panel.zonas.zonas-servicio.index')->with('exito', 'Zona registrada correctamente.');
+        return $this->responderZona($request, 'Zona registrada correctamente.', 'panel.zonas.zonas-servicio.index', 201);
     }
 
     /**
@@ -232,14 +269,7 @@ class ZonaController extends Controller
             $zona->coordenadas()->createMany($this->puntosDesde($datos['coordenadas']));
         });
 
-        if ($request->wantsJson()) {
-            return response()->json([
-                'mensaje' => 'Zona actualizada correctamente.',
-                'zona' => $zona,
-            ]);
-        }
-
-        return redirect()->route('panel.zonas.zonas-servicio.index')->with('exito', 'Zona actualizada correctamente.');
+        return $this->responderZona($request, 'Zona actualizada correctamente.', 'panel.zonas.zonas-servicio.index');
     }
 
     /**
@@ -249,16 +279,11 @@ class ZonaController extends Controller
     {
         $zona->update(['estado' => ! $zona->estado]);
 
-        if ($request->wantsJson()) {
-            return response()->json([
-                'mensaje' => 'Estado actualizado correctamente.',
-                'estado' => (bool) $zona->estado,
-                // El componente <x-badge-estado> lee esta clave para repintar la etiqueta
-                'activo' => (bool) $zona->estado,
-            ]);
-        }
-
-        return back()->with('exito', 'Estado actualizado correctamente.');
+        return $this->responderZona($request, 'Estado actualizado correctamente.', null, 200, [
+            'estado' => (bool) $zona->estado,
+            // El componente <x-badge-estado> lee esta clave para repintar la etiqueta
+            'activo' => (bool) $zona->estado,
+        ]);
     }
 
     /**
@@ -270,31 +295,7 @@ class ZonaController extends Controller
         // (foreignId('zona_id')->cascadeOnDelete() en la migración).
         $zona->delete();
 
-        if ($request->wantsJson()) {
-            return response()->json([
-                'mensaje' => 'Zona eliminada correctamente.',
-            ]);
-        }
-
-        return redirect()->route('panel.zonas.zonas-servicio.index')->with('exito', 'Zona eliminada correctamente.');
-    }
-
-    /**
-     * Distritos del filtro: los de la provincia o el departamento elegidos
-     * y, sin ninguno de los dos, todos.
-     *
-     * @return Collection<int, Distrito>
-     */
-    private function distritosParaFiltro(Request $request): Collection
-    {
-        return Distrito::query()
-            ->when($request->integer('provincia_id'), fn ($query, int $id) => $query->where('provincia_id', $id))
-            ->when(
-                $request->integer('departamento_id') && ! $request->integer('provincia_id'),
-                fn ($query) => $query->whereHas('provincia', fn ($q) => $q->where('departamento_id', $request->integer('departamento_id')))
-            )
-            ->orderBy('nombre')
-            ->get();
+        return $this->responderZona($request, 'Zona eliminada correctamente.', 'panel.zonas.zonas-servicio.index');
     }
 
     /**
@@ -408,9 +409,9 @@ class ZonaController extends Controller
      * Zonas ya registradas (menos la que se está editando) con las que choca el perímetro.
      *
      * @param  array<int, array{lat: float, lng: float}>  $coordenadas
-     * @return \Illuminate\Support\Collection<int, Zona>
+     * @return Collection<int, Zona>
      */
-    private function zonasQueSuperponen(array $coordenadas, ?int $zonaId): \Illuminate\Support\Collection
+    private function zonasQueSuperponen(array $coordenadas, ?int $zonaId): Collection
     {
         $nuevo = collect($coordenadas)->values()->map(fn ($punto) => [(float) $punto['lat'], (float) $punto['lng']])->all();
 

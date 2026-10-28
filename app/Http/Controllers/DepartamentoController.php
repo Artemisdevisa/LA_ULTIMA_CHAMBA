@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Departamento;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -10,28 +12,31 @@ use Illuminate\View\View;
 
 class DepartamentoController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index(Request $request): View
-    {
-        $departamentos = Departamento::withCount('provincias')
-            ->when($request->string('buscar')->trim()->value(), function ($consulta, string $termino) {
-                $consulta->where(function ($filtro) use ($termino) {
-                    $filtro->where('nombre', 'like', "%{$termino}%")
-                        ->orWhere('codigo', 'like', "%{$termino}%");
-                });
-            })
-            ->orderBy('nombre')
-            ->get();
+    use RespondeTabla;
 
-        return view('panel.zonas.departamentos.Index', ['departamentos' => $departamentos]);
+    /**
+     * Listado para DataTables: la página carga vacía y la tabla pide los datos en JSON.
+     */
+    public function index(Request $request): View|JsonResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['data' => Departamento::withCount('provincias')->orderBy('nombre')->get()->map(fn (Departamento $departamento): array => [
+                ...$departamento->only(['id', 'nombre', 'codigo', 'provincias_count']),
+                'provincias' => $departamento->provincias_count,
+                'creado' => $departamento->created_at->format('d/m/Y'),
+                'actualizado' => $departamento->updated_at->format('d/m/Y'),
+                'actualizar_url' => route('panel.zonas.departamentos.update', $departamento),
+                'eliminar_url' => route('panel.zonas.departamentos.destroy', $departamento),
+            ])]);
+        }
+
+        return view('panel.zonas.departamentos.Index');
     }
 
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $request->validate([
             'nombre' => 'required|string|max:150|unique:departamentos,nombre',
@@ -40,13 +45,13 @@ class DepartamentoController extends Controller
 
         Departamento::create($datos);
 
-        return redirect()->route('panel.zonas.departamentos.index')->with('exito', 'Departamento registrado correctamente.');
+        return $this->responderPanel($request, 'Departamento registrado correctamente.', 'panel.zonas.departamentos.index', 201);
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Departamento $departamento): RedirectResponse
+    public function update(Request $request, Departamento $departamento): RedirectResponse|JsonResponse
     {
         $datos = $request->validate([
             'nombre' => ['required', 'string', 'max:150', Rule::unique('departamentos', 'nombre')->ignore($departamento->id)],
@@ -55,20 +60,20 @@ class DepartamentoController extends Controller
 
         $departamento->update($datos);
 
-        return redirect()->route('panel.zonas.departamentos.index')->with('exito', 'Departamento actualizado correctamente.');
+        return $this->responderPanel($request, 'Departamento actualizado correctamente.', 'panel.zonas.departamentos.index');
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Departamento $departamento): RedirectResponse
+    public function destroy(Request $request, Departamento $departamento): RedirectResponse|JsonResponse
     {
         if ($departamento->provincias()->exists()) {
-            return back()->with('error', 'No se puede eliminar un departamento que tiene provincias registradas.');
+            return $this->responderPanel($request, 'No se puede eliminar un departamento que tiene provincias registradas.', null, 422);
         }
 
         $departamento->delete();
 
-        return redirect()->route('panel.zonas.departamentos.index')->with('exito', 'Departamento eliminado correctamente.');
+        return $this->responderPanel($request, 'Departamento eliminado correctamente.', 'panel.zonas.departamentos.index');
     }
 }

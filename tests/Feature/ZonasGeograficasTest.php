@@ -17,9 +17,12 @@ beforeEach(function () {
 it('muestra la lista de departamentos', function () {
     Departamento::factory()->create(['nombre' => 'Lambayeque']);
 
-    $this->get(route('panel.zonas.departamentos.index'))
+    $this->get(route('panel.zonas.departamentos.index'))->assertOk()->assertSee('tablaDepartamentos');
+
+    $this->getJson(route('panel.zonas.departamentos.index'))
         ->assertOk()
-        ->assertSee('Lambayeque');
+        ->assertJsonPath('data.0.nombre', 'Lambayeque')
+        ->assertJsonStructure(['data' => [['id', 'codigo', 'provincias_count', 'actualizar_url', 'eliminar_url']]]);
 });
 
 it('crea un departamento', function () {
@@ -72,9 +75,12 @@ it('elimina un departamento sin provincias', function () {
 it('muestra la lista de provincias', function () {
     Provincia::factory()->create(['nombre' => 'Chiclayo']);
 
-    $this->get(route('panel.zonas.provincias.index'))
+    $this->get(route('panel.zonas.provincias.index'))->assertOk()->assertSee('tablaProvincias');
+
+    $this->getJson(route('panel.zonas.provincias.index'))
         ->assertOk()
-        ->assertSee('Chiclayo');
+        ->assertJsonPath('data.0.nombre', 'Chiclayo')
+        ->assertJsonStructure(['data' => [['departamento_id', 'departamento', 'distritos_count']]]);
 });
 
 it('crea una provincia asociada a un departamento', function () {
@@ -111,9 +117,12 @@ it('no elimina una provincia con distritos registrados', function () {
 it('muestra la lista de distritos', function () {
     Distrito::factory()->create(['nombre' => 'José Leonardo Ortiz']);
 
-    $this->get(route('panel.zonas.distritos.index'))
+    $this->get(route('panel.zonas.distritos.index'))->assertOk()->assertSee('tablaDistritos');
+
+    $this->getJson(route('panel.zonas.distritos.index'))
         ->assertOk()
-        ->assertSee('José Leonardo Ortiz');
+        ->assertJsonPath('data.0.nombre', 'José Leonardo Ortiz')
+        ->assertJsonStructure(['data' => [['departamento_id', 'provincia_id', 'provincia', 'departamento']]]);
 });
 
 it('crea un distrito cuando la provincia pertenece al departamento seleccionado', function () {
@@ -150,39 +159,30 @@ it('elimina un distrito', function () {
     $this->assertModelMissing($distrito);
 });
 
-// ---------- Filtros ----------
+// ---------- Tablas asíncronas ----------
 
-it('filtra departamentos por nombre o código', function () {
-    Departamento::factory()->create(['nombre' => 'Lambayeque', 'codigo' => 'LAM']);
-    Departamento::factory()->create(['nombre' => 'Piura', 'codigo' => 'PIU']);
+it('la tabla trae todos los registros y los filtros por departamento y provincia se hacen en el navegador', function () {
+    $dentro = Provincia::factory()->create();
+    $distrito = Distrito::factory()->for($dentro)->create(['departamento_id' => $dentro->departamento_id, 'nombre' => 'José Leonardo Ortiz']);
+    $fuera = Distrito::factory()->create(['nombre' => 'Castilla']);
 
-    $respuesta = $this->get(route('panel.zonas.departamentos.index', ['buscar' => 'Lambayeque']));
+    $filas = collect($this->getJson(route('panel.zonas.distritos.index'))->assertOk()->assertJsonCount(2, 'data')->json('data'))->keyBy('nombre');
 
-    $respuesta->assertSee('Lambayeque')->assertDontSee('Piura');
+    expect($filas['José Leonardo Ortiz']['provincia_id'])->toBe($dentro->id)
+        ->and($filas['José Leonardo Ortiz']['departamento_id'])->toBe($dentro->departamento_id)
+        ->and($filas['Castilla']['provincia_id'])->toBe($fuera->provincia_id);
 });
 
-it('filtra provincias por departamento', function () {
-    $departamento = Departamento::factory()->create();
-    $provinciaDentro = Provincia::factory()->for($departamento)->create(['nombre' => 'Chiclayo']);
-    $provinciaFuera = Provincia::factory()->create(['nombre' => 'Piura']);
+it('guarda, actualiza y elimina por JSON, y devuelve los errores como JSON', function () {
+    $this->postJson(route('panel.zonas.departamentos.store'), ['nombre' => 'Piura', 'codigo' => 'PIU'])->assertCreated()->assertJsonStructure(['message']);
+    $this->postJson(route('panel.zonas.departamentos.store'), ['nombre' => 'Piura', 'codigo' => 'PIU'])->assertUnprocessable()->assertJsonValidationErrors(['nombre', 'codigo']);
 
-    $respuesta = $this->get(route('panel.zonas.provincias.index', ['departamento_id' => $departamento->id]));
+    $departamento = Departamento::firstWhere('codigo', 'PIU');
+    $this->putJson(route('panel.zonas.departamentos.update', $departamento), ['nombre' => 'Piura Norte', 'codigo' => 'PIU'])->assertOk();
 
-    $respuesta->assertSee($provinciaDentro->nombre)->assertDontSee($provinciaFuera->nombre);
-});
-
-it('filtra distritos por departamento y provincia', function () {
-    $provinciaDentro = Provincia::factory()->create();
-    $distritoDentro = Distrito::factory()->for($provinciaDentro)->create([
-        'departamento_id' => $provinciaDentro->departamento_id,
-        'nombre' => 'José Leonardo Ortiz',
-    ]);
-    $distritoFuera = Distrito::factory()->create(['nombre' => 'Castilla']);
-
-    $respuesta = $this->get(route('panel.zonas.distritos.index', [
-        'departamento_id' => $provinciaDentro->departamento_id,
-        'provincia_id' => $provinciaDentro->id,
-    ]));
-
-    $respuesta->assertSee($distritoDentro->nombre)->assertDontSee($distritoFuera->nombre);
+    $provincia = Provincia::factory()->for($departamento)->create();
+    $this->deleteJson(route('panel.zonas.departamentos.destroy', $departamento))->assertUnprocessable()->assertJsonStructure(['message']);
+    $this->deleteJson(route('panel.zonas.provincias.destroy', $provincia))->assertOk();
+    $this->deleteJson(route('panel.zonas.departamentos.destroy', $departamento))->assertOk();
+    $this->assertModelMissing($departamento);
 });

@@ -44,19 +44,15 @@
     </style>
 @endpush
 
-@section('content')
+@include('panel.vehiculos._DataTables')
 
-    @include('panel.zonas._alertas')
+@section('content')
 
     {{-- ============ ENCABEZADO ============ --}}
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-        <div class="d-flex align-items-center gap-3">
-            <div>
-                <h3 class="fw-bold mb-0">Zonas</h3>
-                <p class="texto-suave mb-0">
-                    {{ $zonas->total() }} {{ $zonas->total() === 1 ? 'zona registrada' : 'zonas registradas' }}
-                </p>
-            </div>
+        <div>
+            <h3 class="fw-bold mb-0">Zonas</h3>
+            <p class="texto-suave mb-0" id="totalZonas">&nbsp;</p>
         </div>
 
         <div class="d-flex gap-2">
@@ -68,7 +64,7 @@
                 <i class="bi bi-map me-1"></i> Ver Mapa de Zonas
             </a>
 
-            <button type="button" class="btn btn-verde" data-crear="modalZona">
+            <button type="button" class="btn btn-verde" id="btnNuevaZona">
                 <i class="bi bi-plus-lg me-1"></i> Nueva Zona
             </button>
         </div>
@@ -76,74 +72,48 @@
 
     {{-- ============ FILTROS ============ --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
-        <form method="GET" action="{{ route('panel.zonas.zonas-servicio.index') }}" class="row g-2 align-items-center">
-
-            <div class="col-12 col-lg">
-                <div class="input-group">
-                    <span class="input-group-text bg-white">
-                        <i class="bi bi-search texto-suave"></i>
-                    </span>
-                    <input type="text" class="form-control border-start-0 ps-0" name="q"
-                           value="{{ $busqueda }}" placeholder="Buscar zona por nombre" onchange="this.form.submit()">
-                </div>
-            </div>
-
-            <div class="col-6 col-lg-2">
-                <select class="form-select" name="departamento_id"
-                        onchange="this.form.provincia_id.value = ''; this.form.distrito_id.value = ''; this.form.submit()">
-                    <option value="" disabled @selected(! request('departamento_id'))>Departamento</option>
+        <div class="row g-2 align-items-center">
+            <div class="col-6 col-lg-3">
+                <select class="form-select" id="filtroDepartamento" aria-label="Departamento">
+                    <option value="">Departamento</option>
                     @foreach ($departamentos as $departamento)
-                        <option value="{{ $departamento->id }}" @selected(request('departamento_id') == $departamento->id)>
-                            {{ $departamento->nombre }}
-                        </option>
+                        <option value="{{ $departamento->id }}">{{ $departamento->nombre }}</option>
                     @endforeach
                 </select>
             </div>
 
-            <div class="col-6 col-lg-2">
-                <select class="form-select" name="provincia_id"
-                        onchange="this.form.distrito_id.value = ''; this.form.submit()">
-                    <option value="" disabled @selected(! request('provincia_id'))>Provincia</option>
-                    @foreach ($provincias->when(request('departamento_id'), fn ($lista, $id) => $lista->where('departamento_id', (int) $id)) as $provincia)
-                        <option value="{{ $provincia->id }}" @selected(request('provincia_id') == $provincia->id)>
-                            {{ $provincia->nombre }}
-                        </option>
+            <div class="col-6 col-lg-3">
+                <select class="form-select" id="filtroProvincia" aria-label="Provincia">
+                    <option value="">Provincia</option>
+                    @foreach ($provincias as $provincia)
+                        <option value="{{ $provincia->id }}">{{ $provincia->nombre }}</option>
                     @endforeach
                 </select>
             </div>
 
-            <div class="col-6 col-lg-2">
-                <select class="form-select" name="distrito_id" onchange="this.form.submit()">
-                    <option value="" disabled @selected(! request('distrito_id'))>Distrito</option>
-                    @foreach ($distritos as $distrito)
-                        <option value="{{ $distrito->id }}" @selected(request('distrito_id') == $distrito->id)>
-                            {{ $distrito->nombre }}
-                        </option>
+            <div class="col-6 col-lg-3">
+                <select class="form-select" id="filtroDistrito" aria-label="Distrito">
+                    <option value="">Distrito</option>
+                    @foreach ($distritosUbicacion as $distrito)
+                        <option value="{{ $distrito->id }}">{{ $distrito->nombre }}</option>
                     @endforeach
                 </select>
             </div>
 
-            <div class="col-6 col-lg-2">
-                <select class="form-select" name="estado" onchange="this.form.submit()">
-                    <option value="" disabled @selected(! request()->filled('estado'))>Estado</option>
-                    <option value="1" @selected(request('estado') === '1')>Activa</option>
-                    <option value="0" @selected(request('estado') === '0')>Inactiva</option>
+            <div class="col-6 col-lg-3">
+                <select class="form-select" id="filtroEstado" aria-label="Estado">
+                    <option value="">Estado</option>
+                    <option value="1">Activa</option>
+                    <option value="0">Inactiva</option>
                 </select>
             </div>
-
-            <div class="col-auto">
-                <a href="{{ route('panel.zonas.zonas-servicio.index') }}" class="btn btn-outline-neutro">
-                    Limpiar
-                </a>
-            </div>
-
-        </form>
+        </div>
     </div>
 
     {{-- ============ TABLA DE ZONAS ============ --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table class="table table-hover tabla-panel align-middle">
+            <table id="tablaZonas" class="table table-hover tabla-vehiculos align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">Nombre</th>
@@ -154,225 +124,15 @@
                         <th scope="col">Área</th>
                         <th scope="col" class="text-center">Estado</th>
                         <th scope="col">Fecha de creación</th>
-                        <th scope="col" class="text-end">Acciones</th>
+                        <th scope="col">Acciones</th>
                     </tr>
                 </thead>
-                <tbody>
-                    @forelse ($zonas as $zona)
-                        <tr>
-                            <td class="fw-bold">{{ $zona->nombre }}</td>
-
-                            <td>{{ $zona->distrito->provincia->departamento->nombre ?? '—' }}</td>
-
-                            <td>{{ $zona->distrito->provincia->nombre ?? '—' }}</td>
-
-                            <td>{{ $zona->distrito->nombre }}</td>
-
-                            <td class="text-center">{{ $zona->coordenadas_count }}</td>
-
-                            <td>{{ number_format($zona->area, 2) }} km²</td>
-
-                            <td class="text-center">
-                                <x-badge-estado :ruta="route('panel.zonas.zonas-servicio.estado', $zona)"
-                                                :activo="$zona->estado"
-                                                texto-activo="Activa" texto-inactivo="Inactiva" />
-                            </td>
-
-                            <td>{{ $zona->creado_en?->format('d/m/Y') ?? '—' }}</td>
-
-                            <td>
-                                <div class="d-flex gap-2 justify-content-end align-items-center">
-                                    <button type="button" class="btn btn-sm btn-outline-neutro btn-ver-detalle-zona"
-                                            title="Ver detalle de zona"
-                                            data-zona="{{ json_encode([
-                                                'id' => $zona->id,
-                                                'nombre' => $zona->nombre,
-                                                'departamento' => $zona->distrito->provincia->departamento->nombre ?? '—',
-                                                'provincia' => $zona->distrito->provincia->nombre ?? '—',
-                                                'distrito' => $zona->distrito->nombre ?? '—',
-                                                'area' => (float) $zona->area,
-                                                'descripcion' => $zona->descripcion ?? 'Sin descripción',
-                                                'residuos_promedio_kg' => $zona->residuos_promedio_kg !== null ? number_format($zona->residuos_promedio_kg, 2) : '—',
-                                                'coordenadas_count' => $zona->coordenadas_count,
-                                                'estado' => (bool) $zona->estado,
-                                                'creado_en' => $zona->creado_en?->format('d/m/Y') ?? '—',
-                                                'puntos' => $zona->coordenadas->map(fn ($c) => [(float) $c->latitud, (float) $c->longitud])->all(),
-                                            ]) }}">
-                                        <i class="bi bi-eye"></i>
-                                    </button>
-
-                                    <x-boton-editar modal="modalZona" :registro="$zona" />
-
-                                    <x-boton-eliminar :ruta="route('panel.zonas.zonas-servicio.destroy', $zona)" :nombre="$zona->nombre" />
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="9" class="text-center texto-suave py-4">
-                                @if ($busqueda !== '' || request('departamento_id') || request('provincia_id') || request('distrito_id') || request()->filled('estado'))
-                                    Ninguna zona coincide con el filtro.
-                                @else
-                                    Aún no hay zonas registradas.
-                                @endif
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
+                <tbody></tbody>
             </table>
         </div>
     </div>
 
-    {{-- ============ PAGINACIÓN ============ --}}
-    <div class="mt-4 d-flex justify-content-center">
-        {{ $zonas->links('pagination::bootstrap-5') }}
-    </div>
-
-    {{-- ============ MODAL: CREAR / EDITAR ZONA (con dibujo de perímetro) ============ --}}
-    <x-modal-crear-editar id="modalZona" titulo="Nueva Zona" titulo-editar="Editar Zona" tamano="modal-xl modal-zona modal-dialog-scrollable"
-                :accion="route('panel.zonas.zonas-servicio.store')"
-                :base="route('panel.zonas.zonas-servicio.index')">
-
-        <div class="row g-4">
-
-            {{-- Columna del formulario --}}
-            <div class="col-12 col-lg-4">
-                <div class="mb-3">
-                    <label for="zona_nombre" class="form-label">Nombre de la zona <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control @error('nombre') is-invalid @enderror"
-                           id="zona_nombre" name="nombre" maxlength="100" value="{{ old('nombre') }}" required>
-                    @error('nombre')
-                        <div class="invalid-feedback">{{ $message }}</div>
-                    @enderror
-                </div>
-
-                {{-- Ubicación en cascada: Departamento → Provincia → Distrito (cada uno se habilita al elegir el anterior). --}}
-                <div class="row g-3 mb-3">
-                    <div class="col-12 col-md-6">
-                        <label for="zona_departamento_id" class="form-label">Departamento <span class="text-danger">*</span></label>
-                        <select class="form-select" id="zona_departamento_id" name="departamento_id" required>
-                            <option value="">Seleccione...</option>
-                            @foreach ($departamentos as $departamento)
-                                <option value="{{ $departamento->id }}">{{ $departamento->nombre }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="col-12 col-md-6">
-                        <label for="zona_provincia_id" class="form-label">Provincia <span class="text-danger">*</span></label>
-                        <select class="form-select" id="zona_provincia_id" name="provincia_id" required disabled>
-                            <option value="">Seleccione...</option>
-                        </select>
-                    </div>
-
-                    <div class="col-12">
-                        <label for="zona_distrito_id" class="form-label">Distrito <span class="text-danger">*</span></label>
-                        <select class="form-select @error('distrito_id') is-invalid @enderror"
-                                id="zona_distrito_id" name="distrito_id" required disabled>
-                            <option value="">Seleccione...</option>
-                        </select>
-                        @error('distrito_id')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
-                </div>
-
-                <div class="mb-3">
-                    <label for="zona_descripcion" class="form-label">
-                        Descripción <span class="texto-suave fw-normal">(opcional)</span>
-                    </label>
-                    <textarea class="form-control @error('descripcion') is-invalid @enderror"
-                              id="zona_descripcion" name="descripcion" rows="4" maxlength="255">{{ old('descripcion') }}</textarea>
-                    @error('descripcion')
-                        <div class="invalid-feedback">{{ $message }}</div>
-                    @enderror
-                </div>
-
-                <div class="row g-3">
-                    <div class="col-12 col-md-6">
-                        <label for="zona_residuos_promedio_kg" class="form-label">
-                            Residuos prom. (kg) <span class="texto-suave fw-normal">(opcional)</span>
-                        </label>
-                        <input type="number" class="form-control @error('residuos_promedio_kg') is-invalid @enderror"
-                               id="zona_residuos_promedio_kg" name="residuos_promedio_kg"
-                               min="0" max="999999.99" step="0.01" value="{{ old('residuos_promedio_kg') }}">
-                        @error('residuos_promedio_kg')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
-
-                    <div class="col-12 col-md-6">
-                        <label for="zona_area" class="form-label">Área calculada</label>
-                        <input type="text" class="form-control" id="zona_area" value="—" readonly tabindex="-1">
-                        <div class="form-text">Se calcula al guardar el perímetro.</div>
-                    </div>
-                </div>
-            </div>
-
-            {{-- Columna del mapa --}}
-            <div class="col-12 col-lg-8">
-                <div class="d-flex flex-wrap gap-2 mb-2">
-                    <button type="button" class="btn btn-sm btn-verde" id="zonaBtnEditar">
-                        <i class="bi bi-pencil me-1"></i> <span>Editar perímetro</span>
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-neutro" id="zonaBtnAgregar" disabled>
-                        <i class="bi bi-geo-alt me-1"></i> Agregar punto
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-neutro" id="zonaBtnDeshacer" disabled>
-                        <i class="bi bi-arrow-counterclockwise me-1"></i> Deshacer último punto
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-neutro" id="zonaBtnLimpiar" disabled>
-                        <i class="bi bi-eraser me-1"></i> Limpiar perímetro
-                    </button>
-                </div>
-
-                <div id="mapaZona" class="mapa-zona rounded border"></div>
-
-                <p class="small texto-suave mt-2 mb-0">
-                    Pulsa «Editar perímetro» y haz clic en el mapa para marcar cada punto (mínimo 3);
-                    arrastra un punto numerado para ajustarlo. Al terminar, pulsa «Guardar perímetro» para calcular el área.
-                </p>
-                <p class="small text-danger mb-0 @if (! $errors->has('coordenadas') && ! $errors->has('coordenadas.*')) d-none @endif" id="zonaAviso">
-                    @if ($errors->has('coordenadas') || $errors->has('coordenadas.*'))
-                        {{ $errors->first('coordenadas') ?: ($errors->first('coordenadas.*') ?: 'Dibuja y guarda un perímetro de al menos 3 puntos.') }}
-                    @endif
-                </p>
-
-                {{-- Tabla temporal editable de coordenadas sincronizada con el mapa --}}
-                <div class="mt-3">
-                    <div class="d-flex align-items-center justify-content-between mb-1">
-                        <span class="small fw-bold text-dark">
-                            <i class="bi bi-geo-alt-fill text-success me-1"></i> Coordenadas del perímetro
-                        </span>
-                        <span class="badge bg-light text-dark border small" id="zonaContadorPuntos">0 puntos</span>
-                    </div>
-                    <div class="table-responsive border rounded" style="max-height: 200px; overflow-y: auto;">
-                        <table class="table table-sm table-hover align-middle mb-0 text-center" style="font-size: .8rem;">
-                            <thead class="table-light sticky-top">
-                                <tr>
-                                    <th style="width: 45px;">#</th>
-                                    <th>Latitud</th>
-                                    <th>Longitud</th>
-                                    <th style="width: 55px;">Quitar</th>
-                                </tr>
-                            </thead>
-                            <tbody id="zonaTablaPuntos">
-                                <tr>
-                                    <td colspan="4" class="text-muted py-2 small">Aún no hay puntos trazados.</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                    <div class="form-text small">Puedes quitar puntos específicos de la lista antes de guardar la zona.</div>
-                </div>
-
-                {{-- Puntos del perímetro ya guardados: son los que se envían al servidor. --}}
-                <div id="zonaCoordenadas"></div>
-            </div>
-
-        </div>
-
-    </x-modal-crear-editar>
+    @include('panel.zonas.zonas_servicio._Modal')
 
     {{-- ============ MODAL: DETALLE DE ZONA (Polígono y Datos) ============ --}}
     <div class="modal fade" id="modalDetalleZona" tabindex="-1" aria-hidden="true">
@@ -439,15 +199,17 @@
         </div>
     </div>
 
+
     @push('scripts')
         <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
         <script>
-            const perimetrosExistentes = @json($perimetrosExistentes);
+            // Perímetros de todas las zonas: llegan con la tabla y se vuelven a pedir después de cada cambio
+            let perimetrosExistentes = [];
         </script>
         <script>
             (() => {
                 const modal = document.getElementById('modalZona');
-                const formulario = modal.querySelector('form');
+                const formulario = document.getElementById('formularioZona');
                 const elementoMapa = document.getElementById('mapaZona');
                 const contenedorCoordenadas = document.getElementById('zonaCoordenadas');
                 const campoArea = document.getElementById('zona_area');
@@ -472,7 +234,7 @@
                 const rutaVerificarPerimetro = @json(route('panel.zonas.zonas-servicio.verificar-perimetro'));
                 const provincias = @json($provincias);
                 const distritosUbicacion = @json($distritosUbicacion);
-                let reabiertoPorError = modal.dataset.reabrir === '1';
+                let reabiertoPorError = @json($errors->any());
                 let registroPendiente = null;
 
                 let mapa = null;
@@ -806,18 +568,12 @@
                 formulario.addEventListener('submit', (evento) => {
                     if (editando) {
                         evento.preventDefault();
+                        evento.stopImmediatePropagation();
                         mostrarAviso('Guarda el perímetro antes de guardar la zona.');
                     } else if (puntosGuardados.length < MINIMO_PUNTOS) {
                         evento.preventDefault();
+                        evento.stopImmediatePropagation();
                         mostrarAviso(`Dibuja y guarda un perímetro de al menos ${MINIMO_PUNTOS} puntos.`);
-                    }
-                });
-
-                // Guarda la fila a editar (o null al crear) antes de que el componente abra el modal.
-                document.addEventListener('click', (evento) => {
-                    const boton = evento.target.closest('[data-crear="modalZona"], [data-editar="modalZona"]');
-                    if (boton) {
-                        registroPendiente = boton.dataset.registro ? JSON.parse(boton.dataset.registro) : null;
                     }
                 });
 
@@ -855,10 +611,78 @@
                         mapa.setView(CENTRO_JLO, 14);
                     }
                 });
+
+                const T = TablasVehiculos;
+                const clasesEstado = { true: 'estado-activo', false: 'estado-inactivo' };
+
+                const filtroDepartamento = document.getElementById('filtroDepartamento');
+                const filtroProvincia = document.getElementById('filtroProvincia');
+                const filtroDistrito = document.getElementById('filtroDistrito');
+                const filtroEstado = document.getElementById('filtroEstado');
+                const totalZonas = document.getElementById('totalZonas');
+
+                const ui = T.iniciar({
+                    tabla: '#tablaZonas', formulario: '#formularioZona', modal: '#modalZona',
+                    botonNuevo: '#btnNuevaZona', campoId: 'zona_id',
+                    ruta: @json(route('panel.zonas.zonas-servicio.index')),
+                    tituloNuevo: 'Nueva Zona', tituloEditar: 'Editar Zona', tituloEliminar: '¿Eliminar zona?',
+                    erroresIniciales: @json($errors->all()),
+                    orden: [[0, 'asc']],
+                    columnas: [
+                        { data: 'nombre', render: DataTable.render.text(), className: 'fw-bold' },
+                        { data: 'departamento', render: DataTable.render.text() },
+                        { data: 'provincia', render: DataTable.render.text() },
+                        { data: 'distrito', render: DataTable.render.text() },
+                        { data: 'coordenadas_count', className: 'text-center' },
+                        { data: 'area', render: (valor, tipo) => tipo === 'display' ? `${Number(valor).toFixed(2)} km²` : valor },
+                        { data: 'estado', className: 'text-center', render: (valor, tipo) => tipo === 'display'
+                            ? `<button type="button" data-accion="estado" title="Cambiar estado" class="estado ${clasesEstado[valor]}">${valor ? 'Activa' : 'Inactiva'}</button>`
+                            : (valor ? 'Activa' : 'Inactiva') },
+                        { data: 'creado', render: T.fecha, className: 'text-nowrap' },
+                        { data: null, render: T.acciones(false, true), orderable: false, searchable: false },
+                    ],
+                    alCargar: (datos) => {
+                        perimetrosExistentes = datos.perimetros ?? [];
+                        totalZonas.textContent = `${datos.data.length} ${datos.data.length === 1 ? 'zona registrada' : 'zonas registradas'}`;
+                    },
+                    // El componente rellena los campos; el mapa y la ubicación se arman al mostrarse el modal
+                    alAbrir: (fila) => {
+                        registroPendiente = fila;
+                    },
+                    alRestaurar: () => {
+                        registroPendiente = null;
+                    },
+                    alAccion: (accion, fila) => {
+                        if (accion === 'ver') window.mostrarDetalleZona(fila);
+                    },
+                });
+
+                // Filtros en cascada (Departamento → Provincia → Distrito) y por estado, todo en el navegador
+                function llenarFiltro(select, elementos, rotulo) {
+                    select.replaceChildren(new Option(rotulo, ''));
+                    elementos.forEach((elemento) => select.add(new Option(elemento.nombre, elemento.id)));
+                }
+
+                filtroDepartamento.addEventListener('change', () => {
+                    llenarFiltro(filtroProvincia, provincias.filter((p) => !filtroDepartamento.value || String(p.departamento_id) === filtroDepartamento.value), 'Provincia');
+                    llenarFiltro(filtroDistrito, [], 'Distrito');
+                    ui.tabla.draw();
+                });
+                filtroProvincia.addEventListener('change', () => {
+                    llenarFiltro(filtroDistrito, distritosUbicacion.filter((d) => !filtroProvincia.value || String(d.provincia_id) === filtroProvincia.value), 'Distrito');
+                    ui.tabla.draw();
+                });
+                filtroDistrito.addEventListener('change', () => ui.tabla.draw());
+                filtroEstado.addEventListener('change', () => ui.tabla.draw());
+                ui.tabla.search.fixed('ubicacion', (_texto, fila) =>
+                    (!filtroDepartamento.value || String(fila.departamento_id) === filtroDepartamento.value)
+                    && (!filtroProvincia.value || String(fila.provincia_id) === filtroProvincia.value)
+                    && (!filtroDistrito.value || String(fila.distrito_id) === filtroDistrito.value)
+                    && (!filtroEstado.value || String(Number(fila.estado)) === filtroEstado.value));
+                ui.tabla.draw();
             })();
         </script>
 
-        {{-- Modal de detalle de una zona individual (polígono cerrado y datos) --}}
         <script>
             (() => {
                 const modalDetalle = document.getElementById('modalDetalleZona');
@@ -888,12 +712,9 @@
                     capaPoligono = L.featureGroup().addTo(mapa);
                 }
 
-                document.addEventListener('click', (evento) => {
-                    const boton = evento.target.closest('.btn-ver-detalle-zona');
-                    if (!boton) return;
-
-                    zonaActual = boton.dataset.zona ? JSON.parse(boton.dataset.zona) : null;
-                    if (!zonaActual) return;
+                /** Abre el detalle con una fila de la tabla (la llama el botón "ver"). */
+                window.mostrarDetalleZona = (fila) => {
+                    zonaActual = { ...fila, residuos_promedio_kg: fila.residuos_texto, descripcion: fila.descripcion || 'Sin descripción' };
 
                     tituloModal.textContent = `Detalle de Zona: ${zonaActual.nombre}`;
                     detNombre.textContent = zonaActual.nombre;
@@ -920,9 +741,8 @@
                         });
                     }
 
-                    const bsModal = new bootstrap.Modal(modalDetalle);
-                    bsModal.show();
-                });
+                    bootstrap.Modal.getOrCreateInstance(modalDetalle).show();
+                };
 
                 modalDetalle.addEventListener('shown.bs.modal', () => {
                     iniciarMapa();
@@ -954,29 +774,6 @@
                 });
             })();
         </script>
-
-        @if (session('exito'))
-            <script>
-                document.addEventListener('DOMContentLoaded', () => {
-                    Swal.fire({
-                        icon: 'success',
-                        title: @json(session('exito')),
-                        timer: 2000,
-                        showConfirmButton: false,
-                    });
-                });
-            </script>
-        @endif
-        @if (session('error'))
-            <script>
-                document.addEventListener('DOMContentLoaded', () => {
-                    Swal.fire({
-                        icon: 'error',
-                        title: @json(session('error')),
-                    });
-                });
-            </script>
-        @endif
     @endpush
 
 @endsection
