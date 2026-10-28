@@ -220,7 +220,7 @@
                 columnas: [
                     { data: 'personal', render: DataTable.render.text(), className: 'fw-bold' },
                     { data: 'dni', render: DataTable.render.text(), className: 'texto-suave' },
-                    { data: 'fecha_orden', render: (valor, tipo, fila) => tipo === 'display' ? fila.fecha_texto : valor, className: 'text-nowrap' },
+                    { data: 'fecha_orden', render: (valor, tipo, fila) => tipo === 'display' ? fila.fecha_texto : (tipo === 'filter' ? `${fila.fecha_texto} ${valor}` : valor), className: 'text-nowrap' },
                     { data: 'hora' },
                     { data: 'tipo_texto' },
                     { data: 'turno_nombre', render: DataTable.render.text() },

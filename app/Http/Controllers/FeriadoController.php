@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Feriado;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -12,13 +13,16 @@ use Illuminate\View\View;
 
 class FeriadoController extends Controller
 {
+    use RespondeTabla;
+
     /** Cuántos días hacia adelante cuentan como "próximos" en la tarjeta. */
     private const DIAS_PROXIMOS = 90;
 
     /**
-     * Listado paginado con búsqueda por descripción y filtro por año (el actual por defecto).
+     * Listado con búsqueda por descripción y filtros por año (el actual por defecto), fechas y estado.
+     * La página carga vacía y la tabla (DataTables) pide los datos en JSON con los filtros elegidos.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
         $busqueda = trim((string) $request->query('q'));
         $anio = $request->has('anio') ? $request->integer('anio') : now()->year;
@@ -51,8 +55,16 @@ class FeriadoController extends Controller
             ->when($hasta, fn ($consulta) => $consulta->whereDate('fecha', '<=', $hasta))
             ->when($estado, fn ($consulta) => $consulta->where('activo', $estado === 'activo'))
             ->orderBy('fecha')
-            ->paginate(20)
-            ->withQueryString();
+            ->get();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => $feriados->map(fn (Feriado $feriado): array => $this->filaParaTabla($feriado)),
+                'resumen' => $this->resumenParaJson(),
+                'anio' => $anio,
+                'erroresDeFiltro' => $errores->all(),
+            ]);
+        }
 
         $anios = Feriado::query()
             ->pluck('fecha')
@@ -63,7 +75,6 @@ class FeriadoController extends Controller
             ->values();
 
         return view('panel.feriados.Index', [
-            'feriados' => $feriados,
             'busqueda' => $busqueda,
             'anio' => $anio,
             'anios' => $anios,
@@ -96,42 +107,85 @@ class FeriadoController extends Controller
         ];
     }
 
-    public function store(Request $request): RedirectResponse
+    /**
+     * @return array<string, mixed>
+     */
+    private function filaParaTabla(Feriado $feriado): array
+    {
+        return [
+            'id' => $feriado->id,
+            'fecha' => $feriado->fecha->format('Y-m-d'),
+            'descripcion' => $feriado->descripcion,
+            'activo' => (int) $feriado->activo,
+            'estado' => (bool) $feriado->activo,
+            'nombre' => $feriado->descripcion.' ('.$feriado->fecha->format('d/m/Y').')',
+            'fecha_texto' => ['mostrar' => $feriado->fecha->format('d/m/Y'), 'ordenar' => $feriado->fecha->getTimestamp()],
+            'dia' => $feriado->fecha->locale('es')->dayName,
+            'creacion' => [
+                'mostrar' => ($feriado->created_at?->format('d/m/Y') ?? '—').' '.($feriado->created_at?->format('H:i') ?? ''),
+                'ordenar' => $feriado->created_at?->getTimestamp() ?? 0,
+            ],
+            'actualizar_url' => route('panel.feriados.update', $feriado),
+            'eliminar_url' => route('panel.feriados.destroy', $feriado),
+            'estado_url' => route('panel.feriados.estado', $feriado),
+        ];
+    }
+
+    /**
+     * Las cifras de las tarjetas en JSON, para repintarlas después de cada cambio sin recargar la página.
+     *
+     * @return array{total: int, activos: int, proximos: int, siguiente: ?string, anio_actual: int, del_anio: int}
+     */
+    private function resumenParaJson(): array
+    {
+        $resumen = $this->resumen();
+
+        return [
+            ...$resumen,
+            'siguiente' => $resumen['siguiente']
+                ? $resumen['siguiente']->fecha->format('d/m/Y').' · '.$resumen['siguiente']->descripcion
+                : null,
+        ];
+    }
+
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $this->datosValidados($request);
 
         Feriado::create($datos);
 
-        return redirect()->route('panel.feriados.index', ['anio' => substr($datos['fecha'], 0, 4)])
-            ->with('exito', 'Feriado registrado correctamente.');
+        return $request->expectsJson()
+            ? $this->responderPanel($request, 'Feriado registrado correctamente.', null, 201)
+            : redirect()->route('panel.feriados.index', ['anio' => substr($datos['fecha'], 0, 4)])->with('exito', 'Feriado registrado correctamente.');
     }
 
-    public function update(Request $request, Feriado $feriado): RedirectResponse
+    public function update(Request $request, Feriado $feriado): RedirectResponse|JsonResponse
     {
         $datos = $this->datosValidados($request, $feriado);
 
         $feriado->update($datos);
 
-        return redirect()->route('panel.feriados.index', ['anio' => substr($datos['fecha'], 0, 4)])
-            ->with('exito', 'Feriado actualizado correctamente.');
+        return $request->expectsJson()
+            ? $this->responderPanel($request, 'Feriado actualizado correctamente.')
+            : redirect()->route('panel.feriados.index', ['anio' => substr($datos['fecha'], 0, 4)])->with('exito', 'Feriado actualizado correctamente.');
     }
 
-    public function destroy(Feriado $feriado): RedirectResponse
+    public function destroy(Request $request, Feriado $feriado): RedirectResponse|JsonResponse
     {
         $feriado->delete();
 
-        return back()->with('exito', 'Feriado eliminado correctamente.');
+        return $this->responderPanel($request, 'Feriado eliminado correctamente.');
     }
 
     public function cambiarEstado(Request $request, Feriado $feriado): RedirectResponse|JsonResponse
     {
         $feriado->update(['activo' => ! $feriado->activo]);
 
-        if ($request->wantsJson()) {
-            return response()->json(['activo' => $feriado->activo]);
-        }
+        $mensaje = $feriado->activo ? 'Feriado activado correctamente.' : 'Feriado desactivado correctamente.';
 
-        return back()->with('exito', $feriado->activo ? 'Feriado activado correctamente.' : 'Feriado desactivado correctamente.');
+        return $request->expectsJson()
+            ? response()->json(['message' => $mensaje, 'activo' => $feriado->activo])
+            : $this->responderPanel($request, $mensaje);
     }
 
     /**

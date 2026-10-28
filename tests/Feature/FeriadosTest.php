@@ -14,29 +14,28 @@ beforeEach(function () {
 it('muestra la pantalla aunque todavía no haya feriados', function () {
     $this->get(route('panel.feriados.index'))
         ->assertOk()
-        ->assertSee('No hay feriados registrados')
+        ->assertSee('tablaFeriados')
         ->assertViewHas('anios', fn ($anios) => $anios->all() === [now()->year]);
+
+    $this->getJson(route('panel.feriados.index'))->assertOk()->assertJsonCount(0, 'data');
 });
 
 it('muestra por defecto los feriados del año actual', function () {
     Feriado::factory()->create(['fecha' => now()->year.'-03-10', 'descripcion' => 'Feriado de este año']);
     Feriado::factory()->create(['fecha' => (now()->year + 1).'-03-10', 'descripcion' => 'Feriado del próximo año']);
 
-    // Se mira la lista (no toda la página): la tarjeta de "siguiente feriado" puede nombrar uno de otro año
-    $this->get(route('panel.feriados.index'))
-        ->assertOk()
-        ->assertViewHas('feriados', fn ($feriados) => $feriados->pluck('descripcion')->all() === ['Feriado de este año']);
+    $enLista = collect($this->getJson(route('panel.feriados.index'))->assertOk()->json('data'))->pluck('descripcion')->all();
+
+    expect($enLista)->toBe(['Feriado de este año']);
 });
 
 it('filtra por año, incluido todos los años, y busca por descripción', function () {
     Feriado::factory()->create(['fecha' => '2031-03-10', 'descripcion' => 'Día del Vecino']);
     Feriado::factory()->create(['fecha' => '2032-03-10', 'descripcion' => 'Día del Reciclaje']);
 
-    $enLista = fn (array $parametros) => $this->get(route('panel.feriados.index', $parametros))->assertOk()->viewData('feriados')->pluck('descripcion')->all();
-
-    expect($enLista(['anio' => 2031]))->toBe(['Día del Vecino'])
-        ->and($enLista(['anio' => 0]))->toBe(['Día del Vecino', 'Día del Reciclaje'])
-        ->and($enLista(['anio' => 0, 'q' => 'Reciclaje']))->toBe(['Día del Reciclaje']);
+    expect(feriadosEnLista(['anio' => 2031]))->toBe(['Día del Vecino'])
+        ->and(feriadosEnLista(['anio' => 0]))->toBe(['Día del Vecino', 'Día del Reciclaje'])
+        ->and(feriadosEnLista(['anio' => 0, 'q' => 'Reciclaje']))->toBe(['Día del Reciclaje']);
 });
 
 it('registra un feriado activo', function () {
@@ -308,13 +307,9 @@ it('muestra el rótulo de cada tarjeta y cuenta los feriados cargados del año a
  * @param  array<string, mixed>  $filtros
  * @return array<int, string>
  */
-function feriadosEnLista(array $filtros): array
+function feriadosEnLista(array $parametros): array
 {
-    return test()->get(route('panel.feriados.index', array_merge(['anio' => 0], $filtros)))
-        ->assertOk()
-        ->viewData('feriados')
-        ->pluck('descripcion')
-        ->all();
+    return collect(test()->getJson(route('panel.feriados.index', $parametros + ['anio' => 0]))->assertOk()->json('data'))->pluck('descripcion')->all();
 }
 
 it('filtra por rango de fechas, con los extremos incluidos', function () {
@@ -332,10 +327,10 @@ it('con un rango de fechas el filtro por año no aplica', function () {
     Feriado::factory()->create(['fecha' => '2031-06-01', 'descripcion' => 'De 2031']);
     Feriado::factory()->create(['fecha' => '2032-06-01', 'descripcion' => 'De 2032']);
 
-    $respuesta = $this->get(route('panel.feriados.index', ['anio' => 2031, 'desde' => '2032-01-01', 'hasta' => '2032-12-31']))->assertOk();
+    $respuesta = $this->getJson(route('panel.feriados.index', ['anio' => 2031, 'desde' => '2032-01-01', 'hasta' => '2032-12-31']))->assertOk();
 
-    expect($respuesta->viewData('feriados')->pluck('descripcion')->all())->toBe(['De 2032'])
-        ->and($respuesta->viewData('anio'))->toBe(0);
+    expect(collect($respuesta->json('data'))->pluck('descripcion')->all())->toBe(['De 2032'])
+        ->and($respuesta->json('anio'))->toBe(0);
 });
 
 it('filtra por estado', function () {
@@ -360,19 +355,18 @@ it('un rango al revés o una fecha mal escrita se ignora y se avisa', function (
     Feriado::factory()->create(['fecha' => '2031-01-10', 'descripcion' => 'Uno']);
     Feriado::factory()->create(['fecha' => '2031-12-10', 'descripcion' => 'Dos']);
 
-    $respuesta = $this->get(route('panel.feriados.index', ['anio' => 0, 'desde' => '2031-06-01', 'hasta' => '2031-01-01']))
+    $respuesta = $this->getJson(route('panel.feriados.index', ['anio' => 0, 'desde' => '2031-06-01', 'hasta' => '2031-01-01']))
         ->assertOk()
-        ->assertSee('Se ignoró un filtro:')
-        ->assertSee('La fecha «hasta» debe ser igual o posterior a «desde».');
+        ->assertJsonPath('erroresDeFiltro.0', 'La fecha «hasta» debe ser igual o posterior a «desde».');
 
     // la fecha «desde» válida sí aplica; la «hasta» inválida se descarta
-    expect($respuesta->viewData('feriados')->pluck('descripcion')->all())->toBe(['Dos']);
+    expect(collect($respuesta->json('data'))->pluck('descripcion')->all())->toBe(['Dos']);
 
-    $this->get(route('panel.feriados.index', ['anio' => 0, 'desde' => 'no-es-fecha', 'estado' => 'raro']))
+    $invalidos = $this->getJson(route('panel.feriados.index', ['anio' => 0, 'desde' => 'no-es-fecha', 'estado' => 'raro']))
         ->assertOk()
-        ->assertSee('La fecha «desde» no es válida.')
-        ->assertSee('El estado debe ser Activo o Inactivo.')
-        ->assertViewHas('feriados', fn ($feriados) => $feriados->count() === 2);
+        ->assertJsonCount(2, 'data');
+
+    expect($invalidos->json('erroresDeFiltro'))->toContain('La fecha «desde» no es válida.', 'El estado debe ser Activo o Inactivo.');
 });
 
 it('los filtros se conservan en el formulario y se puede quitarlos', function () {
@@ -384,27 +378,41 @@ it('los filtros se conservan en el formulario y se puede quitarlos', function ()
         ->assertSee('value="2031-01-31"', false)
         ->assertSee('<option value="activo" selected>Activo</option>', false)
         ->assertSee('title="Quitar filtros"', false);
-
-    $this->get(route('panel.feriados.index'))->assertDontSee('title="Quitar filtros"', false);
 });
 
-it('la paginación conserva los filtros', function () {
+it('la tabla trae todos los feriados que cumplen los filtros, sin paginar', function () {
     foreach (range(1, 25) as $dia) {
         Feriado::factory()->create(['fecha' => now()->setDate(2031, 5, 1)->addDays($dia)->toDateString()]);
     }
 
-    $this->get(route('panel.feriados.index', ['anio' => 0, 'estado' => 'activo', 'desde' => '2031-05-01']))
-        ->assertOk()
-        ->assertSee('estado=activo', false)
-        ->assertSee('desde=2031-05-01', false);
+    expect(feriadosEnLista(['anio' => 0, 'estado' => 'activo', 'desde' => '2031-05-01']))->toHaveCount(25);
 });
 
 it('la lista muestra cuándo se creó cada feriado', function () {
     $feriado = Feriado::factory()->create(['fecha' => now()->year.'-03-03']);
 
-    $this->get(route('panel.feriados.index'))
+    $this->get(route('panel.feriados.index'))->assertOk()->assertSee('Creación');
+
+    $this->getJson(route('panel.feriados.index'))
         ->assertOk()
-        ->assertSee('Creación')
-        ->assertSee($feriado->created_at->format('d/m/Y'))
-        ->assertSee($feriado->created_at->format('H:i'));
+        ->assertJsonPath('data.0.creacion.mostrar', $feriado->created_at->format('d/m/Y').' '.$feriado->created_at->format('H:i'));
+});
+
+it('guarda, actualiza, cambia el estado y elimina por JSON, y las tarjetas se repintan con el resumen', function () {
+    $this->postJson(route('panel.feriados.store'), ['fecha' => '2031-05-01', 'descripcion' => 'Día del Trabajo', 'activo' => '1'])
+        ->assertCreated()->assertJsonStructure(['message']);
+    $this->postJson(route('panel.feriados.store'), ['fecha' => '2031-05-01', 'descripcion' => 'Repetido'])
+        ->assertUnprocessable()->assertJsonValidationErrors('fecha');
+
+    $feriado = Feriado::firstOrFail();
+    $this->putJson(route('panel.feriados.update', $feriado), ['fecha' => '2031-05-01', 'descripcion' => 'Día del Trabajo 2', 'activo' => '1'])->assertOk();
+    expect($feriado->fresh()->descripcion)->toBe('Día del Trabajo 2');
+
+    $this->patchJson(route('panel.feriados.estado', $feriado))->assertOk()->assertJson(['activo' => false]);
+    $this->getJson(route('panel.feriados.index', ['anio' => 0]))->assertOk()
+        ->assertJsonPath('resumen.total', 1)
+        ->assertJsonPath('resumen.activos', 0);
+
+    $this->deleteJson(route('panel.feriados.destroy', $feriado))->assertOk()->assertJsonStructure(['message']);
+    $this->assertModelMissing($feriado);
 });

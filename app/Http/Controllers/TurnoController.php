@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Turno;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -13,23 +14,47 @@ use Illuminate\View\View;
 
 class TurnoController extends Controller
 {
+    use RespondeTabla;
+
     /**
-     * Display a listing of the resource.
+     * Listado para DataTables: la página carga vacía y la tabla pide los datos en JSON.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $busqueda = trim((string) $request->query('q'));
+        if ($request->expectsJson()) {
+            return response()->json(['data' => Turno::orderBy('hora_inicio')->get()->map(function (Turno $turno): array {
+                $inicio = substr($turno->hora_inicio, 0, 5);
+                $fin = substr($turno->hora_fin, 0, 5);
 
-        $turnos = Turno::query()
-            ->when($busqueda !== '', fn ($query) => $query->where('nombre', 'like', "%{$busqueda}%"))
-            ->orderBy('hora_inicio')
-            ->paginate(10)
-            ->withQueryString();
+                return [
+                    'id' => $turno->id,
+                    'nombre' => $turno->nombre,
+                    'hora_inicio' => $inicio,
+                    'hora_fin' => $fin,
+                    'horario' => $inicio.' - '.$fin,
+                    'descripcion' => $turno->descripcion ?? '',
+                    'descripcion_texto' => $turno->descripcion ?? 'Sin descripción',
+                    'creado_en' => optional($turno->creado_en)->format('d/m/Y H:i') ?? '—',
+                    'actualizado_en' => optional($turno->actualizado_en)->format('d/m/Y H:i') ?? '—',
+                    'actualizar_url' => route('panel.turnos.update', $turno),
+                    'eliminar_url' => route('panel.turnos.destroy', $turno),
+                ];
+            })]);
+        }
 
-        return view('panel.turnos.Index', [
-            'turnos' => $turnos,
-            'busqueda' => $busqueda,
-        ]);
+        return view('panel.turnos.Index');
+    }
+
+    /**
+     * Igual que responderPanel, pero el JSON trae también "mensaje" y "turno" (claves que usaba esta pantalla antes).
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    private function responderTurno(Request $request, string $mensaje, ?string $ruta = null, int $estado = 200, array $extra = []): RedirectResponse|JsonResponse
+    {
+        return $request->expectsJson()
+            ? response()->json(['message' => $mensaje, 'mensaje' => $mensaje, ...$extra], $estado)
+            : $this->responderPanel($request, $mensaje, $ruta, $estado);
     }
 
     /**
@@ -50,14 +75,7 @@ class TurnoController extends Controller
 
         $turno = Turno::create($datos);
 
-        if ($request->wantsJson()) {
-            return response()->json([
-                'mensaje' => 'Turno registrado correctamente.',
-                'turno' => $turno,
-            ], 201);
-        }
-
-        return redirect()->route('panel.turnos.index')->with('exito', 'Turno registrado correctamente.');
+        return $this->responderTurno($request, 'Turno registrado correctamente.', 'panel.turnos.index', 201, ['turno' => $turno]);
     }
 
     /**
@@ -90,14 +108,7 @@ class TurnoController extends Controller
 
         $turno->update($datos);
 
-        if ($request->wantsJson()) {
-            return response()->json([
-                'mensaje' => 'Turno actualizado correctamente.',
-                'turno' => $turno,
-            ]);
-        }
-
-        return redirect()->route('panel.turnos.index')->with('exito', 'Turno actualizado correctamente.');
+        return $this->responderTurno($request, 'Turno actualizado correctamente.', 'panel.turnos.index', 200, ['turno' => $turno]);
     }
 
     /**
@@ -106,24 +117,14 @@ class TurnoController extends Controller
     public function destroy(Request $request, Turno $turno): RedirectResponse|JsonResponse
     {
         if ($turno->programaciones()->exists()) {
-            if ($request->wantsJson()) {
-                return response()->json([
-                    'error' => 'No se puede eliminar un turno que tiene programaciones asociadas.',
-                ], 422);
-            }
-
-            return back()->with('error', 'No se puede eliminar un turno que tiene programaciones asociadas.');
+            return $this->responderTurno($request, 'No se puede eliminar un turno que tiene programaciones asociadas.', null, 422, [
+                'error' => 'No se puede eliminar un turno que tiene programaciones asociadas.',
+            ]);
         }
 
         $turno->delete();
 
-        if ($request->wantsJson()) {
-            return response()->json([
-                'mensaje' => 'Turno eliminado correctamente.',
-            ]);
-        }
-
-        return redirect()->route('panel.turnos.index')->with('exito', 'Turno eliminado correctamente.');
+        return $this->responderTurno($request, 'Turno eliminado correctamente.', 'panel.turnos.index');
     }
 
     /**

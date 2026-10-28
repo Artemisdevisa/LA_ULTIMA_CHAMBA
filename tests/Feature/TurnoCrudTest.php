@@ -19,21 +19,39 @@ it('muestra el listado de turnos', function () {
         'hora_fin' => '15:00:00',
     ]);
 
-    $this->get(route('panel.turnos.index'))
+    $this->get(route('panel.turnos.index'))->assertOk()->assertSee('tablaTurnos');
+
+    $this->getJson(route('panel.turnos.index'))
         ->assertOk()
-        ->assertSee('Turno Mañana')
-        ->assertSee('07:00')
-        ->assertSee('15:00');
+        ->assertJsonPath('data.0.nombre', 'Turno Mañana')
+        ->assertJsonPath('data.0.hora_inicio', '07:00')
+        ->assertJsonPath('data.0.hora_fin', '15:00')
+        ->assertJsonStructure(['data' => [['id', 'horario', 'actualizar_url', 'eliminar_url']]]);
 });
 
-it('permite buscar turnos por nombre', function () {
-    Turno::create(['nombre' => 'Turno Matutino', 'hora_inicio' => '06:00:00', 'hora_fin' => '14:00:00']);
+it('la tabla de turnos trae todos los turnos ordenados por hora de inicio (la búsqueda se hace en el navegador)', function () {
     Turno::create(['nombre' => 'Turno Nocturno', 'hora_inicio' => '22:00:00', 'hora_fin' => '06:00:00']);
+    Turno::create(['nombre' => 'Turno Matutino', 'hora_inicio' => '06:00:00', 'hora_fin' => '14:00:00']);
 
-    $this->get(route('panel.turnos.index', ['q' => 'Matutino']))
+    $this->getJson(route('panel.turnos.index'))
         ->assertOk()
-        ->assertSee('Turno Matutino')
-        ->assertDontSee('Turno Nocturno');
+        ->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.0.nombre', 'Turno Matutino')
+        ->assertJsonPath('data.1.nombre', 'Turno Nocturno');
+});
+
+it('guarda, actualiza y elimina turnos por JSON, y devuelve los errores como JSON', function () {
+    $datos = ['nombre' => 'Turno JSON', 'hora_inicio' => '08:00', 'hora_fin' => '12:00'];
+
+    $this->postJson(route('panel.turnos.store'), $datos)->assertCreated()->assertJsonStructure(['message', 'mensaje', 'turno']);
+    $this->postJson(route('panel.turnos.store'), $datos)->assertUnprocessable()->assertJsonValidationErrors('nombre');
+
+    $turno = Turno::firstWhere('nombre', 'Turno JSON');
+    $this->putJson(route('panel.turnos.update', $turno), [...$datos, 'nombre' => 'Turno JSON 2'])->assertOk();
+    expect($turno->fresh()->nombre)->toBe('Turno JSON 2');
+
+    $this->deleteJson(route('panel.turnos.destroy', $turno))->assertOk()->assertJsonStructure(['message']);
+    $this->assertModelMissing($turno);
 });
 
 it('registra un nuevo turno correctamente', function () {
