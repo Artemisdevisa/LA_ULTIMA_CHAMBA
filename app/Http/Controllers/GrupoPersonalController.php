@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\GrupoPersonal;
 use App\Models\Personal;
 use App\Models\Programacion;
@@ -19,34 +20,60 @@ use Illuminate\View\View;
 
 class GrupoPersonalController extends Controller
 {
+    use RespondeTabla;
+
     /**
-     * Listado paginado con búsqueda por nombre del grupo, zona, vehículo o conductor.
+     * Listado para DataTables: la página carga vacía y la tabla pide los datos en JSON.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $busqueda = trim((string) $request->query('q'));
+        $grupos = GrupoPersonal::with(['turno', 'zona', 'vehiculo', 'conductor', 'ayudantes'])->latest('id')->get();
 
-        $grupos = GrupoPersonal::with(['turno', 'zona', 'vehiculo', 'conductor', 'ayudantes'])
-            ->when($busqueda !== '', fn ($consulta) => $consulta->where(function ($filtro) use ($busqueda) {
-                $filtro->where('nombre', 'like', "%{$busqueda}%")
-                    ->orWhereRelation('zona', 'nombre', 'like', "%{$busqueda}%")
-                    ->orWhereRelation('vehiculo', 'placa', 'like', "%{$busqueda}%")
-                    ->orWhereHas('conductor', fn ($conductor) => $conductor->buscar($busqueda));
-            }))
-            ->latest('id')
-            ->paginate(10)
-            ->withQueryString();
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $grupos->map(fn (GrupoPersonal $grupo): array => $this->filaParaTabla($grupo))]);
+        }
 
-        // Zonas y vehículos: lo disponible, más lo que ya usan los grupos de la página, para que al
-        // editar no desaparezca un recurso que se desactivó después.
+        // Zonas y vehículos: lo disponible, más lo que ya usan los grupos, para que al editar no
+        // desaparezca un recurso que se desactivó después.
         return view('panel.grupos.Index', [
-            'grupos' => $grupos,
-            'busqueda' => $busqueda,
             'turnos' => Turno::orderBy('hora_inicio')->get(),
             'zonas' => Zona::where('estado', true)->orWhereIn('id', $grupos->pluck('zona_id'))->orderBy('nombre')->get(),
             'vehiculos' => Vehiculo::with('modelo')->where('estado', true)->orWhereIn('id', $grupos->pluck('vehiculo_id'))->orderBy('placa')->get(),
             'dias' => Programacion::DIAS_SEMANA,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function filaParaTabla(GrupoPersonal $grupo): array
+    {
+        return [
+            'id' => $grupo->id,
+            'nombre' => $grupo->nombre,
+            'turno_id' => $grupo->turno_id,
+            'zona_id' => $grupo->zona_id,
+            'vehiculo_id' => $grupo->vehiculo_id,
+            'conductor_id' => $grupo->conductor_id,
+            'dias_semana' => $grupo->dias_semana,
+            'ayudantes' => $grupo->ayudantes->pluck('id')->all(),
+            'turno' => $grupo->turno->nombre,
+            'turno_horario' => substr($grupo->turno->hora_inicio, 0, 5).'-'.substr($grupo->turno->hora_fin, 0, 5),
+            'zona' => $grupo->zona->nombre,
+            'vehiculo' => $grupo->vehiculo->placa,
+            'conductor' => $grupo->conductor->nombre_legible,
+            'ayudantes_nombres' => $grupo->ayudantes->map(fn (Personal $ayudante) => $ayudante->nombre_legible)->all(),
+            'dias_texto' => implode(' ', (array) $grupo->dias_semana),
+            'estado' => (bool) $grupo->activo,
+            'creado' => [
+                'mostrar' => ($grupo->created_at?->format('d/m/Y') ?? '—').' '.($grupo->created_at?->format('H:i') ?? ''),
+                'ordenar' => $grupo->created_at?->getTimestamp() ?? 0,
+            ],
+            'actualizar_url' => route('panel.grupos-personal.update', $grupo),
+            'eliminar_url' => route('panel.grupos-personal.destroy', $grupo),
+            'estado_url' => route('panel.grupos-personal.estado', $grupo),
+            'historial_url' => route('panel.grupos-personal.historial', $grupo),
+        ];
     }
 
     /**
@@ -87,7 +114,7 @@ class GrupoPersonalController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $datos = $this->validar($request);
         $ayudantes = $datos['ayudantes'];
@@ -99,10 +126,10 @@ class GrupoPersonalController extends Controller
             $grupo->registrarHistorial('creado', null, Programacion::diferencias([], $grupo->resumenParaHistorial()));
         });
 
-        return redirect()->route('panel.grupos-personal.index')->with('exito', 'Grupo de personal registrado correctamente.');
+        return $this->responderPanel($request, 'Grupo de personal registrado correctamente.', 'panel.grupos-personal.index', 201);
     }
 
-    public function update(Request $request, GrupoPersonal $grupoPersonal): RedirectResponse
+    public function update(Request $request, GrupoPersonal $grupoPersonal): RedirectResponse|JsonResponse
     {
         $motivo = $request->validate([
             'motivo' => ['nullable', Rule::in(GrupoPersonal::MOTIVOS_DE_CAMBIO)],
@@ -141,7 +168,7 @@ class GrupoPersonalController extends Controller
             $grupoPersonal->registrarHistorial('modificado', $detalle, $cambios);
         });
 
-        return redirect()->route('panel.grupos-personal.index')->with('exito', 'Grupo de personal actualizado correctamente.');
+        return $this->responderPanel($request, 'Grupo de personal actualizado correctamente.', 'panel.grupos-personal.index');
     }
 
     /**
@@ -182,27 +209,25 @@ class GrupoPersonalController extends Controller
                     ->implode(', ');
                 $mensaje = "No se puede activar: {$detalle} ya está en otro grupo activo del mismo turno con días en común.";
 
-                return $request->wantsJson()
-                    ? response()->json(['message' => $mensaje], 422)
-                    : back()->with('error', $mensaje);
+                return $this->responderPanel($request, $mensaje, null, 422);
             }
         }
 
         $grupoPersonal->update(['activo' => ! $grupoPersonal->activo]);
         $grupoPersonal->registrarHistorial($grupoPersonal->activo ? 'activado' : 'desactivado');
 
-        if ($request->wantsJson()) {
-            return response()->json(['activo' => $grupoPersonal->activo]);
-        }
+        $mensaje = $grupoPersonal->activo ? 'Grupo activado correctamente.' : 'Grupo desactivado correctamente.';
 
-        return back()->with('exito', $grupoPersonal->activo ? 'Grupo activado correctamente.' : 'Grupo desactivado correctamente.');
+        return $request->expectsJson()
+            ? response()->json(['message' => $mensaje, 'activo' => $grupoPersonal->activo])
+            : $this->responderPanel($request, $mensaje);
     }
 
-    public function destroy(GrupoPersonal $grupoPersonal): RedirectResponse
+    public function destroy(Request $request, GrupoPersonal $grupoPersonal): RedirectResponse|JsonResponse
     {
         $grupoPersonal->delete();
 
-        return redirect()->route('panel.grupos-personal.index')->with('exito', 'Grupo de personal eliminado correctamente.');
+        return $this->responderPanel($request, 'Grupo de personal eliminado correctamente.', 'panel.grupos-personal.index');
     }
 
     /**

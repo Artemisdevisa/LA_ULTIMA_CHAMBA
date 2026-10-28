@@ -58,24 +58,30 @@ function datosDeGrupo(array $sobrescribir = []): array
 it('muestra el listado de grupos con sus datos', function () {
     $grupo = GrupoPersonal::factory()->create(['nombre' => 'Grupo Visible']);
 
-    $this->get(route('panel.grupos-personal.index'))
+    $this->get(route('panel.grupos-personal.index'))->assertOk()->assertSee('tablaGrupos');
+
+    $this->getJson(route('panel.grupos-personal.index'))
         ->assertOk()
-        ->assertSee('Grupo Visible')
-        ->assertSee($grupo->vehiculo->placa)
-        ->assertSee($grupo->conductor->nombre_legible)
-        ->assertSee($grupo->ayudantes->first()->nombre_legible);
+        ->assertJsonPath('data.0.nombre', 'Grupo Visible')
+        ->assertJsonPath('data.0.vehiculo', $grupo->vehiculo->placa)
+        ->assertJsonPath('data.0.conductor', $grupo->conductor->nombre_legible)
+        ->assertJsonPath('data.0.ayudantes_nombres.0', $grupo->ayudantes->first()->nombre_legible)
+        ->assertJsonStructure(['data' => [['actualizar_url', 'eliminar_url', 'estado_url', 'historial_url', 'creado' => ['mostrar', 'ordenar']]]]);
 });
 
 it('muestra la pantalla aunque no haya grupos', function () {
-    $this->get(route('panel.grupos-personal.index'))->assertOk()->assertSee('No hay grupos de personal registrados');
+    $this->get(route('panel.grupos-personal.index'))->assertOk()->assertSee('tablaGrupos');
+    $this->getJson(route('panel.grupos-personal.index'))->assertOk()->assertJsonCount(0, 'data');
 });
 
-it('busca por nombre, zona, placa o conductor', function () {
+it('la tabla trae todos los grupos (la búsqueda por nombre, zona, placa o conductor se hace en el navegador)', function () {
     GrupoPersonal::factory()->create(['nombre' => 'Grupo Alfa']);
     GrupoPersonal::factory()->create(['nombre' => 'Grupo Beta']);
 
-    $this->get(route('panel.grupos-personal.index', ['q' => 'Alfa']))
-        ->assertSee('Grupo Alfa')->assertDontSee('Grupo Beta');
+    $respuesta = $this->getJson(route('panel.grupos-personal.index'))->assertOk()->assertJsonCount(2, 'data');
+
+    expect(collect($respuesta->json('data'))->pluck('nombre')->all())->toContain('Grupo Alfa', 'Grupo Beta')
+        ->and($respuesta->json('data.0'))->toHaveKeys(['zona', 'vehiculo', 'conductor']);
 });
 
 it('ofrece el acceso a grupos desde la pantalla de programación', function () {
@@ -230,22 +236,22 @@ it('elimina un grupo junto con su lista de ayudantes', function () {
     $this->assertDatabaseEmpty('ayudante_grupo_personal');
 });
 
-it('muestra al conductor y a cada ayudante por separado, con su cantidad y sin la coma de "Apellidos, Nombres"', function () {
+it('manda al conductor y a cada ayudante por separado, con su cantidad y sin la coma de "Apellidos, Nombres"', function () {
     $grupo = GrupoPersonal::factory()->create();
     $grupo->ayudantes()->attach(personaDeGrupo('Ayudante', ['nombres' => 'Rosa Elena', 'apellido_paterno' => 'Flores', 'apellido_materno' => 'Ramírez'])->id);
     $grupo->conductor->update(['nombres' => 'Segundo Manuel', 'apellido_paterno' => 'Huamán', 'apellido_materno' => 'Fernández']);
 
-    $respuesta = $this->get(route('panel.grupos-personal.index'))->assertOk();
+    $fila = $this->getJson(route('panel.grupos-personal.index'))->assertOk()->json('data.0');
 
-    $respuesta->assertSee('2 ayudantes')
-        ->assertSee('Rosa Elena Flores Ramírez')
-        ->assertSee('Segundo Manuel Huamán Fernández');
+    expect($fila['ayudantes_nombres'])->toHaveCount(2)->toContain('Rosa Elena Flores Ramírez')
+        ->and($fila['conductor'])->toBe('Segundo Manuel Huamán Fernández');
 });
 
-it('usa el singular cuando el grupo tiene un solo ayudante', function () {
+it('la pantalla usa el singular cuando el grupo tiene un solo ayudante', function () {
     GrupoPersonal::factory()->create();
 
-    $this->get(route('panel.grupos-personal.index'))->assertOk()->assertSee('1 ayudante')->assertDontSee('1 ayudantes');
+    $this->getJson(route('panel.grupos-personal.index'))->assertOk()->assertJsonCount(1, 'data.0.ayudantes_nombres');
+    $this->get(route('panel.grupos-personal.index'))->assertOk()->assertSee("'ayudante' : 'ayudantes'", false);
 });
 
 it('arma el nombre legible sin coma y aguanta apellidos vacíos', function () {
@@ -428,12 +434,27 @@ it('un grupo nuevo nace activo y la lista muestra su estado y su fecha de creaci
 
     expect($grupo->activo)->toBeTrue();
 
-    $this->get(route('panel.grupos-personal.index'))
+    $this->get(route('panel.grupos-personal.index'))->assertOk()->assertSee('Estado')->assertSee('Creado');
+
+    $this->getJson(route('panel.grupos-personal.index'))
         ->assertOk()
-        ->assertSee('Estado')
-        ->assertSee('Creado')
-        ->assertSee('Activo')
-        ->assertSee($grupo->created_at->format('d/m/Y'));
+        ->assertJsonPath('data.0.estado', true)
+        ->assertJsonPath('data.0.creado.mostrar', $grupo->created_at->format('d/m/Y').' '.$grupo->created_at->format('H:i'));
+});
+
+it('guarda, actualiza, cambia el estado y elimina grupos por JSON, y devuelve los errores como JSON', function () {
+    $this->postJson(route('panel.grupos-personal.store'), datosDeGrupo())->assertCreated()->assertJsonStructure(['message']);
+    $this->postJson(route('panel.grupos-personal.store'), ['nombre' => 'x'])->assertUnprocessable()->assertJsonValidationErrors(['turno_id', 'conductor_id']);
+
+    $grupo = GrupoPersonal::firstOrFail();
+
+    $this->putJson(route('panel.grupos-personal.update', $grupo), datosDeGrupo(['nombre' => 'Renombrado']))
+        ->assertUnprocessable()->assertJsonValidationErrors('motivo');
+    $this->putJson(route('panel.grupos-personal.update', $grupo), datosDeGrupo(['nombre' => 'Renombrado', 'motivo' => 'Ajuste operativo']))->assertOk();
+
+    $this->patchJson(route('panel.grupos-personal.estado', $grupo))->assertOk()->assertJson(['activo' => false])->assertJsonStructure(['message']);
+    $this->deleteJson(route('panel.grupos-personal.destroy', $grupo))->assertOk()->assertJsonStructure(['message']);
+    $this->assertModelMissing($grupo);
 });
 
 it('alterna el estado del grupo', function () {

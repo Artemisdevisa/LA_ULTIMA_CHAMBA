@@ -8,38 +8,21 @@
     @include('panel.personal._estilos')
 @endpush
 
+@include('panel.vehiculos._DataTables')
+
 @section('content')
-
-    @include('panel.personal._alertas')
-
-    {{-- ============ BARRA DE ACCIONES ============ --}}
-    <div class="tarjeta shadow-sm p-3 mb-4">
-        <div class="row g-2 align-items-center">
-            <div class="col-12 col-lg-5">
-                <form method="GET" action="{{ route('panel.grupos-personal.index') }}">
-                    <div class="input-group">
-                        <span class="input-group-text bg-white"><i class="bi bi-search texto-suave"></i></span>
-                        <input type="text" name="q" value="{{ $busqueda }}" class="form-control border-start-0 ps-0"
-                               placeholder="Buscar por grupo, zona, placa o conductor">
-                    </div>
-                </form>
-            </div>
-
-            <div class="col-12 col-lg d-flex flex-wrap gap-2 justify-content-lg-end">
-                <a href="{{ route('panel.programaciones.index') }}" class="btn btn-outline-neutro">
-                    <i class="bi bi-arrow-left me-1"></i> Volver a Programación
-                </a>
-                <button type="button" class="btn btn-verde" data-crear="modalGrupo">
-                    <i class="bi bi-plus-lg me-1"></i> Nuevo Grupo
-                </button>
-            </div>
-        </div>
+    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-end">
+        <a href="{{ route('panel.programaciones.index') }}" class="btn btn-outline-neutro">
+            <i class="bi bi-arrow-left me-1"></i> Volver a Programación
+        </a>
+        <button type="button" class="btn btn-verde" id="btnNuevoGrupo">
+            <i class="bi bi-plus-lg me-1"></i> Nuevo Grupo
+        </button>
     </div>
 
-    {{-- ============ TABLA DE GRUPOS ============ --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table class="table table-hover tabla-panel align-middle">
+            <table id="tablaGrupos" class="table table-hover tabla-vehiculos align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">Grupo</th>
@@ -51,236 +34,15 @@
                         <th scope="col">Ayudantes</th>
                         <th scope="col">Estado</th>
                         <th scope="col">Creado</th>
-                        <th scope="col" class="text-end">Acciones</th>
+                        <th scope="col">Acciones</th>
                     </tr>
                 </thead>
-                <tbody>
-                    @forelse ($grupos as $grupo)
-                        <tr>
-                            <td class="fw-bold">{{ $grupo->nombre }}</td>
-                            <td>
-                                <span class="etiqueta etiqueta-azul">
-                                    {{ $grupo->turno->nombre }}
-                                    <small>({{ substr($grupo->turno->hora_inicio, 0, 5) }}-{{ substr($grupo->turno->hora_fin, 0, 5) }})</small>
-                                </span>
-                            </td>
-                            <td>{{ $grupo->zona->nombre }}</td>
-                            <td>{{ $grupo->vehiculo->placa }}</td>
-                            <td>
-                                @foreach ($grupo->dias_semana as $dia)
-                                    <span class="badge bg-light text-dark border">{{ mb_substr($dia, 0, 3) }}</span>
-                                @endforeach
-                            </td>
-                            <td>
-                                <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle fs-6 fw-semibold text-start text-wrap">
-                                    <i class="bi bi-person-badge me-1"></i>{{ $grupo->conductor->nombre_legible }}
-                                </span>
-                            </td>
-                            <td>
-                                <div class="small texto-suave mb-1">
-                                    {{ $grupo->ayudantes->count() }} {{ $grupo->ayudantes->count() === 1 ? 'ayudante' : 'ayudantes' }}
-                                </div>
-                                <div class="d-flex flex-column align-items-start gap-1">
-                                    @foreach ($grupo->ayudantes as $ayudante)
-                                        <span class="badge bg-light text-dark border fw-normal text-start text-wrap">
-                                            <i class="bi bi-person me-1"></i>{{ $ayudante->nombre_legible }}
-                                        </span>
-                                    @endforeach
-                                </div>
-                            </td>
-                            <td>
-                                <x-badge-estado :ruta="route('panel.grupos-personal.estado', $grupo)" :activo="$grupo->activo" />
-                            </td>
-                            <td class="small">
-                                {{ $grupo->created_at?->format('d/m/Y') ?? '—' }}
-                                <div class="texto-suave">{{ $grupo->created_at?->format('H:i') }}</div>
-                            </td>
-                            <td>
-                                <div class="d-flex gap-2 justify-content-end">
-                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-historial"
-                                            title="Ver historial de cambios"
-                                            data-url="{{ route('panel.grupos-personal.historial', $grupo) }}"
-                                            data-titulo="{{ $grupo->nombre }}">
-                                        <i class="bi bi-clock-history"></i>
-                                    </button>
-
-                                    <x-boton-editar modal="modalGrupo" :registro="[
-                                        'id' => $grupo->id,
-                                        'nombre' => $grupo->nombre,
-                                        'turno_id' => $grupo->turno_id,
-                                        'zona_id' => $grupo->zona_id,
-                                        'vehiculo_id' => $grupo->vehiculo_id,
-                                        'conductor_id' => $grupo->conductor_id,
-                                        'dias_semana' => $grupo->dias_semana,
-                                        'ayudantes' => $grupo->ayudantes->pluck('id'),
-                                    ]" />
-
-                                    <x-boton-eliminar :ruta="route('panel.grupos-personal.destroy', $grupo)"
-                                                      :nombre="$grupo->nombre" />
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="10" class="text-center texto-suave py-4">No hay grupos de personal registrados.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
+                <tbody></tbody>
             </table>
         </div>
     </div>
 
-    @if ($grupos->hasPages())
-        <div class="mt-4">
-            {{ $grupos->links() }}
-        </div>
-    @endif
-
-    {{-- Modal para crear y editar grupo: primero turno, vehículo y días; el personal se elige después, entre los disponibles --}}
-    <x-modal-crear-editar id="modalGrupo" titulo="Nuevo Grupo de Personal" titulo-editar="Editar Grupo de Personal"
-                          tamano="modal-lg"
-                          :accion="route('panel.grupos-personal.store')"
-                          :base="route('panel.grupos-personal.index')">
-
-        <div class="row g-3">
-            <div class="col-12 col-md-6">
-                <label for="nombre" class="form-label">Nombre del Grupo <span class="text-danger">*</span></label>
-                <input type="text" class="form-control @error('nombre') is-invalid @enderror"
-                       id="nombre" name="nombre" maxlength="100" value="{{ old('nombre') }}"
-                       placeholder="Ej. Grupo Norte - Mañana" required>
-                @error('nombre')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12 col-md-6">
-                <label for="turno_id" class="form-label">Turno <span class="text-danger">*</span></label>
-                <select name="turno_id" id="turno_id" class="form-select @error('turno_id') is-invalid @enderror" required>
-                    <option value="">Seleccione un turno</option>
-                    @foreach ($turnos as $turno)
-                        <option value="{{ $turno->id }}" @selected(old('turno_id') == $turno->id)>
-                            {{ $turno->nombre }} ({{ substr($turno->hora_inicio, 0, 5) }} - {{ substr($turno->hora_fin, 0, 5) }})
-                        </option>
-                    @endforeach
-                </select>
-                @error('turno_id')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12 col-md-6">
-                <label for="zona_id" class="form-label">Zona <span class="text-danger">*</span></label>
-                <select name="zona_id" id="zona_id" class="form-select @error('zona_id') is-invalid @enderror" required>
-                    <option value="">Seleccione una zona</option>
-                    @foreach ($zonas as $zona)
-                        <option value="{{ $zona->id }}" @selected(old('zona_id') == $zona->id)>
-                            {{ $zona->nombre }}{{ $zona->estado ? '' : ' (inactiva)' }}
-                        </option>
-                    @endforeach
-                </select>
-                @error('zona_id')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12 col-md-6">
-                <label for="vehiculo_id" class="form-label">Vehículo <span class="text-danger">*</span></label>
-                <select name="vehiculo_id" id="vehiculo_id" class="form-select @error('vehiculo_id') is-invalid @enderror" required>
-                    <option value="">Seleccione un vehículo</option>
-                    @foreach ($vehiculos as $vehiculo)
-                        <option value="{{ $vehiculo->id }}" data-capacidad="{{ $vehiculo->capacidad_ocupantes }}"
-                                @selected(old('vehiculo_id') == $vehiculo->id)>
-                            {{ $vehiculo->placa }}@if ($vehiculo->modelo) - {{ $vehiculo->modelo->nombre }}@endif
-                            (Capacidad: {{ $vehiculo->capacidad_ocupantes }}){{ $vehiculo->estado ? '' : ' (inactivo)' }}
-                        </option>
-                    @endforeach
-                </select>
-                <div class="form-text fw-semibold text-primary" id="capacidadVehiculo"></div>
-                @error('vehiculo_id')
-                    <div class="invalid-feedback">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12">
-                <label class="form-label d-block fw-semibold">Días de trabajo <span class="text-danger">*</span></label>
-                <div class="d-flex flex-wrap gap-3 p-2 bg-light rounded border">
-                    @foreach ($dias as $dia)
-                        <div class="form-check">
-                            <input class="form-check-input check-dia" type="checkbox" name="dias_semana[]"
-                                   value="{{ $dia }}" id="grupo_dia_{{ $dia }}"
-                                   @checked(in_array($dia, (array) old('dias_semana', [])))>
-                            <label class="form-check-label fw-semibold small" for="grupo_dia_{{ $dia }}">{{ $dia }}</label>
-                        </div>
-                    @endforeach
-                </div>
-                <div class="form-text">Selecciona los días de trabajo del grupo: con eso se muestra el personal disponible.</div>
-                @error('dias_semana')
-                    <div class="text-danger small mt-1">{{ $message }}</div>
-                @enderror
-                @error('dias_semana.*')
-                    <div class="text-danger small mt-1">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12"><hr class="my-1"></div>
-
-            <div class="col-12">
-                <div class="small texto-suave" id="avisoPersonal">Elige el turno y al menos un día para ver el personal disponible.</div>
-            </div>
-
-            <div class="col-12">
-                <label class="form-label fw-semibold">Conductor <span class="text-danger">*</span></label>
-                <div id="zonaConductor"></div>
-                @error('conductor_id')
-                    <div class="text-danger small mt-1">{{ $message }}</div>
-                @enderror
-            </div>
-
-            <div class="col-12">
-                <label class="form-label fw-semibold">Ayudantes <span class="text-danger">*</span></label>
-                <div id="zonaAyudantes"></div>
-                <div class="form-text" id="resumenCapacidad">Selecciona al menos un ayudante.</div>
-                @error('ayudantes')
-                    <div class="text-danger small mt-1">{{ $message }}</div>
-                @enderror
-                @error('ayudantes.*')
-                    <div class="text-danger small mt-1">{{ $message }}</div>
-                @enderror
-            </div>
-
-            {{-- Solo al editar: por qué se cambia el grupo (queda en su historial) --}}
-            <div class="col-12 d-none" id="seccionMotivo">
-                <div class="p-3 rounded border bg-light">
-                    <div class="fw-semibold mb-2"><i class="bi bi-chat-left-text me-1"></i>Motivo del cambio</div>
-                    <div class="row g-2">
-                        <div class="col-12 col-md-5">
-                            <label for="motivo" class="form-label small mb-1">Motivo <span class="text-danger">*</span></label>
-                            <select class="form-select @error('motivo') is-invalid @enderror" id="motivo" name="motivo">
-                                <option value="">-- Elige el motivo --</option>
-                                @foreach (\App\Models\GrupoPersonal::MOTIVOS_DE_CAMBIO as $motivoDeCambio)
-                                    <option value="{{ $motivoDeCambio }}" @selected(old('motivo') === $motivoDeCambio)>{{ $motivoDeCambio }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-12 col-md-7">
-                            <label for="motivo_detalle" class="form-label small mb-1">Detalle <span class="texto-suave">(obligatorio si eliges «Otro»)</span></label>
-                            <input type="text" class="form-control @error('motivo_detalle') is-invalid @enderror" id="motivo_detalle"
-                                   name="motivo_detalle" maxlength="200" value="{{ old('motivo_detalle') }}"
-                                   placeholder="Ej.: el vehículo entra a mantenimiento por dos semanas">
-                        </div>
-                    </div>
-                    <div class="form-text">Obligatorio si cambias algo del grupo (turno, vehículo, zona, días o personal). Queda en el historial.</div>
-                    @error('motivo')
-                        <div class="text-danger small mt-1">{{ $message }}</div>
-                    @enderror
-                    @error('motivo_detalle')
-                        <div class="text-danger small mt-1">{{ $message }}</div>
-                    @enderror
-                </div>
-            </div>
-        </div>
-
-    </x-modal-crear-editar>
+    @include('panel.grupos._Modal')
 
     {{-- ============ MODAL HISTORIAL DE CAMBIOS ============ --}}
     <div class="modal fade" id="modalHistorial" tabindex="-1" aria-hidden="true">
@@ -295,13 +57,14 @@
         </div>
     </div>
 
+
 @endsection
 
 @push('scripts')
     <script>
         (() => {
             const modal = document.getElementById('modalGrupo');
-            const formulario = modal.querySelector('form');
+            const formulario = document.getElementById('formularioGrupo');
             const selectTurno = modal.querySelector('#turno_id');
             const selectVehiculo = modal.querySelector('#vehiculo_id');
             const zonaConductor = modal.querySelector('#zonaConductor');
@@ -645,30 +408,27 @@
                 }
             });
 
-            // El modal genérico no rellena grupos de casillas ni estos buscadores: los días se marcan aquí, ya sea al crear
-            // (vacíos) o al editar (los del registro), y con ellos se carga el personal disponible. El setTimeout deja que el modal termine antes.
-            document.addEventListener('click', (evento) => {
-                const boton = evento.target.closest('[data-crear="modalGrupo"], [data-editar="modalGrupo"]');
-                if (!boton) return;
-
-                const registro = boton.dataset.registro ? JSON.parse(boton.dataset.registro) : {};
-                setTimeout(() => {
-                    modal.querySelectorAll('.check-dia').forEach((c) => { c.checked = (registro.dias_semana ?? []).includes(c.value); });
-                    selectorConductor.poner(null);
-                    reconstruirCamposDeAyudantes([]);
-                    seleccion = { conductor: registro.conductor_id ?? null, ayudantes: (registro.ayudantes ?? []).map(Number) };
-                    mostrarCapacidadDelVehiculo();
-                    cargarDisponibles();
-                }, 0);
-            });
+            // Al abrir el modal (nuevo o editar) se marcan los días del grupo, se limpian los buscadores y se carga el personal disponible.
+            function alAbrirGrupo(fila) {
+                const registro = fila ?? {};
+                modal.querySelectorAll('.check-dia').forEach((c) => { c.checked = (registro.dias_semana ?? []).includes(c.value); });
+                selectorConductor.poner(null);
+                reconstruirCamposDeAyudantes([]);
+                seleccion = { conductor: registro.conductor_id ?? null, ayudantes: (registro.ayudantes ?? []).map(Number) };
+                mostrarCapacidadDelVehiculo();
+                mostrarSeccionMotivo();
+                cargarDisponibles();
+            }
 
             // Sin conductor o sin ayudantes no se envía el formulario
             formulario.addEventListener('submit', (evento) => {
                 if (selectorConductor.valor() === null) {
                     evento.preventDefault();
+                    evento.stopImmediatePropagation();
                     texto(aviso, 'Elige un conductor.', 'text-danger');
                 } else if (ayudantesElegidos().length === 0) {
                     evento.preventDefault();
+                    evento.stopImmediatePropagation();
                     texto(aviso, 'Elige al menos un ayudante.', 'text-danger');
                 }
             });
@@ -680,17 +440,57 @@
                 const editando = (formulario.elements['registro_id']?.value ?? '') !== '';
                 document.getElementById('seccionMotivo').classList.toggle('d-none', !editando);
             }
-            modal.addEventListener('show.bs.modal', mostrarSeccionMotivo);
             // Si el modal se reabrió por errores, ya se mostró antes de este script
             mostrarSeccionMotivo();
 
             // Si el formulario volvió con errores, se repite la consulta con lo que ya estaba escrito
-            if (modal.dataset.reabrir === '1') {
+            if (@json($errors->any())) {
                 reconstruirCamposDeAyudantes([]);
                 cargarDisponibles();
             } else {
                 vaciarPersonal('Elige el turno y al menos un día para ver el personal disponible.');
             }
+
+            const T = TablasVehiculos;
+            const texto2 = DataTable.render.text();
+            const acciones = (_valor, tipo) => tipo === 'display' ? `<div class="d-flex gap-2 justify-content-end">
+                <button type="button" data-accion="historial" class="btn btn-sm btn-outline-oscuro" title="Ver historial de cambios" aria-label="Ver historial"><i class="bi bi-clock-history"></i></button>
+                <button type="button" data-accion="editar" class="btn btn-sm btn-outline-neutro" title="Editar" aria-label="Editar registro"><i class="bi bi-pencil"></i></button>
+                <button type="button" data-accion="eliminar" class="btn btn-sm btn-outline-rojo" title="Eliminar" aria-label="Eliminar registro"><i class="bi bi-trash"></i></button>
+            </div>` : '';
+
+            T.iniciar({
+                tabla: '#tablaGrupos', formulario: '#formularioGrupo', modal: '#modalGrupo',
+                botonNuevo: '#btnNuevoGrupo', campoId: 'registro_id',
+                ruta: @json(route('panel.grupos-personal.index')),
+                tituloNuevo: 'Nuevo Grupo de Personal', tituloEditar: 'Editar Grupo de Personal', tituloEliminar: '¿Eliminar grupo?',
+                erroresIniciales: @json($errors->all()),
+                orden: [[8, 'desc']],
+                columnas: [
+                    { data: 'nombre', render: texto2, className: 'fw-bold' },
+                    { data: 'turno', render: (valor, tipo, fila) => tipo === 'display'
+                        ? `<span class="etiqueta etiqueta-azul">${texto2.display(valor)} <small>(${fila.turno_horario})</small></span>` : valor },
+                    { data: 'zona', render: texto2 },
+                    { data: 'vehiculo', render: texto2 },
+                    { data: 'dias_semana', render: (valor, tipo, fila) => tipo === 'display'
+                        ? valor.map((dia) => `<span class="badge bg-light text-dark border">${dia.slice(0, 3)}</span>`).join(' ') : fila.dias_texto },
+                    { data: 'conductor', render: (valor, tipo) => tipo === 'display'
+                        ? `<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle fs-6 fw-semibold text-start text-wrap"><i class="bi bi-person-badge me-1"></i>${texto2.display(valor)}</span>` : valor },
+                    { data: 'ayudantes_nombres', render: (valor, tipo) => {
+                        if (tipo !== 'display') return valor.join(' ');
+                        const detalle = valor.map((nombre) => `<span class="badge bg-light text-dark border fw-normal text-start text-wrap"><i class="bi bi-person me-1"></i>${texto2.display(nombre)}</span>`).join('');
+                        return `<div class="small texto-suave mb-1">${valor.length} ${valor.length === 1 ? 'ayudante' : 'ayudantes'}</div><div class="d-flex flex-column align-items-start gap-1">${detalle}</div>`;
+                    } },
+                    { data: 'estado', render: T.estado },
+                    { data: 'creado', render: T.fecha, className: 'small text-nowrap' },
+                    { data: null, render: acciones, orderable: false, searchable: false },
+                ],
+                alAbrir: (fila) => alAbrirGrupo(fila),
+                alRestaurar: () => mostrarSeccionMotivo(),
+                alAccion: (accion, fila) => {
+                    if (accion === 'historial') window.mostrarHistorialGrupo(fila);
+                },
+            });
         })();
     </script>
 
@@ -743,17 +543,15 @@
                 return caja;
             }
 
-            document.addEventListener('click', async (evento) => {
-                const boton = evento.target.closest('.btn-historial');
-                if (!boton) return;
-
+            /** Abre el historial de cambios de un grupo (lo llama el botón del reloj de la tabla). */
+            window.mostrarHistorialGrupo = async (fila) => {
                 const contenido = document.getElementById('historial-contenido');
-                document.getElementById('historial-titulo').textContent = `· ${boton.dataset.titulo}`;
+                document.getElementById('historial-titulo').textContent = `· ${fila.nombre}`;
                 contenido.replaceChildren(linea('Cargando…', 'texto-suave'));
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('modalHistorial')).show();
 
                 try {
-                    const respuesta = await fetch(boton.dataset.url, { headers: { Accept: 'application/json' } });
+                    const respuesta = await fetch(fila.historial_url, { headers: { Accept: 'application/json' } });
                     if (!respuesta.ok) throw new Error();
                     const registros = await respuesta.json();
 
@@ -763,7 +561,7 @@
                 } catch (error) {
                     contenido.replaceChildren(linea('No se pudo cargar el historial.', 'text-danger'));
                 }
-            });
+            };
         })();
     </script>
 @endpush
