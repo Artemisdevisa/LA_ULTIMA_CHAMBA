@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\AsistenciaController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CambioController;
 use App\Http\Controllers\ColorVehiculoController;
 use App\Http\Controllers\ContratoController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartamentoController;
 use App\Http\Controllers\DistritoController;
 use App\Http\Controllers\FeriadoController;
@@ -12,6 +14,7 @@ use App\Http\Controllers\GrupoPersonalController;
 use App\Http\Controllers\ImagenVehiculoController;
 use App\Http\Controllers\MarcaController;
 use App\Http\Controllers\ModeloController;
+use App\Http\Controllers\MotivoCambioController;
 use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\ProgramacionController;
 use App\Http\Controllers\ProvinciaController;
@@ -37,7 +40,9 @@ Route::post('/marcar-asistencia', [AsistenciaController::class, 'marcar'])
     ->name('marcar-asistencia.store');
 
 Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanelWeb::class])->group(function () {
-    Route::view('/', 'PanelAdministracion')->name('dashboard');
+    Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard/personal-disponible/{programacion}', [DashboardController::class, 'personalDisponible'])->name('dashboard.personal-disponible');
+    Route::post('/dashboard/asignar-personal/{programacion}', [DashboardController::class, 'asignarPersonal'])->name('dashboard.asignar-personal');
 
     Route::prefix('vehiculos')->name('vehiculos.')->group(function () {
         Route::view('/', 'panel.vehiculos.Index')->name('index');
@@ -176,6 +181,19 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
         ->middleware('auth')
         ->parameters(['programaciones' => 'programacion']);
     Route::get('/programacion', fn () => redirect()->route('panel.programaciones.index'))->name('programacion');
+
+    Route::prefix('cambios')->name('cambios.')->group(function () {
+        Route::get('/historial', [CambioController::class, 'index'])->name('historial.index');
+        Route::get('/historial/{historial}', [CambioController::class, 'show'])->name('historial.show');
+        Route::delete('/historial/{historial}', [CambioController::class, 'destroy'])->name('historial.destroy');
+        Route::post('/previsualizar-masivo', [CambioController::class, 'previsualizarMasivo'])->name('previsualizar-masivo');
+        Route::post('/masivo', [CambioController::class, 'masivo'])->name('masivo');
+
+        Route::resource('motivos', MotivoCambioController::class)
+            ->only(['index', 'store', 'show', 'update', 'destroy'])
+            ->parameters(['motivos' => 'motivo']);
+        Route::patch('/motivos/{motivo}/estado', [MotivoCambioController::class, 'cambiarEstado'])->name('motivos.estado');
+    });
 
     Route::get('/grupos-personal/disponibles', [GrupoPersonalController::class, 'disponibles'])->name('grupos-personal.disponibles');
     Route::patch('/grupos-personal/{grupoPersonal}/estado', [GrupoPersonalController::class, 'cambiarEstado'])->name('grupos-personal.estado');

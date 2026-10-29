@@ -795,11 +795,15 @@
                                     <div class="mb-2">
                                         <label for="mod-motivo-turno-select" class="form-label small fw-semibold text-muted mb-1">Motivo predefinido:</label>
                                         <select class="form-select form-select-sm" id="mod-motivo-turno-select">
-                                            <option value="Imprevistos">Imprevistos</option>
-                                            <option value="Ajuste operativo">Ajuste operativo</option>
-                                            <option value="Mantenimiento de ruta">Mantenimiento de ruta</option>
-                                            <option value="Emergencia climática">Emergencia climática</option>
-                                            <option value="Otro">Otro motivo</option>
+                                            @forelse ($motivosCambio ?? [] as $m)
+                                                <option value="{{ $m->nombre }}">{{ $m->nombre }}</option>
+                                            @empty
+                                                <option value="Imprevistos">Imprevistos</option>
+                                                <option value="Ajuste operativo">Ajuste operativo</option>
+                                                <option value="Mantenimiento de ruta">Mantenimiento de ruta</option>
+                                                <option value="Emergencia climática">Emergencia climática</option>
+                                                <option value="Otro">Otro motivo</option>
+                                            @endforelse
                                         </select>
                                     </div>
                                     <div class="mb-3">
@@ -838,11 +842,15 @@
                                     <div class="mb-2">
                                         <label for="mod-motivo-vehiculo-select" class="form-label small fw-semibold text-muted mb-1">Motivo predefinido:</label>
                                         <select class="form-select form-select-sm" id="mod-motivo-vehiculo-select">
-                                            <option value="Falla mecánica">Falla mecánica</option>
-                                            <option value="Mantenimiento preventivo">Mantenimiento preventivo</option>
-                                            <option value="Sustitución de flota">Sustitución de flota</option>
-                                            <option value="Imprevistos">Imprevistos</option>
-                                            <option value="Otro">Otro motivo</option>
+                                            @forelse ($motivosCambio ?? [] as $m)
+                                                <option value="{{ $m->nombre }}">{{ $m->nombre }}</option>
+                                            @empty
+                                                <option value="Falla mecánica">Falla mecánica</option>
+                                                <option value="Mantenimiento preventivo">Mantenimiento preventivo</option>
+                                                <option value="Sustitución de flota">Sustitución de flota</option>
+                                                <option value="Imprevistos">Imprevistos</option>
+                                                <option value="Otro">Otro motivo</option>
+                                            @endforelse
                                         </select>
                                     </div>
                                     <div class="mb-3">
@@ -878,12 +886,16 @@
                                     <div class="mb-2">
                                         <label for="mod-motivo-personal-select" class="form-label small fw-semibold text-muted mb-1">Motivo predefinido:</label>
                                         <select class="form-select form-select-sm" id="mod-motivo-personal-select">
-                                            <option value="Descanso médico">Descanso médico</option>
-                                            <option value="Permiso particular">Permiso particular</option>
-                                            <option value="Falta injustificada">Falta injustificada</option>
-                                            <option value="Reasignación operativa">Reasignación operativa</option>
-                                            <option value="Imprevistos">Imprevistos</option>
-                                            <option value="Otro">Otro motivo</option>
+                                            @forelse ($motivosCambio ?? [] as $m)
+                                                <option value="{{ $m->nombre }}">{{ $m->nombre }}</option>
+                                            @empty
+                                                <option value="Descanso médico">Descanso médico</option>
+                                                <option value="Permiso particular">Permiso particular</option>
+                                                <option value="Falta injustificada">Falta injustificada</option>
+                                                <option value="Reasignación operativa">Reasignación operativa</option>
+                                                <option value="Imprevistos">Imprevistos</option>
+                                                <option value="Otro">Otro motivo</option>
+                                            @endforelse
                                         </select>
                                     </div>
                                     <div class="mb-3">

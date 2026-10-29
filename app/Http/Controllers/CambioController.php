@@ -1,0 +1,321 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\HistorialProgramacion;
+use App\Models\MotivoCambio;
+use App\Models\Personal;
+use App\Models\Programacion;
+use App\Models\Turno;
+use App\Models\Vehiculo;
+use App\Models\Zona;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\View\View;
+
+class CambioController extends Controller
+{
+    /**
+     * Historial general de cambios en programaciones con filtros y modales de gestión.
+     */
+    public function index(Request $request): View
+    {
+        $fechaInicio = $request->input('fecha_inicio');
+        $fechaFin = $request->input('fecha_fin');
+        $tipoCambio = $request->input('tipo_cambio');
+
+        $query = HistorialProgramacion::with([
+            'programacion.zona',
+            'programacion.turno',
+            'programacion.vehiculo.modelo',
+            'programacion.conductor',
+        ]);
+
+        if ($fechaInicio) {
+            $query->whereDate('created_at', '>=', $fechaInicio);
+        }
+
+        if ($fechaFin) {
+            $query->whereDate('created_at', '<=', $fechaFin);
+        }
+
+        if ($tipoCambio && $tipoCambio !== 'todos') {
+            if ($tipoCambio === 'turno') {
+                $query->where(function ($q) {
+                    $q->whereJsonContainsKey('cambios->Turno')
+                        ->orWhere('detalle', 'like', '%turno%');
+                });
+            } elseif ($tipoCambio === 'vehiculo') {
+                $query->where(function ($q) {
+                    $q->whereJsonContainsKey('cambios->Vehículo')
+                        ->orWhere('detalle', 'like', '%vehiculo%')
+                        ->orWhere('detalle', 'like', '%vehículo%');
+                });
+            } elseif ($tipoCambio === 'conductor') {
+                $query->where(function ($q) {
+                    $q->whereJsonContainsKey('cambios->Conductor')
+                        ->orWhere('detalle', 'like', '%conductor%');
+                });
+            } elseif ($tipoCambio === 'ayudantes') {
+                $query->where(function ($q) {
+                    $q->whereJsonContainsKey('cambios->Ayudantes')
+                        ->orWhere('detalle', 'like', '%ayudante%');
+                });
+            } elseif ($tipoCambio === 'masivo') {
+                $query->where('accion', 'cambio_masivo');
+            }
+        }
+
+        /** @var LengthAwarePaginator<HistorialProgramacion> $historial */
+        $historial = $query->orderByDesc('id')->paginate(15)->withQueryString();
+
+        // Datos para los modales de Cambio Masivo
+        $zonas = Zona::where('estado', true)->orderBy('nombre')->get();
+        $turnos = Turno::orderBy('hora_inicio')->get();
+        $vehiculos = Vehiculo::where('estado', true)->with('modelo')->orderBy('placa')->get();
+        $conductores = Personal::where('activo', true)
+            ->whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))
+            ->ordenado()
+            ->get();
+        $motivos = MotivoCambio::where('activo', true)->orderBy('nombre')->get();
+
+        return view('panel.cambios.historial.Index', compact(
+            'historial',
+            'zonas',
+            'turnos',
+            'vehiculos',
+            'conductores',
+            'motivos',
+            'fechaInicio',
+            'fechaFin',
+            'tipoCambio'
+        ));
+    }
+
+    /**
+     * Obtiene el detalle visual de un cambio específico (para #modalDetallesCambio).
+     */
+    public function show(HistorialProgramacion $historial): JsonResponse
+    {
+        $historial->load(['programacion.zona', 'programacion.turno', 'programacion.vehiculo']);
+
+        $prog = $historial->programacion;
+
+        // Estructurar lista de cambios antes vs después
+        $cambiosEstructurados = [];
+        if (is_array($historial->cambios)) {
+            foreach ($historial->cambios as $campo => $valores) {
+                $cambiosEstructurados[] = [
+                    'campo' => (string) $campo,
+                    'antes' => is_array($valores) ? ($valores['antes'] ?? '—') : '—',
+                    'despues' => is_array($valores) ? ($valores['despues'] ?? '—') : '—',
+                ];
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'historial' => [
+                'id' => $historial->id,
+                'fecha' => $historial->created_at?->format('d/m/Y H:i') ?? '—',
+                'usuario' => $historial->usuario_nombre ?: 'Sistema',
+                'accion' => $historial->accion,
+                'detalle' => $historial->detalle ?: 'Sin detalle registrado',
+                'programacion' => [
+                    'id' => $prog?->id ?? '—',
+                    'zona' => $prog?->zona?->nombre ?? '—',
+                    'turno' => $prog?->turno?->nombre ?? '—',
+                    'vehiculo' => $prog?->vehiculo?->placa ?? '—',
+                ],
+                'cambios' => $cambiosEstructurados,
+            ],
+        ]);
+    }
+
+    /**
+     * Elimina un registro del historial de cambios.
+     */
+    public function destroy(HistorialProgramacion $historial): JsonResponse
+    {
+        $historial->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Registro del historial eliminado correctamente.',
+        ]);
+    }
+
+    /**
+     * Previsualiza el impacto de una operación masiva antes de confirmar.
+     */
+    public function previsualizarMasivo(Request $request): JsonResponse
+    {
+        $validador = Validator::make($request->all(), [
+            'fecha_inicio' => ['required', 'date'],
+            'fecha_fin' => ['required', 'date', 'after_or_equal:fecha_inicio'],
+            'zona_id' => ['nullable', 'integer', 'exists:zonas,id'],
+            'tipo_cambio' => ['required', 'string', 'in:turno,vehiculo,conductor'],
+            'recurso_origen_id' => ['required', 'integer'],
+            'recurso_destino_id' => ['required', 'integer', 'different:recurso_origen_id'],
+            'motivo' => ['required', 'string', 'max:150'],
+            'descripcion' => ['nullable', 'string', 'max:255'],
+        ], [
+            'fecha_inicio.required' => 'La fecha de inicio es requerida.',
+            'fecha_fin.required' => 'La fecha de fin es requerida.',
+            'fecha_fin.after_or_equal' => 'La fecha de fin debe ser posterior o igual a la de inicio.',
+            'recurso_destino_id.different' => 'El nuevo recurso debe ser diferente al recurso a reemplazar.',
+            'motivo.required' => 'Debe seleccionar un motivo para el cambio masivo.',
+        ]);
+
+        if ($validador->fails()) {
+            return response()->json([
+                'success' => false,
+                'errores' => $validador->errors()->all(),
+            ], 422);
+        }
+
+        $fechaInicio = $request->input('fecha_inicio');
+        $fechaFin = $request->input('fecha_fin');
+        $zonaId = $request->filled('zona_id') ? (int) $request->input('zona_id') : null;
+        $tipoCambio = $request->input('tipo_cambio');
+        $recursoOrigenId = (int) $request->input('recurso_origen_id');
+        $recursoDestinoId = (int) $request->input('recurso_destino_id');
+
+        $query = Programacion::whereDate('fecha_inicio', '<=', $fechaFin)
+            ->whereDate('fecha_termino', '>=', $fechaInicio)
+            ->where('estado', '!=', Programacion::ESTADO_FINALIZADA);
+
+        if ($zonaId) {
+            $query->where('zona_id', $zonaId);
+        }
+
+        if ($tipoCambio === 'turno') {
+            $query->where('turno_id', $recursoOrigenId);
+            $origenTexto = Turno::find($recursoOrigenId)?->nombre ?? ('Turno #'.$recursoOrigenId);
+            $destinoTexto = Turno::find($recursoDestinoId)?->nombre ?? ('Turno #'.$recursoDestinoId);
+        } elseif ($tipoCambio === 'vehiculo') {
+            $query->where('vehiculo_id', $recursoOrigenId);
+            $origenTexto = Vehiculo::find($recursoOrigenId)?->placa ?? ('Vehículo #'.$recursoOrigenId);
+            $destinoTexto = Vehiculo::find($recursoDestinoId)?->placa ?? ('Vehículo #'.$recursoDestinoId);
+        } else {
+            $query->where('conductor_id', $recursoOrigenId);
+            $origenTexto = Personal::find($recursoOrigenId)?->nombre_completo ?? ('Personal #'.$recursoOrigenId);
+            $destinoTexto = Personal::find($recursoDestinoId)?->nombre_completo ?? ('Personal #'.$recursoDestinoId);
+        }
+
+        $totalAfectadas = $query->count();
+        $zonaTexto = $zonaId ? (Zona::find($zonaId)?->nombre ?? 'Zona #'.$zonaId) : 'Todas las zonas';
+
+        return response()->json([
+            'success' => true,
+            'total_afectadas' => $totalAfectadas,
+            'tipo_cambio' => ucfirst($tipoCambio),
+            'recurso_origen_texto' => $origenTexto,
+            'recurso_destino_texto' => $destinoTexto,
+            'rango_fechas' => date('d/m/Y', strtotime($fechaInicio)).' al '.date('d/m/Y', strtotime($fechaFin)),
+            'zona_texto' => $zonaTexto,
+            'motivo' => $request->input('motivo'),
+            'descripcion' => $request->input('descripcion') ?: 'Sin descripción adicional',
+        ]);
+    }
+
+    /**
+     * Aplica el cambio masivo dentro de una transacción DB y genera el historial.
+     */
+    public function masivo(Request $request): JsonResponse
+    {
+        $validador = Validator::make($request->all(), [
+            'fecha_inicio' => ['required', 'date'],
+            'fecha_fin' => ['required', 'date', 'after_or_equal:fecha_inicio'],
+            'zona_id' => ['nullable', 'integer', 'exists:zonas,id'],
+            'tipo_cambio' => ['required', 'string', 'in:turno,vehiculo,conductor'],
+            'recurso_origen_id' => ['required', 'integer'],
+            'recurso_destino_id' => ['required', 'integer', 'different:recurso_origen_id'],
+            'motivo' => ['required', 'string', 'max:150'],
+            'descripcion' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        if ($validador->fails()) {
+            return response()->json([
+                'success' => false,
+                'errores' => $validador->errors()->all(),
+            ], 422);
+        }
+
+        $fechaInicio = $request->input('fecha_inicio');
+        $fechaFin = $request->input('fecha_fin');
+        $zonaId = $request->filled('zona_id') ? (int) $request->input('zona_id') : null;
+        $tipoCambio = $request->input('tipo_cambio');
+        $recursoOrigenId = (int) $request->input('recurso_origen_id');
+        $recursoDestinoId = (int) $request->input('recurso_destino_id');
+        $motivo = trim((string) $request->input('motivo'));
+        $descripcion = trim((string) $request->input('descripcion'));
+
+        $query = Programacion::with(['recorridos', 'ayudantes', 'vehiculo', 'conductor', 'turno', 'zona'])
+            ->whereDate('fecha_inicio', '<=', $fechaFin)
+            ->whereDate('fecha_termino', '>=', $fechaInicio)
+            ->where('estado', '!=', Programacion::ESTADO_FINALIZADA);
+
+        if ($zonaId) {
+            $query->where('zona_id', $zonaId);
+        }
+
+        if ($tipoCambio === 'turno') {
+            $query->where('turno_id', $recursoOrigenId);
+        } elseif ($tipoCambio === 'vehiculo') {
+            $query->where('vehiculo_id', $recursoOrigenId);
+        } else {
+            $query->where('conductor_id', $recursoOrigenId);
+        }
+
+        $programaciones = $query->get();
+
+        if ($programaciones->isEmpty()) {
+            return response()->json([
+                'success' => false,
+                'errores' => ['No se encontraron programaciones activas que coincidan con los filtros seleccionados.'],
+            ], 422);
+        }
+
+        $totalModificadas = 0;
+
+        DB::transaction(function () use ($programaciones, $tipoCambio, $recursoDestinoId, $motivo, $descripcion, &$totalModificadas) {
+            /** @var Programacion $prog */
+            foreach ($programaciones as $prog) {
+                $antes = $prog->resumenParaHistorial();
+
+                if ($tipoCambio === 'turno') {
+                    $prog->turno_id = $recursoDestinoId;
+                } elseif ($tipoCambio === 'vehiculo') {
+                    $prog->vehiculo_id = $recursoDestinoId;
+                } elseif ($tipoCambio === 'conductor') {
+                    $prog->conductor_id = $recursoDestinoId;
+                }
+
+                $prog->estado = Programacion::ESTADO_REPROGRAMADO;
+                $prog->save();
+
+                if ($prog->recorridos()->exists()) {
+                    $prog->generarDias(now()->toDateString());
+                }
+
+                $despues = $prog->resumenParaHistorial();
+                $diferencias = Programacion::diferencias($antes, $despues);
+
+                $detalleTexto = "Cambio masivo ({$tipoCambio}): {$motivo}".($descripcion ? " - {$descripcion}" : '');
+
+                $prog->registrarHistorial('cambio_masivo', $detalleTexto, $diferencias);
+                $totalModificadas++;
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'afectadas' => $totalModificadas,
+            'message' => "Cambio masivo ejecutado con éxito. Se actualizaron {$totalModificadas} programación(es).",
+        ]);
+    }
+}

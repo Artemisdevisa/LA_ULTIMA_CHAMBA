@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Contrato;
 use App\Models\Feriado;
 use App\Models\GrupoPersonal;
+use App\Models\MotivoCambio;
 use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Recorrido;
@@ -38,13 +39,25 @@ class ProgramacionController extends Controller
         [$filtradas, $filtros, $erroresDeFiltro] = $this->programacionesFiltradas($request);
         $busqueda = $filtros['q'];
 
+        // Aseguramos que todas las programaciones coincidentes tengan sus recorridos generados
+        // para que se listen día por día en la tabla operativa del módulo.
+        $sinRecorridos = (clone $filtradas)->doesntHave('recorridos')->get();
+        foreach ($sinRecorridos as $programacionSinRecorridos) {
+            $programacionSinRecorridos->generarDias();
+        }
+
         // La tabla lista cada línea del detalle (un registro por día), en orden de registro: las
         // programaciones más recientes primero y, dentro de cada una, sus días en orden de fecha
         /** @var LengthAwarePaginator<Recorrido> $lineas */
         $lineas = Recorrido::with([
-            'programacion.vehiculo.modelo', 'programacion.conductor', 'programacion.ayudantes', 'programacion.turno', 'programacion.zona',
+            'programacion.vehiculo.modelo',
+            'programacion.conductor',
+            'programacion.ayudantes',
+            'programacion.turno',
+            'programacion.zona',
             'programacion.recorridos' => fn ($consulta) => $consulta->select('id', 'programacion_id', 'fecha_ejecucion')->orderBy('fecha_ejecucion'),
-            'conductor', 'ayudantes',
+            'conductor',
+            'ayudantes',
         ])
             ->whereIn('programacion_id', $filtradas->select('id'))
             ->when($filtros['desde'], fn ($consulta, $desde) => $consulta->whereDate('fecha_ejecucion', '>=', $desde))
@@ -104,6 +117,9 @@ class ProgramacionController extends Controller
             ->ordenado()
             ->get();
 
+        /** @var Collection<int, MotivoCambio> $motivosCambio */
+        $motivosCambio = MotivoCambio::where('activo', true)->orderBy('nombre')->get();
+
         return view('panel.programaciones.Index', compact(
             'lineas',
             'programaciones',
@@ -117,7 +133,8 @@ class ProgramacionController extends Controller
             'grupos',
             'busqueda',
             'filtros',
-            'erroresDeFiltro'
+            'erroresDeFiltro',
+            'motivosCambio'
         ));
     }
 
@@ -204,7 +221,7 @@ class ProgramacionController extends Controller
 
         $valor = fn (string $campo): ?string => $errores->has($campo) ? null : ($request->query($campo) ?: null);
         $filtros = [
-            'q' => trim((string) $request->query('q')),
+            'q' => trim((string) ($request->query('q') ?: $request->query('buscar'))),
             'desde' => $valor('desde'),
             'hasta' => $valor('hasta'),
             'zona_id' => $valor('zona_id'),
@@ -216,7 +233,10 @@ class ProgramacionController extends Controller
         $consulta = Programacion::query()
             ->when($busqueda !== '', function ($query) use ($busqueda) {
                 $query->where(function ($grupo) use ($busqueda) {
-                    $grupo->whereHas('conductor', function ($q) use ($busqueda) {
+                    if (is_numeric($busqueda)) {
+                        $grupo->orWhere('id', (int) $busqueda);
+                    }
+                    $grupo->orWhereHas('conductor', function ($q) use ($busqueda) {
                         $q->where('nombres', 'like', "%{$busqueda}%")
                             ->orWhere('apellido_paterno', 'like', "%{$busqueda}%")
                             ->orWhere('apellido_materno', 'like', "%{$busqueda}%")
@@ -224,6 +244,8 @@ class ProgramacionController extends Controller
                     })->orWhereHas('vehiculo', function ($q) use ($busqueda) {
                         $q->where('placa', 'like', "%{$busqueda}%");
                     })->orWhereHas('turno', function ($q) use ($busqueda) {
+                        $q->where('nombre', 'like', "%{$busqueda}%");
+                    })->orWhereHas('zona', function ($q) use ($busqueda) {
                         $q->where('nombre', 'like', "%{$busqueda}%");
                     });
                 });
@@ -557,7 +579,8 @@ class ProgramacionController extends Controller
 
         /** @var Programacion $existente */
         foreach ($this->programacionesQueCruzan($nuevoTurnoId, $fechasEfectivas, [$programacion->id]) as $existente) {
-            foreach ($this->choques($nuevoVehiculoId, $nuevoConductorId, $nuevosAyudantesIds, $existente) as [, $msj]) {
+            $diasCruzan = array_intersect($fechasEfectivas, $this->fechasDeTrabajo($existente)) !== [];
+            foreach ($this->choques($nuevoVehiculoId, $nuevoConductorId, $nuevosAyudantesIds, $existente, $diasCruzan) as [, $msj]) {
                 $errores[] = $msj;
             }
         }
@@ -879,6 +902,10 @@ class ProgramacionController extends Controller
      */
     public function validarMasiva(Request $request): JsonResponse
     {
+        if ($request->has('grupos') && (! $request->has('grupo_ids') || empty($request->input('grupo_ids')))) {
+            $request->merge(['grupo_ids' => array_keys((array) $request->input('grupos'))]);
+        }
+
         $reglas = [
             'fecha_inicio' => ['required', 'date'],
             'fecha_termino' => ['required', 'date', 'after_or_equal:fecha_inicio'],
@@ -1014,7 +1041,8 @@ class ProgramacionController extends Controller
             // Validar choques contra programaciones ya existentes en la BD
             /** @var Programacion $existente */
             foreach ($this->programacionesQueCruzan($grupo->turno_id, $fechasEfectivas) as $existente) {
-                foreach ($this->choques($grupo->vehiculo_id, $conductorId, $ayudanteIds, $existente) as [, $mensaje]) {
+                $diasCruzan = array_intersect($fechasEfectivas, $this->fechasDeTrabajo($existente)) !== [];
+                foreach ($this->choques($grupo->vehiculo_id, $conductorId, $ayudanteIds, $existente, $diasCruzan) as [, $mensaje]) {
                     $errores[] = "{$prefijo}: {$mensaje}";
                 }
             }
@@ -1288,7 +1316,8 @@ class ProgramacionController extends Controller
             // 3. Unicidad Compuesta: no coincidir en Vehículo, Conductor ni Ayudantes el mismo turno y día
             /** @var Programacion $existente */
             foreach ($this->programacionesQueCruzan($turnoId, $fechasQueCambian, $programacion ? [$programacion->id] : []) as $existente) {
-                foreach ($this->choques($vehiculoId, $conductorId, $ayudantes, $existente) as [$campo, $mensaje]) {
+                $diasCruzan = array_intersect($fechasQueCambian, $this->fechasDeTrabajo($existente)) !== [];
+                foreach ($this->choques($vehiculoId, $conductorId, $ayudantes, $existente, $diasCruzan) as [$campo, $mensaje]) {
                     $validador->errors()->add($campo, $mensaje);
                 }
             }
@@ -1309,7 +1338,7 @@ class ProgramacionController extends Controller
      * @param  array<int, mixed>  $ayudantes
      * @return array<int, array{0: string, 1: string}> pares [campo, mensaje]
      */
-    private function choques(mixed $vehiculoId, mixed $conductorId, array $ayudantes, Programacion $existente): array
+    private function choques(mixed $vehiculoId, mixed $conductorId, array $ayudantes, Programacion $existente, bool $diasCruzan = true): array
     {
         $choques = [];
 
@@ -1317,15 +1346,21 @@ class ProgramacionController extends Controller
             $choques[] = ['vehiculo_id', 'El vehículo ya está asignado a otra programación en el mismo turno con fechas superpuestas.'];
         }
 
-        if ($conductorId && ((int) $existente->conductor_id === (int) $conductorId
-            || $existente->ayudantes->contains('id', (int) $conductorId))) {
-            $choques[] = ['conductor_id', $this->nombreDe($conductorId).': ya tiene una asignación en este turno con fechas superpuestas.'];
-        }
+        if ($diasCruzan) {
+            if (
+                $conductorId && ((int) $existente->conductor_id === (int) $conductorId
+                    || $existente->ayudantes->contains('id', (int) $conductorId))
+            ) {
+                $choques[] = ['conductor_id', $this->nombreDe($conductorId).': ya tiene una asignación en este turno con fechas superpuestas.'];
+            }
 
-        foreach (array_filter($ayudantes) as $ayudanteId) {
-            if ((int) $existente->conductor_id === (int) $ayudanteId
-                || $existente->ayudantes->contains('id', (int) $ayudanteId)) {
-                $choques[] = ['ayudantes', $this->nombreDe($ayudanteId).': ya está asignado a otra programación en el mismo turno con fechas superpuestas.'];
+            foreach (array_filter($ayudantes) as $ayudanteId) {
+                if (
+                    (int) $existente->conductor_id === (int) $ayudanteId
+                    || $existente->ayudantes->contains('id', (int) $ayudanteId)
+                ) {
+                    $choques[] = ['ayudantes', $this->nombreDe($ayudanteId).': ya está asignado a otra programación en el mismo turno con fechas superpuestas.'];
+                }
             }
         }
 
@@ -1452,6 +1487,7 @@ class ProgramacionController extends Controller
     private function sugerirReemplazos(array $problemas, array $asignados, array $fechas, int $turnoId, ?Programacion $programacion): array
     {
         $ocupados = $this->programacionesQueCruzan($turnoId, $fechas, $programacion ? [$programacion->id] : [])
+            ->filter(fn (Programacion $otra) => array_intersect($fechas, $this->fechasDeTrabajo($otra)) !== [])
             ->flatMap(fn (Programacion $otra) => [$otra->conductor_id, ...$otra->ayudantes->pluck('id')->all()])
             ->all();
 
@@ -1526,12 +1562,23 @@ class ProgramacionController extends Controller
             }
 
             // Solo cambian los días pendientes desde hoy: ahí es donde no debe haber choques
-            $fechasQueCambian = $nueva->recorridos
-                ->where('estado', 'pendiente')
-                ->map(fn (Recorrido $dia) => $dia->fecha_ejecucion->toDateString())
-                ->filter(fn (string $fecha) => $fecha >= $hoy)
-                ->values()
-                ->all();
+            if ($nueva->recorridos->isEmpty()) {
+                $fechasQueCambian = array_values(array_filter(
+                    $this->diasEfectivos(
+                        $nueva->fecha_inicio->toDateString(),
+                        $nueva->fecha_termino->toDateString(),
+                        (array) $nueva->dias_semana,
+                    ),
+                    fn (string $fecha) => $fecha >= $hoy
+                ));
+            } else {
+                $fechasQueCambian = $nueva->recorridos
+                    ->where('estado', 'pendiente')
+                    ->map(fn (Recorrido $dia) => $dia->fecha_ejecucion->toDateString())
+                    ->filter(fn (string $fecha) => $fecha >= $hoy)
+                    ->values()
+                    ->all();
+            }
 
             if ($fechasQueCambian === []) {
                 $problemas[] = "{$prefijo}: no tiene días pendientes desde hoy, no hay nada que modificar.";
@@ -1578,8 +1625,23 @@ class ProgramacionController extends Controller
         }
 
         $tarjeta = (array) $gruposInput[$grupo->id];
-        $conductorId = empty($tarjeta['conductor_id']) ? null : (int) $tarjeta['conductor_id'];
-        $ayudanteIds = array_values(array_map('intval', array_filter((array) ($tarjeta['ayudantes'] ?? []))));
+        $conductorId = empty($tarjeta['conductor_id']) ? $grupo->conductor_id : (int) $tarjeta['conductor_id'];
+
+        $ayudanteIds = [];
+        if (! empty($tarjeta['ayudantes']) && is_array($tarjeta['ayudantes'])) {
+            $ayudanteIds = array_values(array_map('intval', array_filter($tarjeta['ayudantes'])));
+        }
+        if (! empty($tarjeta['ayudante_1_id'])) {
+            $ayudanteIds[] = (int) $tarjeta['ayudante_1_id'];
+        }
+        if (! empty($tarjeta['ayudante_2_id'])) {
+            $ayudanteIds[] = (int) $tarjeta['ayudante_2_id'];
+        }
+        $ayudanteIds = array_values(array_unique(array_filter($ayudanteIds)));
+
+        if ($ayudanteIds === [] && ! isset($tarjeta['ayudantes']) && ! isset($tarjeta['ayudante_1_id']) && ! isset($tarjeta['ayudante_2_id'])) {
+            $ayudanteIds = $grupo->ayudantes->pluck('id')->all();
+        }
 
         return [$conductorId, $ayudanteIds];
     }
@@ -1644,8 +1706,6 @@ class ProgramacionController extends Controller
             ->whereDate('fecha_inicio', '<=', max($fechas))
             ->whereDate('fecha_termino', '>=', min($fechas))
             ->whereNotIn('id', $exceptoIds)
-            ->get()
-            ->filter(fn (Programacion $otra) => array_intersect($fechas, $this->fechasDeTrabajo($otra)) !== [])
-            ->values();
+            ->get();
     }
 }

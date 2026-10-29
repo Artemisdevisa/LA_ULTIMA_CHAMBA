@@ -14,6 +14,7 @@ it('redirige al login todas las secciones del panel sin sesion', function (strin
     '/programaciones', '/programacion', '/recorridos', '/recorrido',
     '/turnos', '/feriados', '/grupos-personal', '/usuarios-roles',
     '/usuarios-roles/usuarios', '/resenas', '/reportes', '/vehiculos',
+    '/cambios/historial', '/cambios/motivos',
 ]);
 
 it('devuelve 401 al acceder al panel por AJAX sin sesion', function () {

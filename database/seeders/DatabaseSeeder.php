@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             ZonaGeograficaSeeder::class,
             TurnoSeeder::class,
             FeriadoSeeder::class,
+            MotivoCambioSeeder::class,
             DatosDePruebaSeeder::class,
             UsuariosDePruebaSeeder::class,
         ]);

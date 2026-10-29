@@ -320,6 +320,7 @@
             ['ruta' => 'panel.personal.index', 'icono' => 'bi-person',             'texto' => 'Personal', 'activo' => 'panel.personal.*'],
             ['ruta' => 'panel.zonas.index',    'icono' => 'bi-geo-alt',            'texto' => 'Zonas', 'activo' => 'panel.zonas.*'],
             ['ruta' => 'panel.programaciones.index', 'icono' => 'bi-calendar',         'texto' => 'Programación', 'activo' => 'panel.programaciones.*'],
+            ['ruta' => 'panel.cambios.historial.index', 'icono' => 'bi-arrow-left-right', 'texto' => 'Cambios', 'activo' => 'panel.cambios.*'],
             ['ruta' => 'panel.turnos.index',   'icono' => 'bi-clock',              'texto' => 'Turnos', 'activo' => 'panel.turnos.*'],
             ['ruta' => 'panel.feriados.index', 'icono' => 'bi-calendar-event',     'texto' => 'Feriados', 'activo' => 'panel.feriados.*'],
             ['ruta' => 'panel.recorridos.index', 'icono' => 'bi-signpost',         'texto' => 'Recorridos', 'activo' => 'panel.recorridos.*'],
