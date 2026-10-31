@@ -150,7 +150,7 @@
         </form>
     </div>
 
-    {{-- Tabla de Programaciones que Requieren Atención --}}
+    {{-- Tarjetas de Programaciones que Requieren Atención --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <div>
@@ -158,7 +158,7 @@
                     <i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>Programaciones que Requieren Atención
                 </h5>
                 <p class="small texto-suave mb-0">
-                    Mostrando programaciones incompletas o que carecen de conductor o ayudantes asignados.
+                    Presentes y faltantes según la asistencia del {{ \Illuminate\Support\Carbon::parse($fechaAsistencia)->format('d/m/Y') }}.
                 </p>
             </div>
             <span class="badge bg-light text-dark border">
@@ -175,117 +175,73 @@
                 </p>
             </div>
         @else
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr class="small text-uppercase text-muted">
-                            <th scope="col" style="width: 70px;">Prog. #</th>
-                            <th scope="col">Zona</th>
-                            <th scope="col">Turno</th>
-                            <th scope="col">Vigencia y Días</th>
-                            <th scope="col">Conductor</th>
-                            <th scope="col">Ayudantes</th>
-                            <th scope="col">Estado</th>
-                            <th scope="col" class="text-end">Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody class="small">
-                        @foreach ($programacionesAtencion as $prog)
-                            @php
-                                $faltaConductor = is_null($prog->conductor_id);
-                                $faltaAyudantes = $prog->ayudantes->isEmpty();
-                                $requierePersonal = $faltaConductor || $faltaAyudantes;
-                            @endphp
-                            <tr>
-                                <td class="fw-bold">
-                                    #{{ $prog->id }}
-                                </td>
-                                <td>
-                                    <div class="fw-semibold">{{ $prog->zona?->nombre ?? 'Zona #' . $prog->zona_id }}</div>
-                                    <div class="text-muted" style="font-size: .75rem;">
-                                        <i class="bi bi-truck me-1"></i>{{ $prog->vehiculo?->placa ?? 'Sin vehículo' }}
+            <div class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3">
+                @foreach ($programacionesAtencion as $prog)
+                    @php
+                        // Personal requerido: lo que admite el vehículo (o lo ya asignado si es más)
+                        $asignados = $prog->ayudantes->pluck('id')->push($prog->conductor_id)->filter();
+                        $requeridos = max($prog->vehiculo?->capacidad_ocupantes ?? 3, $asignados->count());
+                        $presentes = $asignados->intersect($presentesIds)->count();
+                        $faltantes = $requeridos - $presentes;
+                        $completo = $faltantes === 0;
+                    @endphp
+                    <div class="col">
+                        <div class="card h-100 shadow-sm border-0">
+                            <div class="card-header text-white fw-semibold border-0 {{ $completo ? 'bg-success' : 'bg-danger' }}">
+                                <i class="bi bi-geo-alt-fill me-1"></i>{{ $prog->zona?->nombre ?? 'Zona #' . $prog->zona_id }}
+                                <span class="float-end small fw-normal opacity-75">#{{ $prog->id }}</span>
+                            </div>
+                            <div class="card-body text-center">
+                                <div class="row g-2 mb-3">
+                                    <div class="col-4">
+                                        <i class="bi bi-clock-fill text-primary fs-5"></i>
+                                        <div class="small texto-suave">Turno</div>
+                                        <div class="fw-semibold">{{ $prog->turno?->nombre ?? '—' }}</div>
                                     </div>
-                                </td>
-                                <td>
-                                    <span class="badge bg-light text-dark border">
-                                        <i class="bi bi-clock me-1"></i>{{ $prog->turno?->nombre ?? '—' }}
-                                    </span>
-                                </td>
-                                <td>
-                                    <div>{{ $prog->fecha_inicio?->format('d/m/Y') }} al {{ $prog->fecha_termino?->format('d/m/Y') }}</div>
-                                    <div class="text-muted" style="font-size: .75rem;">
-                                        {{ is_array($prog->dias_semana) ? implode(', ', $prog->dias_semana) : $prog->dias_semana }}
+                                    <div class="col-4">
+                                        <i class="bi bi-people-fill text-success fs-5"></i>
+                                        <div class="small texto-suave">Grupo</div>
+                                        <div class="fw-semibold text-truncate" title="{{ $prog->grupo?->nombre }}">{{ $prog->grupo?->nombre ?? 'Sin grupo' }}</div>
                                     </div>
-                                </td>
-                                <td>
-                                    @if ($faltaConductor)
-                                        <span class="badge bg-danger-subtle text-danger border border-danger">
-                                            <i class="bi bi-person-x me-1"></i>Sin Conductor
-                                        </span>
-                                    @else
-                                        <div class="fw-semibold text-truncate" style="max-width: 160px;" title="{{ $prog->conductor->nombre_completo }}">
-                                            <i class="bi bi-person-badge text-success me-1"></i>{{ $prog->conductor->nombre_completo }}
+                                    <div class="col-4">
+                                        <i class="bi bi-truck text-warning fs-5"></i>
+                                        <div class="small texto-suave">Vehículo</div>
+                                        <div class="fw-semibold">{{ $prog->vehiculo?->placa ?? '—' }}</div>
+                                    </div>
+                                </div>
+
+                                <div class="small texto-suave mb-2">
+                                    {{ $prog->fecha_inicio?->format('d/m/Y') }} al {{ $prog->fecha_termino?->format('d/m/Y') }}
+                                </div>
+
+                                @if ($completo)
+                                    <span class="badge bg-success fs-6 mb-3"><i class="bi bi-check-lg me-1"></i>Completo</span>
+                                @else
+                                    <span class="badge bg-danger fs-6 mb-3"><i class="bi bi-exclamation-lg me-1"></i>Incompleto</span>
+                                @endif
+
+                                <div class="row g-2 mb-3">
+                                    <div class="col-6">
+                                        <div class="rounded bg-success text-white py-2">
+                                            <div><i class="bi bi-person-check-fill me-1"></i>{{ $presentes }}</div>
+                                            <div class="small fw-semibold">Presentes</div>
                                         </div>
-                                    @endif
-                                </td>
-                                <td>
-                                    @if ($faltaAyudantes)
-                                        <span class="badge bg-danger-subtle text-danger border border-danger">
-                                            <i class="bi bi-people-fill me-1"></i>Sin Ayudantes
-                                        </span>
-                                    @else
-                                        <div class="d-flex flex-wrap gap-1">
-                                            @foreach ($prog->ayudantes as $ayudante)
-                                                <span class="badge bg-secondary-subtle text-secondary border">
-                                                    {{ $ayudante->primer_nombre ?? $ayudante->nombre_completo }}
-                                                </span>
-                                            @endforeach
-                                        </div>
-                                    @endif
-                                </td>
-                                <td>
-                                    @if ($prog->estado === \App\Models\Programacion::ESTADO_REPROGRAMADO)
-                                        <span class="badge bg-warning text-dark">
-                                            <i class="bi bi-arrow-repeat me-1"></i>Reprogramado
-                                        </span>
-                                    @elseif ($prog->estado === \App\Models\Programacion::ESTADO_FINALIZADA || $prog->estado === 'completado')
-                                        <span class="badge bg-success">
-                                            <i class="bi bi-check-circle me-1"></i>Completado
-                                        </span>
-                                    @else
-                                        <span class="badge bg-info text-dark">
-                                            <i class="bi bi-hourglass-split me-1"></i>Pendiente
-                                        </span>
-                                    @endif
-                                </td>
-                                <td class="text-end">
-                                    <div class="d-flex justify-content-end gap-1">
-                                        @if ($requierePersonal)
-                                            <button type="button" class="btn btn-sm btn-verde btn-asignar-personal"
-                                                    data-id="{{ $prog->id }}"
-                                                    data-bs-toggle="tooltip"
-                                                    title="Asignar conductor o ayudantes faltantes">
-                                                <i class="bi bi-person-plus-fill me-1"></i>Asignar Personal
-                                            </button>
-                                        @else
-                                            <button type="button" class="btn btn-sm btn-outline-verde btn-asignar-personal"
-                                                    data-id="{{ $prog->id }}"
-                                                    data-bs-toggle="tooltip"
-                                                    title="Modificar personal asignado">
-                                                <i class="bi bi-people me-1"></i>Ver Personal
-                                            </button>
-                                        @endif
-                                        <a href="{{ route('panel.programaciones.index', ['buscar' => $prog->id]) }}"
-                                           class="btn btn-sm btn-outline-neutro"
-                                           title="Ver programación completa">
-                                            <i class="bi bi-eye"></i>
-                                        </a>
                                     </div>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+                                    <div class="col-6">
+                                        <div class="rounded bg-danger text-white py-2">
+                                            <div><i class="bi bi-person-x-fill me-1"></i>{{ $faltantes }}</div>
+                                            <div class="small fw-semibold">Faltantes</div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button type="button" class="btn btn-primary w-100 btn-asignar-personal" data-id="{{ $prog->id }}">
+                                    <i class="bi bi-eye me-1"></i> Ver Detalles
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                @endforeach
             </div>
 
             <div class="mt-3">

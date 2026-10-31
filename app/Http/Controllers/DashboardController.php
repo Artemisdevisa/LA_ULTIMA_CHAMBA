@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Asistencia;
 use App\Models\Contrato;
 use App\Models\Feriado;
 use App\Models\Personal;
@@ -58,7 +59,7 @@ class DashboardController extends Controller
 
         // Consulta de la lista: Programaciones Incompletas o con Personal Faltante
         $consultaLista = (clone $consultaBase)
-            ->with(['conductor.funcion', 'ayudantes.funcion', 'turno', 'zona', 'vehiculo.modelo']);
+            ->with(['conductor.funcion', 'ayudantes.funcion', 'turno', 'zona', 'vehiculo.modelo', 'grupo']);
 
         if ($filtroEstado === 'faltante') {
             $consultaLista->where(function ($q) {
@@ -86,9 +87,23 @@ class DashboardController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        // Presentes de las tarjetas: personal con entrada marcada (presente o tardanza) en la fecha consultada
+        $fechaAsistencia = $fecha ?: now()->toDateString();
+        $personalEnPantalla = $programacionesAtencion->getCollection()
+            ->flatMap(fn (Programacion $prog) => $prog->ayudantes->pluck('id')->push($prog->conductor_id))
+            ->filter()
+            ->unique();
+        $presentesIds = Asistencia::entradasPresentes()
+            ->whereDate('fecha', $fechaAsistencia)
+            ->whereIn('personal_id', $personalEnPantalla)
+            ->pluck('personal_id')
+            ->all();
+
         $turnos = Turno::orderBy('hora_inicio')->get();
 
         return view('panel.dashboard.Index', compact(
+            'fechaAsistencia',
+            'presentesIds',
             'totalProgramaciones',
             'completadas',
             'incompletas',
