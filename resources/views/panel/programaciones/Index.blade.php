@@ -129,13 +129,6 @@
 
             {{-- Crear y modificar programaciones; la acción principal va al final --}}
             <div class="d-flex flex-wrap gap-2">
-                {{-- Botón de Edición Masiva --}}
-                <button type="button" class="btn btn-outline-oscuro" id="btn-edicion-masiva"
-                        data-bs-toggle="modal" data-bs-target="#modalEdicionMasiva" disabled>
-                    <i class="bi bi-pencil-square me-1"></i> Edición Masiva
-                    <span class="badge bg-secondary ms-1" id="contador-seleccionados">0</span>
-                </button>
-
                 {{-- Botón Programación Masiva --}}
                 <button type="button" class="btn btn-outline-primary" id="btn-programacion-masiva"
                         data-bs-toggle="modal" data-bs-target="#modalProgramacionMasiva">
@@ -164,9 +157,6 @@
             <table class="table table-hover tabla-panel align-middle">
                 <thead>
                     <tr>
-                        <th scope="col" style="width: 40px;">
-                            <input type="checkbox" id="check-todos" class="form-check-input" title="Seleccionar todas las de esta página (no finalizadas)">
-                        </th>
                         <th scope="col">Programación</th>
                         <th scope="col">Fecha</th>
                         <th scope="col">Turno</th>
@@ -202,12 +192,6 @@
                         {{-- Una línea gruesa separa una programación de la siguiente --}}
                         <tr @class(['table-primary' => $linea->fecha_ejecucion->isToday()])
                             @style(['border-top: 2px solid #94a3b8' => $iniciaProgramacion && ! $loop->first])>
-                            <td>
-                                @if ($prog->estado !== 'finalizada')
-                                    <input type="checkbox" class="form-check-input check-fila" value="{{ $prog->id }}"
-                                           title="Selecciona la programación #{{ $prog->id }} (todos sus días)">
-                                @endif
-                            </td>
                             <td class="text-nowrap">
                                 <div class="fw-bold">#{{ $prog->id }} <span class="texto-suave fw-normal">· día {{ $posicion }} de {{ $prog->recorridos->count() }}</span></div>
                                 <span class="etiqueta {{ $estadoProg[0] }}" style="font-size: 0.7rem;">{{ $estadoProg[1] }}</span>
@@ -309,7 +293,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" class="text-center texto-suave py-4">No hay programaciones registradas.</td>
+                            <td colspan="9" class="text-center texto-suave py-4">No hay programaciones registradas.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -510,53 +494,6 @@
         </div>
 
     </x-modal-crear-editar>
-
-    {{-- ============ MODAL EDICIÓN MASIVA ============ --}}
-    <div class="modal fade" id="modalEdicionMasiva" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <form method="POST" action="{{ route('panel.programaciones.actualizacion-masiva') }}" class="modal-content">
-                @csrf
-                <div class="modal-header">
-                    <h5 class="modal-title fw-bold">Edición Masiva de Programaciones</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="alert alert-info py-2 small mb-3">
-                        <i class="bi bi-info-circle me-1"></i> Se actualizarán las <strong><span id="cantidad-modal-masivo">0</span> programaciones</strong> seleccionadas.
-                        <div class="mt-1">Solo cambian sus <strong>días pendientes desde hoy</strong>; los días ya realizados o en curso se conservan.
-                            Las programaciones que cambien pasarán al estado <strong>Reprogramado</strong>.</div>
-                    </div>
-
-                    {{-- Contenedor dinámico de IDs seleccionados --}}
-                    <div id="contenedor-ids-masivos"></div>
-
-                    <div class="mb-3">
-                        <label for="masivo_turno_id" class="form-label">Cambiar Turno (Opcional)</label>
-                        <select name="turno_id" id="masivo_turno_id" class="form-select">
-                            <option value="">-- Conservar turno actual --</option>
-                            @foreach ($turnos as $turno)
-                                <option value="{{ $turno->id }}">{{ $turno->nombre }} ({{ substr($turno->hora_inicio, 0, 5) }} - {{ substr($turno->hora_fin, 0, 5) }})</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="mb-3">
-                        <label for="masivo_vehiculo_id" class="form-label">Cambiar Vehículo (Opcional)</label>
-                        <select name="vehiculo_id" id="masivo_vehiculo_id" class="form-select">
-                            <option value="">-- Conservar vehículo actual --</option>
-                            @foreach ($vehiculos as $vehiculo)
-                                <option value="{{ $vehiculo->id }}">{{ $vehiculo->placa }} @if ($vehiculo->modelo) - {{ $vehiculo->modelo->nombre }} @endif</option>
-                            @endforeach
-                        </select>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-neutro" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-verde">Guardar Cambios Masivos</button>
-                </div>
-            </form>
-        </div>
-    </div>
 
     {{-- ============ MODAL PROGRAMACIÓN MASIVA (CREACIÓN EN LOTE) ============ --}}
     <div class="modal fade" id="modalProgramacionMasiva" tabindex="-1" aria-hidden="true">
@@ -1467,49 +1404,6 @@
         });
         btnAgregarAyudante.addEventListener('click', () => invalidarValidacion());
         reiniciarValidacion();
-
-        // ============ EDICIÓN MASIVA ============
-        const checkTodos = document.getElementById('check-todos');
-        const checksFila = document.querySelectorAll('.check-fila');
-        const btnEdicionMasiva = document.getElementById('btn-edicion-masiva');
-        const contadorSeleccionados = document.getElementById('contador-seleccionados');
-        const cantidadModalMasivo = document.getElementById('cantidad-modal-masivo');
-        const contenedorIdsMasivos = document.getElementById('contenedor-ids-masivos');
-
-        function actualizarSeleccionMasiva() {
-            // Cada programación aparece en varias filas (una por día): se cuenta y envía una sola vez
-            const seleccionados = [...new Set(Array.from(checksFila).filter(c => c.checked).map(c => c.value))];
-            const total = seleccionados.length;
-
-            contadorSeleccionados.textContent = total;
-            cantidadModalMasivo.textContent = total;
-            btnEdicionMasiva.disabled = total === 0;
-
-            contenedorIdsMasivos.innerHTML = '';
-            seleccionados.forEach(id => {
-                const input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = 'programacion_ids[]';
-                input.value = id;
-                contenedorIdsMasivos.appendChild(input);
-            });
-        }
-
-        if (checkTodos) {
-            checkTodos.addEventListener('change', function () {
-                checksFila.forEach(c => c.checked = checkTodos.checked);
-                actualizarSeleccionMasiva();
-            });
-        }
-
-        checksFila.forEach(c => {
-            c.addEventListener('change', function () {
-                // Marcar un día marca todas las filas de esa misma programación
-                checksFila.forEach(otro => { if (otro.value === c.value) otro.checked = c.checked; });
-                if (!c.checked && checkTodos) checkTodos.checked = false;
-                actualizarSeleccionMasiva();
-            });
-        });
 
         // ============ FASE 1: PROGRAMACIÓN MASIVA (CREACIÓN EN LOTE) ============
         const formMasiva = document.getElementById('formProgramacionMasiva');

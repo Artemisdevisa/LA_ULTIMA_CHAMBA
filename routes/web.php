@@ -183,6 +183,7 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
     Route::get('/programacion', fn () => redirect()->route('panel.programaciones.index'))->name('programacion');
 
     Route::prefix('cambios')->name('cambios.')->group(function () {
+        Route::view('/', 'panel.cambios.Index')->name('index');
         Route::get('/historial', [CambioController::class, 'index'])->name('historial.index');
         Route::get('/historial/{historial}', [CambioController::class, 'show'])->name('historial.show');
         Route::delete('/historial/{historial}', [CambioController::class, 'destroy'])->name('historial.destroy');

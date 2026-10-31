@@ -11,54 +11,33 @@ use Illuminate\View\View;
 class MotivoCambioController extends Controller
 {
     /**
-     * Listado de motivos de cambio (HTML o JSON para AJAX).
+     * La vista carga los motivos por AJAX y DataTables los pagina en el navegador.
      */
     public function index(Request $request): View|JsonResponse
     {
-        if ($request->wantsJson() || $request->ajax()) {
-            $activos = $request->boolean('solo_activos', false);
-            $query = MotivoCambio::query();
-
-            if ($activos) {
-                $query->activos();
-            }
-
+        if ($request->expectsJson()) {
             return response()->json([
-                'success' => true,
-                'data' => $query->orderBy('nombre')->get(),
+                'data' => MotivoCambio::latest()->orderByDesc('id')->get()->map(fn (MotivoCambio $motivo): array => [
+                    'id' => $motivo->id,
+                    'nombre' => $motivo->nombre,
+                    'descripcion' => $motivo->descripcion,
+                    'activo' => $motivo->activo,
+                    'creacion' => [
+                        'mostrar' => $motivo->created_at?->format('d/m/Y H:i') ?? '',
+                        'ordenar' => $motivo->created_at?->getTimestamp() ?? 0,
+                    ],
+                    'actualizacion' => [
+                        'mostrar' => $motivo->updated_at?->format('d/m/Y H:i') ?? '',
+                        'ordenar' => $motivo->updated_at?->getTimestamp() ?? 0,
+                    ],
+                    'actualizar_url' => route('panel.cambios.motivos.update', $motivo),
+                    'eliminar_url' => route('panel.cambios.motivos.destroy', $motivo),
+                    'estado_url' => route('panel.cambios.motivos.estado', $motivo),
+                ]),
             ]);
         }
 
-        $totalMotivos = MotivoCambio::count();
-        $activosCount = MotivoCambio::where('activo', true)->count();
-        $inactivosCount = $totalMotivos - $activosCount;
-
-        $motivos = MotivoCambio::query()
-            ->when($request->filled('q'), function ($q) use ($request) {
-                $buscar = '%'.trim((string) $request->input('q')).'%';
-                $q->where(function ($sub) use ($buscar) {
-                    $sub->where('nombre', 'like', $buscar)
-                        ->orWhere('descripcion', 'like', $buscar);
-                });
-            })
-            ->when($request->filled('estado'), function ($q) use ($request) {
-                $estado = $request->input('estado');
-                if ($estado === 'activo') {
-                    $q->where('activo', true);
-                } elseif ($estado === 'inactivo') {
-                    $q->where('activo', false);
-                }
-            })
-            ->orderBy('nombre')
-            ->paginate(12)
-            ->withQueryString();
-
-        return view('panel.cambios.motivos.Index', compact(
-            'motivos',
-            'totalMotivos',
-            'activosCount',
-            'inactivosCount'
-        ));
+        return view('panel.cambios.motivos.Index');
     }
 
     /**

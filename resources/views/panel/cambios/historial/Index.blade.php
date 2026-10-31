@@ -15,25 +15,14 @@
             </p>
         </div>
         <div class="d-flex gap-2">
+            <a href="{{ route('panel.cambios.index') }}" class="btn btn-outline-neutro btn-sm">
+                <i class="bi bi-arrow-left me-1"></i> Volver
+            </a>
             <button type="button" class="btn btn-verde btn-sm" id="btn-abrir-cambio-masivo">
                 <i class="bi bi-stack me-1"></i> Nuevo Cambio Masivo
             </button>
         </div>
     </div>
-
-    {{-- Pestañas de Navegación --}}
-    <ul class="nav nav-pills mb-4 border-bottom pb-2">
-        <li class="nav-item">
-            <a class="nav-link active bg-success text-white fw-semibold" href="{{ route('panel.cambios.historial.index') }}">
-                <i class="bi bi-clock-history me-1"></i> Historial de Modificaciones
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link text-muted fw-semibold" href="{{ route('panel.cambios.motivos.index') }}">
-                <i class="bi bi-tags me-1"></i> Catálogo de Motivos
-            </a>
-        </li>
-    </ul>
 
     {{-- Filtros de Búsqueda --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
