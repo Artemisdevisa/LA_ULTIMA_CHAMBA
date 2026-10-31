@@ -271,7 +271,7 @@
                                     </form>
 
                                     {{-- Botón Modificar Programación (Cesta de Cambios) --}}
-                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-modificar-prog btn-editar-prog"
+                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-modificar-prog"
                                             title="Modificar programación (Cesta de Cambios)"
                                             data-id="{{ $prog->id }}"
                                             data-url="{{ route('panel.programaciones.modificar-cesta', $prog) }}"
