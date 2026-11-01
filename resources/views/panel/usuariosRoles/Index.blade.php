@@ -1,7 +1,7 @@
 @extends('layouts.panel')
 
-@section('title', 'Usuarios y Roles - RECOLECTA')
-@section('greeting', 'Usuarios y Roles')
+@section('title', 'Gestión de Usuarios - RECOLECTA')
+@section('greeting', 'Gestión de Usuarios')
 @section('role', 'Cuentas de acceso y permisos')
 
 @push('estilos')
@@ -53,11 +53,13 @@
     @php
         /** @var array<int, array{ruta: string, icono: string, titulo: string, descripcion: string, principal?: bool}> $catalogos */
         $catalogos = [
-            ['ruta' => 'panel.usuarios-roles.usuarios.index', 'icono' => 'bi-person-gear', 'titulo' => 'Usuarios', 'descripcion' => 'Cuentas de ciudadanos', 'principal' => true],
+            ['ruta' => 'panel.usuarios-roles.personal.index', 'icono' => 'bi-person-badge', 'titulo' => 'Personal', 'descripcion' => 'Personal con cuenta de acceso', 'principal' => true],
+            ['ruta' => 'panel.usuarios-roles.usuarios.index', 'icono' => 'bi-person-gear', 'titulo' => 'Ciudadanos', 'descripcion' => 'Cuentas de ciudadanos'],
+            ['ruta' => 'panel.usuarios-roles.funciones.index', 'icono' => 'bi-wrench-adjustable', 'titulo' => 'Funciones y permisos', 'descripcion' => 'Qué puede hacer cada función en el panel'],
         ];
     @endphp
 
-    <div class="row row-cols-1 row-cols-sm-2 g-3">
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-3">
         @foreach ($catalogos as $catalogo)
             <div class="col">
                 <a href="{{ route($catalogo['ruta']) }}"

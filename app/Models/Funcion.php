@@ -5,6 +5,7 @@ namespace App\Models;
 use Database\Factories\FuncionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -30,5 +31,24 @@ class Funcion extends Model
     public function personal(): HasMany
     {
         return $this->hasMany(Personal::class);
+    }
+
+    public function permisos(): BelongsToMany
+    {
+        return $this->belongsToMany(Permiso::class, 'funcion_permiso');
+    }
+
+    /**
+     * Una función sin permisos configurados todavía entra a todo, igual que antes de que existiera
+     * esta pantalla: así no hay que configurar cada función nueva para que el personal siga trabajando.
+     * En cuanto alguien le guarda permisos a una función (aunque sea uno solo), empieza a filtrar.
+     */
+    public function tienePermiso(string $modulo, string $accion): bool
+    {
+        if ($this->permisos->isEmpty()) {
+            return true;
+        }
+
+        return $this->permisos->contains(fn (Permiso $permiso) => $permiso->modulo === $modulo && $permiso->accion === $accion);
     }
 }

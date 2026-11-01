@@ -314,20 +314,27 @@
 <body>
 
     @php
-        /** @var array<int, array{ruta: string, icono: string, texto: string, activo?: string, ancho?: bool}> $modulosSidebar */
+        /** @var array<int, array{ruta: string, icono: string, texto: string, activo?: string, ancho?: bool, modulo?: string}> $modulosSidebar */
         $modulosSidebar = [
-            ['ruta' => 'panel.vehiculos.index', 'icono' => 'bi-truck',             'texto' => 'Vehículos', 'activo' => 'panel.vehiculos.*'],
-            ['ruta' => 'panel.personal.index', 'icono' => 'bi-person',             'texto' => 'Personal', 'activo' => 'panel.personal.*'],
-            ['ruta' => 'panel.zonas.index',    'icono' => 'bi-geo-alt',            'texto' => 'Zonas', 'activo' => 'panel.zonas.*'],
-            ['ruta' => 'panel.programaciones.index', 'icono' => 'bi-calendar',         'texto' => 'Programación', 'activo' => 'panel.programaciones.*'],
-            ['ruta' => 'panel.cambios.index', 'icono' => 'bi-arrow-left-right', 'texto' => 'Cambios', 'activo' => 'panel.cambios.*'],
-            ['ruta' => 'panel.turnos.index',   'icono' => 'bi-clock',              'texto' => 'Turnos', 'activo' => 'panel.turnos.*'],
-            ['ruta' => 'panel.feriados.index', 'icono' => 'bi-calendar-event',     'texto' => 'Feriados', 'activo' => 'panel.feriados.*'],
-            ['ruta' => 'panel.recorridos.index', 'icono' => 'bi-signpost',         'texto' => 'Recorridos', 'activo' => 'panel.recorridos.*'],
-            ['ruta' => 'panel.usuarios-roles.index', 'icono' => 'bi-people',        'texto' => 'Usuarios', 'activo' => 'panel.usuarios-roles.*'],
+            ['ruta' => 'panel.vehiculos.index', 'icono' => 'bi-truck',             'texto' => 'Vehículos', 'activo' => 'panel.vehiculos.*', 'modulo' => 'vehiculos'],
+            ['ruta' => 'panel.personal.index', 'icono' => 'bi-person',             'texto' => 'Personal', 'activo' => 'panel.personal.*', 'modulo' => 'personal'],
+            ['ruta' => 'panel.zonas.index',    'icono' => 'bi-geo-alt',            'texto' => 'Zonas', 'activo' => 'panel.zonas.*', 'modulo' => 'zonas'],
+            ['ruta' => 'panel.programaciones.index', 'icono' => 'bi-calendar',         'texto' => 'Programación', 'activo' => 'panel.programaciones.*', 'modulo' => 'programaciones'],
+            ['ruta' => 'panel.cambios.index', 'icono' => 'bi-arrow-left-right', 'texto' => 'Cambios', 'activo' => 'panel.cambios.*', 'modulo' => 'cambios'],
+            ['ruta' => 'panel.turnos.index',   'icono' => 'bi-clock',              'texto' => 'Turnos', 'activo' => 'panel.turnos.*', 'modulo' => 'turnos'],
+            ['ruta' => 'panel.feriados.index', 'icono' => 'bi-calendar-event',     'texto' => 'Feriados', 'activo' => 'panel.feriados.*', 'modulo' => 'feriados'],
+            ['ruta' => 'panel.recorridos.index', 'icono' => 'bi-signpost',         'texto' => 'Recorridos', 'activo' => 'panel.recorridos.*', 'modulo' => 'recorridos'],
+            ['ruta' => 'panel.usuarios-roles.index', 'icono' => 'bi-people',        'texto' => 'Usuarios', 'activo' => 'panel.usuarios-roles.*', 'modulo' => 'usuarios-roles'],
             ['ruta' => 'panel.resenas',        'icono' => 'bi-star',               'texto' => 'Reseñas'],
             ['ruta' => 'panel.reportes',       'icono' => 'bi-file-earmark-text',  'texto' => 'Reportes'],
         ];
+
+        // Un módulo sin la clave 'modulo' siempre se muestra; el resto solo si la Función
+        // de quien inició sesión tiene permiso de "ver" ese módulo.
+        $modulosSidebar = array_filter(
+            $modulosSidebar,
+            fn ($modulo) => ! isset($modulo['modulo']) || (auth('personal')->user()?->tienePermiso($modulo['modulo'], 'ver') ?? false),
+        );
     @endphp
 
     {{-- ============ SIDEBAR ============ --}}

@@ -15,6 +15,7 @@ use App\Http\Controllers\ImagenVehiculoController;
 use App\Http\Controllers\MarcaController;
 use App\Http\Controllers\ModeloController;
 use App\Http\Controllers\MotivoCambioController;
+use App\Http\Controllers\PermisoController;
 use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\ProgramacionController;
 use App\Http\Controllers\ProvinciaController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\VacacionController;
 use App\Http\Controllers\VehiculoController;
 use App\Http\Controllers\ZonaController;
 use App\Http\Middleware\AccesoPanelWeb;
+use App\Http\Middleware\VerificarPermiso;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'InicioRsu')->name('inicio');
@@ -39,7 +41,7 @@ Route::post('/marcar-asistencia', [AsistenciaController::class, 'marcar'])
     ->middleware('throttle:10,1')
     ->name('marcar-asistencia.store');
 
-Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanelWeb::class])->group(function () {
+Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanelWeb::class, VerificarPermiso::class])->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/personal-disponible/{programacion}', [DashboardController::class, 'personalDisponible'])->name('dashboard.personal-disponible');
     Route::post('/dashboard/asignar-personal/{programacion}', [DashboardController::class, 'asignarPersonal'])->name('dashboard.asignar-personal');
@@ -221,8 +223,18 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
         Route::view('/', 'panel.usuariosRoles.Index')->name('index');
 
         Route::get('usuarios', [UsuarioController::class, 'index'])->name('usuarios.index');
+        Route::post('usuarios', [UsuarioController::class, 'store'])->name('usuarios.store');
+        Route::put('usuarios/{usuario}', [UsuarioController::class, 'update'])->name('usuarios.update');
+        Route::delete('usuarios/{usuario}', [UsuarioController::class, 'destroy'])->name('usuarios.destroy');
         Route::patch('usuarios/{usuario}/estado', [UsuarioController::class, 'alternarEstado'])->name('usuarios.estado');
 
+        Route::get('personal', [PermisoController::class, 'index'])->name('personal.index');
+        Route::get('personal/cuentas', [PermisoController::class, 'cuentas'])->name('personal.cuentas');
+        Route::get('personal/funciones', [PermisoController::class, 'funciones'])->name('personal.funciones');
+        Route::get('personal/{funcion}/permisos', [PermisoController::class, 'edit'])->name('personal.permisos.edit');
+        Route::put('personal/{funcion}/permisos', [PermisoController::class, 'update'])->name('personal.permisos.update');
+
+        Route::get('funciones', [PermisoController::class, 'funcionesPagina'])->name('funciones.index');
     });
 
     Route::view('/resenas', 'panel.EnConstruccion', [

@@ -85,6 +85,14 @@ class Personal extends Authenticatable
         return $this->funcion->requiere_cuenta && ! $this->funcion->acceso_app;
     }
 
+    /**
+     * El acceso a cada módulo y acción del panel lo decide la Función de la persona, no la persona misma.
+     */
+    public function tienePermiso(string $modulo, string $accion): bool
+    {
+        return $this->funcion?->tienePermiso($modulo, $accion) ?? false;
+    }
+
     public function funcion(): BelongsTo
     {
         return $this->belongsTo(Funcion::class);

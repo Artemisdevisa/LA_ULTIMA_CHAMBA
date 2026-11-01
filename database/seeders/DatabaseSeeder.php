@@ -23,6 +23,7 @@ class DatabaseSeeder extends Seeder
             DatosDePruebaSeeder::class,
             GrupoPersonalSeeder::class,
             UsuariosDePruebaSeeder::class,
+            PermisoSeeder::class,
         ]);
     }
 }

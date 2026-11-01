@@ -7,13 +7,14 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
 /**
  * Cuenta de un ciudadano. El personal (trabajadores) inicia sesión aparte, con el modelo Personal.
  */
-#[Fillable(['name', 'email', 'password', 'activo'])]
+#[Fillable(['name', 'email', 'password', 'activo', 'distrito_id', 'telefono', 'direccion'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -32,5 +33,10 @@ class User extends Authenticatable
             'password' => 'hashed',
             'activo' => 'boolean',
         ];
+    }
+
+    public function distrito(): BelongsTo
+    {
+        return $this->belongsTo(Distrito::class);
     }
 }
