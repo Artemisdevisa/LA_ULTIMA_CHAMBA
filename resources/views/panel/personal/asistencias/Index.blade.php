@@ -234,6 +234,10 @@
                     selectorPersonalAsistencia.disabled = editando;
                     nombrePersonalAsistencia.disabled = editando;
                     selectorPersonalAsistencia.dispatchEvent(new Event('change'));
+                    if (!editando) {
+                        // Nueva asistencia: la hora por defecto es la de ahora, no la de cuando cargó la página.
+                        inputHoraAsistencia.value = new Date().toTimeString().slice(0, 5);
+                    }
                     tipoCalculado = null;
                     actualizarTurnoYEstado();
                 },

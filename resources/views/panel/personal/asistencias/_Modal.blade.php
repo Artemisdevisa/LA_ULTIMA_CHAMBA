@@ -35,7 +35,7 @@
                     <div class="col-12 col-md-4">
                         <label for="asistencia_hora_marcado" class="form-label">Hora <span class="text-danger">*</span></label>
                         <input type="time" class="form-control @error('hora_marcado') is-invalid @enderror"
-                               id="asistencia_hora_marcado" name="hora_marcado" value="{{ old('hora_marcado') }}">
+                               id="asistencia_hora_marcado" name="hora_marcado" value="{{ old('hora_marcado', now()->format('H:i')) }}">
                         @error('hora_marcado')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
