@@ -54,11 +54,6 @@
 @endpush
 
 @php
-    $iconosModulo = [
-        'vehiculos' => 'bi-truck', 'personal' => 'bi-person', 'zonas' => 'bi-geo-alt',
-        'programaciones' => 'bi-calendar', 'cambios' => 'bi-arrow-left-right', 'turnos' => 'bi-clock',
-        'feriados' => 'bi-calendar-event', 'recorridos' => 'bi-signpost', 'usuarios-roles' => 'bi-people',
-    ];
     $iconosAccion = ['ver' => 'bi-eye', 'crear' => 'bi-plus-lg', 'editar' => 'bi-pencil', 'eliminar' => 'bi-trash'];
     $etiquetasAccion = ['ver' => 'Ver', 'crear' => 'Crear', 'editar' => 'Editar', 'eliminar' => 'Eliminar'];
 @endphp
@@ -92,40 +87,53 @@
             </div>
         </div>
 
-        <div class="row row-cols-1 row-cols-lg-2 g-3">
-            @foreach ($modulos as $claveModulo => $etiquetaModulo)
+        <div class="row row-cols-1 row-cols-xl-2 g-3">
+            @foreach ($grupos as $nombreGrupo => $modulosDelGrupo)
                 <div class="col">
-                    <div class="tarjeta-modulo-permisos p-3 h-100">
+                    <div class="tarjeta shadow-sm p-3 p-md-4 h-100">
                         <div class="d-flex justify-content-between align-items-center mb-3">
-                            <h6 class="fw-bold mb-0 text-primary">
-                                <i class="bi {{ $iconosModulo[$claveModulo] ?? 'bi-grid' }} me-1"></i> {{ $etiquetaModulo }}
-                            </h6>
+                            <h6 class="fw-bold mb-0 text-primary"><i class="bi bi-gear me-1"></i> {{ $nombreGrupo }}</h6>
                             <div class="form-check small">
-                                <input class="form-check-input modulo-todo" type="checkbox" data-modulo="{{ $claveModulo }}" id="todo_{{ $claveModulo }}">
-                                <label class="form-check-label" for="todo_{{ $claveModulo }}">Todo</label>
+                                <input class="form-check-input grupo-todo" type="checkbox" data-grupo="{{ $nombreGrupo }}" id="todo_grupo_{{ Str::slug($nombreGrupo) }}">
+                                <label class="form-check-label" for="todo_grupo_{{ Str::slug($nombreGrupo) }}">Todo</label>
                             </div>
                         </div>
 
-                        <div class="row row-cols-1 row-cols-sm-2 g-2">
-                            @foreach ($acciones as $accion)
-                                @php($clave = "{$claveModulo}.{$accion}")
-                                <div class="col">
-                                    <label class="permiso-chip" for="permiso_{{ $claveModulo }}_{{ $accion }}">
-                                        <span class="permiso-icono permiso-icono-{{ $accion }}">
-                                            <i class="bi {{ $iconosAccion[$accion] }}"></i>
-                                        </span>
-                                        <span class="flex-grow-1">
-                                            <span class="d-block fw-semibold small">{{ $etiquetasAccion[$accion] }} {{ $etiquetaModulo }}</span>
-                                            <span class="d-block permiso-clave">{{ $clave }}</span>
-                                        </span>
-                                        <input class="form-check-input campo-permiso m-0" type="checkbox"
-                                               name="permisos[]" value="{{ $clave }}" id="permiso_{{ $claveModulo }}_{{ $accion }}"
-                                               data-modulo="{{ $claveModulo }}"
-                                               @checked(in_array($clave, $concedidos, true))>
-                                    </label>
+                        @foreach ($modulosDelGrupo as $modulo)
+                            @php($claveModulo = $modulo['clave'])
+                            <div class="tarjeta-modulo-permisos p-3 mb-3">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold mb-0">
+                                        <i class="bi {{ $modulo['icono'] }} me-1"></i> {{ $modulo['etiqueta'] }}
+                                    </h6>
+                                    <div class="form-check small">
+                                        <input class="form-check-input modulo-todo" type="checkbox" data-modulo="{{ $claveModulo }}" data-grupo="{{ $nombreGrupo }}" id="todo_{{ $claveModulo }}">
+                                        <label class="form-check-label" for="todo_{{ $claveModulo }}">Todo</label>
+                                    </div>
                                 </div>
-                            @endforeach
-                        </div>
+
+                                <div class="row row-cols-1 row-cols-sm-2 g-2">
+                                    @foreach ($acciones as $accion)
+                                        @php($clave = "{$claveModulo}.{$accion}")
+                                        <div class="col">
+                                            <label class="permiso-chip" for="permiso_{{ $claveModulo }}_{{ $accion }}">
+                                                <span class="permiso-icono permiso-icono-{{ $accion }}">
+                                                    <i class="bi {{ $iconosAccion[$accion] }}"></i>
+                                                </span>
+                                                <span class="flex-grow-1">
+                                                    <span class="d-block fw-semibold small">{{ $etiquetasAccion[$accion] }} {{ $modulo['etiqueta'] }}</span>
+                                                    <span class="d-block permiso-clave">{{ $clave }}</span>
+                                                </span>
+                                                <input class="form-check-input campo-permiso m-0" type="checkbox"
+                                                       name="permisos[]" value="{{ $clave }}" id="permiso_{{ $claveModulo }}_{{ $accion }}"
+                                                       data-modulo="{{ $claveModulo }}" data-grupo="{{ $nombreGrupo }}"
+                                                       @checked(in_array($clave, $concedidos, true))>
+                                            </label>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endforeach
                     </div>
                 </div>
             @endforeach
@@ -142,17 +150,25 @@
 @push('scripts')
     <script>
         const marcarTodo = document.getElementById('marcarTodo');
-        const camposTodo = document.querySelectorAll('.modulo-todo');
+        const camposTodoModulo = document.querySelectorAll('.modulo-todo');
+        const camposTodoGrupo = document.querySelectorAll('.grupo-todo');
         const campos = document.querySelectorAll('.campo-permiso');
 
         function camposDelModulo(modulo) {
             return [...campos].filter((campo) => campo.dataset.modulo === modulo);
         }
 
+        function camposDelGrupo(grupo) {
+            return [...campos].filter((campo) => campo.dataset.grupo === grupo);
+        }
+
         function actualizarCasillasTodo() {
             marcarTodo.checked = [...campos].every((campo) => campo.checked);
-            camposTodo.forEach((casilla) => {
+            camposTodoModulo.forEach((casilla) => {
                 casilla.checked = camposDelModulo(casilla.dataset.modulo).every((campo) => campo.checked);
+            });
+            camposTodoGrupo.forEach((casilla) => {
+                casilla.checked = camposDelGrupo(casilla.dataset.grupo).every((campo) => campo.checked);
             });
         }
 
@@ -161,7 +177,12 @@
             actualizarCasillasTodo();
         });
 
-        camposTodo.forEach((casilla) => casilla.addEventListener('change', () => {
+        camposTodoGrupo.forEach((casilla) => casilla.addEventListener('change', () => {
+            camposDelGrupo(casilla.dataset.grupo).forEach((campo) => { campo.checked = casilla.checked; });
+            actualizarCasillasTodo();
+        }));
+
+        camposTodoModulo.forEach((casilla) => casilla.addEventListener('change', () => {
             camposDelModulo(casilla.dataset.modulo).forEach((campo) => { campo.checked = casilla.checked; });
             actualizarCasillasTodo();
         }));

@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Funcion;
+use App\Models\Permiso;
 use App\Models\Personal;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -11,10 +12,23 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class PersonalFactory extends Factory
 {
+    /**
+     * Para los tests: una persona que entra al panel y puede hacer de todo ahí, como si fuera
+     * administrador. Una función recién creada no tiene permisos (y por eso no entra a nada),
+     * así que aquí se le dan todos a propósito.
+     */
     public function conAccesoPanelWeb(): static
     {
         return $this->state(['activo' => true])
-            ->for(Funcion::factory()->state(['requiere_cuenta' => true, 'acceso_app' => false]), 'funcion');
+            ->for(
+                Funcion::factory()
+                    ->state(['requiere_cuenta' => true, 'acceso_app' => false])
+                    ->afterCreating(function (Funcion $funcion) {
+                        Permiso::asegurarCatalogo();
+                        $funcion->permisos()->sync(Permiso::all());
+                    }),
+                'funcion'
+            );
     }
 
     /**

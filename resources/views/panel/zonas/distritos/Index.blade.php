@@ -96,7 +96,7 @@
 
             const ui = T.iniciar({
                 tabla: '#tablaDistritos', formulario: '#formularioDistrito', modal: '#modalDistrito',
-                botonNuevo: '#btnNuevoDistrito', campoId: 'distrito_id',
+                botonNuevo: '#btnNuevoDistrito', campoId: 'distrito_id', modulo: 'zonas-ubigeo',
                 ruta: @json(route('panel.zonas.distritos.index')),
                 tituloNuevo: 'Nuevo distrito', tituloEditar: 'Editar distrito', tituloEliminar: '¿Eliminar distrito?',
                 erroresIniciales: @json($errors->all()),
@@ -107,7 +107,7 @@
                         ? `<span class="etiqueta etiqueta-azul">${DataTable.render.text().display(valor)}</span>` : valor },
                     { data: 'provincia', render: DataTable.render.text() },
                     { data: 'departamento', render: DataTable.render.text() },
-                    { data: null, render: T.acciones(false, true), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, true, 'zonas-ubigeo'), orderable: false, searchable: false },
                 ],
                 // Al abrir, el departamento ya trae su valor: las provincias se filtran dejando la elegida
                 alAbrir: () => filtrarProvincias(selectProvincia, selectDepartamento.value),

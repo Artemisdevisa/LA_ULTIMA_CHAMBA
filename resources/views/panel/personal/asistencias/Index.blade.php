@@ -211,7 +211,7 @@
 
             const ui = T.iniciar({
                 tabla: '#tablaAsistencias', formulario: '#formularioAsistencia', modal: '#modalAsistencia',
-                botonNuevo: '#btnNuevaAsistencia', campoId: 'asistencia_id',
+                botonNuevo: '#btnNuevaAsistencia', campoId: 'asistencia_id', modulo: 'personal-asistencias',
                 ruta: @json(route('panel.personal.asistencias.index')),
                 parametros: () => `?${new URLSearchParams(new FormData(formularioFiltros))}`,
                 tituloNuevo: 'Nueva asistencia', tituloEditar: 'Editar asistencia', tituloEliminar: '¿Eliminar asistencia?',
@@ -226,7 +226,7 @@
                     { data: 'turno_nombre', render: DataTable.render.text() },
                     { data: 'estado', render: (valor, tipo, fila) => tipo === 'display'
                         ? `<span class="estado ${clasesEstado[valor] ?? 'estado-gris'}">${fila.estado_texto}</span>` : fila.estado_texto },
-                    { data: null, render: T.acciones(false, true), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, true, 'personal-asistencias'), orderable: false, searchable: false },
                 ],
                 alAbrir: (fila) => {
                     const editando = Boolean(fila);

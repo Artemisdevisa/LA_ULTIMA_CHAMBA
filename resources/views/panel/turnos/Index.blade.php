@@ -56,7 +56,7 @@
 
             T.iniciar({
                 tabla: '#tablaTurnos', formulario: '#formularioTurno', modal: '#modalTurno',
-                botonNuevo: '#btnNuevoTurno', campoId: 'turno_id',
+                botonNuevo: '#btnNuevoTurno', campoId: 'turno_id', modulo: 'turnos',
                 ruta: @json(route('panel.turnos.index')),
                 tituloNuevo: 'Nuevo Turno', tituloEditar: 'Editar Turno', tituloEliminar: '¿Eliminar turno?',
                 erroresIniciales: @json($errors->all()),
@@ -70,7 +70,7 @@
                     { data: 'horario', render: (valor, tipo) => tipo === 'display'
                         ? `<span class="etiqueta etiqueta-azul"><i class="bi bi-clock-history me-1"></i>${valor}</span>` : valor },
                     { data: 'descripcion', render: (valor, tipo) => tipo === 'display' ? (valor ? texto.display(valor) : '—') : valor },
-                    { data: null, render: T.acciones(false, true), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, true, 'turnos'), orderable: false, searchable: false },
                 ],
                 alAccion: (accion, fila) => {
                     if (accion !== 'ver') return;

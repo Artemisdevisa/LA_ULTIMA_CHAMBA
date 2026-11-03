@@ -145,15 +145,16 @@
                 { data: 'actualizacion', render: { _: 'mostrar', sort: 'ordenar', type: 'ordenar' }, className: 'text-nowrap' },
                 {
                     data: null, orderable: false, searchable: false,
-                    render: (_valor, tipo) => tipo === 'display' ? `
+                    render: (_valor, tipo) => {
+                        if (tipo !== 'display') return '';
+                        const puedeEditar = (window.PERMISOS ?? []).includes('vehiculos-colores.editar');
+                        const puedeEliminar = (window.PERMISOS ?? []).includes('vehiculos-colores.eliminar');
+                        return `
                         <div class="d-flex gap-2 justify-content-end">
-                            <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-color" title="Editar" aria-label="Editar color">
-                                <i class="bi bi-pencil"></i>
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-rojo btn-eliminar-color" title="Eliminar" aria-label="Eliminar color">
-                                <i class="bi bi-trash"></i>
-                            </button>
-                        </div>` : '',
+                            ${puedeEditar ? `<button type="button" class="btn btn-sm btn-outline-neutro btn-editar-color" title="Editar" aria-label="Editar color"><i class="bi bi-pencil"></i></button>` : ''}
+                            ${puedeEliminar ? `<button type="button" class="btn btn-sm btn-outline-rojo btn-eliminar-color" title="Eliminar" aria-label="Eliminar color"><i class="bi bi-trash"></i></button>` : ''}
+                        </div>`;
+                    },
                 },
             ],
         });
@@ -178,7 +179,12 @@
             modalColor.show();
         }
 
-        document.getElementById('btnNuevoColor').addEventListener('click', () => abrirModalColor());
+        const btnNuevoColor = document.getElementById('btnNuevoColor');
+        if (!(window.PERMISOS ?? []).includes('vehiculos-colores.crear')) {
+            btnNuevoColor.remove();
+        } else {
+            btnNuevoColor.addEventListener('click', () => abrirModalColor());
+        }
 
         document.getElementById('tablaColores').addEventListener('click', async (evento) => {
             const boton = evento.target.closest('.btn-editar-color, .btn-eliminar-color');

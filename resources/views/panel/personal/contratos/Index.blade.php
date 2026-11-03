@@ -98,7 +98,7 @@
 
             T.iniciar({
                 tabla: '#tablaContratos', formulario: '#formularioContrato', modal: '#modalContrato',
-                botonNuevo: '#btnNuevoContrato', campoId: 'contrato_id',
+                botonNuevo: '#btnNuevoContrato', campoId: 'contrato_id', modulo: 'personal-contratos',
                 ruta: @json(route('panel.personal.contratos.index')),
                 tituloNuevo: 'Nuevo contrato', tituloEditar: 'Editar contrato', tituloEliminar: '¿Eliminar contrato?',
                 erroresIniciales: @json($errors->all()),
@@ -112,7 +112,7 @@
                     { data: 'termino', render: T.fecha, className: 'text-nowrap' },
                     { data: 'salario_texto', render: DataTable.render.text() },
                     { data: 'estado', render: T.estado },
-                    { data: null, render: T.acciones(false, true), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, true, 'personal-contratos'), orderable: false, searchable: false },
                 ],
                 alAbrir: (fila, formulario) => {
                     const editando = Boolean(fila);

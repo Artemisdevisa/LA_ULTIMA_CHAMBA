@@ -68,17 +68,35 @@
                 return `<button type="button" data-accion="estado" title="Cambiar estado" class="estado ${valor ? 'estado-activo' : 'estado-inactivo'}">${valor ? 'Activo' : 'Inactivo'}</button>`;
             }
 
-            function acciones(conImagenes = false, conVer = false) {
+            /** Lo decide window.PERMISOS (ver resources/views/layouts/panel.blade.php). */
+            function tienePermiso(modulo, accion) {
+                return (window.PERMISOS ?? []).includes(`${modulo}.${accion}`);
+            }
+
+            /** Un botón de acción: si no tiene permiso, directamente no sale (mejor que uno gris sin explicar por qué). */
+            function botonAccion(accion, icono, titulo, clase, permitido) {
+                if (!permitido) return '';
+                return `<button type="button" data-accion="${accion}" class="btn btn-sm ${clase}" title="${titulo}" aria-label="${titulo}"><i class="bi ${icono}"></i></button>`;
+            }
+
+            /** "modulo" es la clave de Permiso::MODULOS de esta pantalla; sin ella, no se oculta nada. */
+            function acciones(conImagenes = false, conVer = false, modulo = null) {
+                const puede = (accion) => !modulo || tienePermiso(modulo, accion);
+
                 return (_valor, tipo) => tipo === 'display' ? `<div class="d-flex gap-2 justify-content-end">
-                    ${conVer ? '<button type="button" data-accion="ver" class="btn btn-sm btn-outline-oscuro" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' : ''}
-                    ${conImagenes ? '<button type="button" data-accion="imagenes" class="btn btn-sm btn-outline-oscuro" title="Imágenes" aria-label="Administrar imágenes"><i class="bi bi-images"></i></button>' : ''}
-                    <button type="button" data-accion="editar" class="btn btn-sm btn-outline-neutro" title="Editar" aria-label="Editar registro"><i class="bi bi-pencil"></i></button>
-                    <button type="button" data-accion="eliminar" class="btn btn-sm btn-outline-rojo" title="Eliminar" aria-label="Eliminar registro"><i class="bi bi-trash"></i></button>
+                    ${conVer ? botonAccion('ver', 'bi-eye', 'Ver detalle', 'btn-outline-oscuro', true) : ''}
+                    ${conImagenes ? botonAccion('imagenes', 'bi-images', 'Imágenes', 'btn-outline-oscuro', puede('editar')) : ''}
+                    ${botonAccion('editar', 'bi-pencil', 'Editar', 'btn-outline-neutro', puede('editar'))}
+                    ${botonAccion('eliminar', 'bi-trash', 'Eliminar', 'btn-outline-rojo', puede('eliminar'))}
                 </div>` : '';
             }
 
             function iniciar(configuracion) {
                 const formulario = document.querySelector(configuracion.formulario);
+                const botonNuevo = document.querySelector(configuracion.botonNuevo);
+                if (configuracion.modulo && !tienePermiso(configuracion.modulo, 'crear')) {
+                    botonNuevo.remove();
+                }
                 const contenedorModal = document.querySelector(configuracion.modal);
                 const modal = bootstrap.Modal.getOrCreateInstance(contenedorModal);
                 const titulo = contenedorModal.querySelector('.modal-title');
@@ -136,7 +154,7 @@
                     modal.show();
                 }
 
-                document.querySelector(configuracion.botonNuevo).addEventListener('click', () => abrir());
+                botonNuevo.addEventListener('click', () => abrir());
                 document.querySelector(configuracion.tabla).addEventListener('click', async (evento) => {
                     const boton = evento.target.closest('[data-accion]');
                     if (!boton || boton.disabled) return;
@@ -198,7 +216,7 @@
                 return { tabla, abrir, formulario };
             }
 
-            return { iniciar, pedirJson, avisarError, imagen, estado, acciones, fecha: { _: 'mostrar', sort: 'ordenar', type: 'ordenar' } };
+            return { iniciar, pedirJson, avisarError, imagen, estado, acciones, tienePermiso, botonAccion, fecha: { _: 'mostrar', sort: 'ordenar', type: 'ordenar' } };
         })();
         @if (session('exito'))
             Swal.fire({ icon: 'success', title: @json(session('exito')), timer: 2200, showConfirmButton: false });

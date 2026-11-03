@@ -455,13 +455,13 @@
             const texto2 = DataTable.render.text();
             const acciones = (_valor, tipo) => tipo === 'display' ? `<div class="d-flex gap-2 justify-content-end">
                 <button type="button" data-accion="historial" class="btn btn-sm btn-outline-oscuro" title="Ver historial de cambios" aria-label="Ver historial"><i class="bi bi-clock-history"></i></button>
-                <button type="button" data-accion="editar" class="btn btn-sm btn-outline-neutro" title="Editar" aria-label="Editar registro"><i class="bi bi-pencil"></i></button>
-                <button type="button" data-accion="eliminar" class="btn btn-sm btn-outline-rojo" title="Eliminar" aria-label="Eliminar registro"><i class="bi bi-trash"></i></button>
+                ${T.botonAccion('editar', 'bi-pencil', 'Editar', 'btn-outline-neutro', T.tienePermiso('grupos-personal', 'editar'))}
+                ${T.botonAccion('eliminar', 'bi-trash', 'Eliminar', 'btn-outline-rojo', T.tienePermiso('grupos-personal', 'eliminar'))}
             </div>` : '';
 
             T.iniciar({
                 tabla: '#tablaGrupos', formulario: '#formularioGrupo', modal: '#modalGrupo',
-                botonNuevo: '#btnNuevoGrupo', campoId: 'registro_id',
+                botonNuevo: '#btnNuevoGrupo', campoId: 'registro_id', modulo: 'grupos-personal',
                 ruta: @json(route('panel.grupos-personal.index')),
                 tituloNuevo: 'Nuevo Grupo de Personal', tituloEditar: 'Editar Grupo de Personal', tituloEliminar: '¿Eliminar grupo?',
                 erroresIniciales: @json($errors->all()),

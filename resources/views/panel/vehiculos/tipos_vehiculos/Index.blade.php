@@ -28,7 +28,7 @@
             const T = TablasVehiculos;
             const ui = T.iniciar({
                 tabla: '#tablaTipos', formulario: '#formularioTipo', modal: '#modalTipo',
-                botonNuevo: '#btnNuevoTipo', campoId: 'tipo_id',
+                botonNuevo: '#btnNuevoTipo', campoId: 'tipo_id', modulo: 'vehiculos-tipos',
                 ruta: @json(route('panel.vehiculos.tipos_vehiculos')),
                 tituloNuevo: 'Nuevo tipo de vehículo', tituloEditar: 'Editar tipo de vehículo', tituloEliminar: '¿Eliminar tipo de vehículo?',
                 erroresIniciales: @json($errors->all()),
@@ -40,7 +40,7 @@
                     { data: 'estado', render: T.estado },
                     { data: 'creacion', render: T.fecha, className: 'text-nowrap' },
                     { data: 'actualizacion', render: T.fecha, className: 'text-nowrap' },
-                    { data: null, render: T.acciones(), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, false, 'vehiculos-tipos'), orderable: false, searchable: false },
                 ],
             });
         })();

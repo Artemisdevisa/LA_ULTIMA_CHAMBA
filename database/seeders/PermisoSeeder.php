@@ -15,7 +15,7 @@ class PermisoSeeder extends Seeder
      */
     public function run(): void
     {
-        foreach (Permiso::MODULOS as $modulo => $etiqueta) {
+        foreach (array_keys(Permiso::MODULOS) as $modulo) {
             foreach (Permiso::ACCIONES as $accion) {
                 Permiso::firstOrCreate(['modulo' => $modulo, 'accion' => $accion]);
             }

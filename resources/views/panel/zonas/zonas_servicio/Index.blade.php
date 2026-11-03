@@ -623,7 +623,7 @@
 
                 const ui = T.iniciar({
                     tabla: '#tablaZonas', formulario: '#formularioZona', modal: '#modalZona',
-                    botonNuevo: '#btnNuevaZona', campoId: 'zona_id',
+                    botonNuevo: '#btnNuevaZona', campoId: 'zona_id', modulo: 'zonas-servicio',
                     ruta: @json(route('panel.zonas.zonas-servicio.index')),
                     tituloNuevo: 'Nueva Zona', tituloEditar: 'Editar Zona', tituloEliminar: '¿Eliminar zona?',
                     erroresIniciales: @json($errors->all()),
@@ -639,7 +639,7 @@
                             ? `<button type="button" data-accion="estado" title="Cambiar estado" class="estado ${clasesEstado[valor]}">${valor ? 'Activa' : 'Inactiva'}</button>`
                             : (valor ? 'Activa' : 'Inactiva') },
                         { data: 'creado', render: T.fecha, className: 'text-nowrap' },
-                        { data: null, render: T.acciones(false, true), orderable: false, searchable: false },
+                        { data: null, render: T.acciones(false, true, 'zonas-servicio'), orderable: false, searchable: false },
                     ],
                     alCargar: (datos) => {
                         perimetrosExistentes = datos.perimetros ?? [];

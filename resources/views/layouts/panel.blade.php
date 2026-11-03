@@ -6,6 +6,13 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'RECOLECTA')</title>
 
+    {{--
+        Lo que puede hacer la función de quien inició sesión, para que los botones de acciones
+        que no puede usar salgan deshabilitados en vez de solo fallar al hacer clic. El servidor
+        sigue siendo quien de verdad lo bloquea (VerificarPermiso); esto es solo para la vista.
+    --}}
+    <script>window.PERMISOS = @json(auth('personal')->user()?->funcion?->clavesDePermisos() ?? []);</script>
+
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
@@ -329,11 +336,13 @@
             ['ruta' => 'panel.reportes',       'icono' => 'bi-file-earmark-text',  'texto' => 'Reportes'],
         ];
 
-        // Un módulo sin la clave 'modulo' siempre se muestra; el resto solo si la Función
-        // de quien inició sesión tiene permiso de "ver" ese módulo.
+        // Una tarjeta sin la clave 'modulo' siempre se muestra. El resto tiene varias pantallas
+        // adentro (Personal incluye Contratos, Vacaciones, etc.): se muestra si la Función de
+        // quien inició sesión puede ver al menos una.
         $modulosSidebar = array_filter(
             $modulosSidebar,
-            fn ($modulo) => ! isset($modulo['modulo']) || (auth('personal')->user()?->tienePermiso($modulo['modulo'], 'ver') ?? false),
+            fn ($modulo) => ! isset($modulo['modulo']) || collect(\App\Models\Permiso::MODULOS_POR_TARJETA_SIDEBAR[$modulo['modulo']] ?? [])
+                ->contains(fn ($submodulo) => auth('personal')->user()?->tienePermiso($submodulo, 'ver') ?? false),
         );
     @endphp
 
@@ -359,12 +368,14 @@
                 </div>
             </div>
 
-            {{-- Dashboard --}}
-            <a href="{{ route('panel.dashboard') }}"
-               class="item-menu mb-3 {{ request()->routeIs('panel.dashboard') ? 'item-activo' : '' }}">
-                <i class="bi bi-grid-1x2"></i>
-                <span class="small">Dashboard</span>
-            </a>
+            {{-- Dashboard: muestra datos de Programaciones, así que depende de ese permiso --}}
+            @if (auth('personal')->user()?->tienePermiso('programaciones', 'ver'))
+                <a href="{{ route('panel.dashboard') }}"
+                   class="item-menu mb-3 {{ request()->routeIs('panel.dashboard') ? 'item-activo' : '' }}">
+                    <i class="bi bi-grid-1x2"></i>
+                    <span class="small">Dashboard</span>
+                </a>
+            @endif
 
             {{-- Módulos --}}
             <p class="text-uppercase fw-semibold texto-suave mb-2" style="font-size: .7rem; letter-spacing: .06em;">

@@ -201,7 +201,7 @@
 
             const ui = T.iniciar({
                 tabla: '#tablaFeriados', formulario: '#formularioFeriado', modal: '#modalFeriado',
-                botonNuevo: '#btnNuevoFeriado', campoId: 'feriado_id',
+                botonNuevo: '#btnNuevoFeriado', campoId: 'feriado_id', modulo: 'feriados',
                 ruta: @json(route('panel.feriados.index')),
                 parametros: () => `?${new URLSearchParams(new FormData(formularioFiltros))}`,
                 tituloNuevo: 'Nuevo Feriado', tituloEditar: 'Editar Feriado', tituloEliminar: '¿Eliminar feriado?',
@@ -213,7 +213,7 @@
                     { data: 'descripcion', render: DataTable.render.text() },
                     { data: 'estado', render: T.estado },
                     { data: 'creacion', render: T.fecha, className: 'small text-nowrap' },
-                    { data: null, render: T.acciones(), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, false, 'feriados'), orderable: false, searchable: false },
                 ],
                 alCargar: (datos) => {
                     pintarTarjetas(datos.resumen);

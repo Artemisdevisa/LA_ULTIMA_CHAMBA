@@ -41,7 +41,6 @@ class PermisoController extends Controller
                 'email' => $persona->email,
                 'funcion_nombre' => $persona->funcion->nombre,
                 'estado' => $persona->activo,
-                'permisos_url' => route('panel.usuarios-roles.personal.permisos.edit', $persona->funcion),
             ])]);
     }
 
@@ -71,7 +70,9 @@ class PermisoController extends Controller
 
         return view('panel.usuariosRoles.personal.Permisos', [
             'funcion' => $funcion,
-            'modulos' => Permiso::MODULOS,
+            'grupos' => collect(Permiso::MODULOS)
+                ->map(fn (array $modulo, string $clave) => [...$modulo, 'clave' => $clave])
+                ->groupBy('grupo'),
             'acciones' => Permiso::ACCIONES,
             'concedidos' => $concedidos,
         ]);
@@ -80,10 +81,14 @@ class PermisoController extends Controller
     public function update(Request $request, Funcion $funcion): RedirectResponse
     {
         $datos = $request->validate(['permisos' => ['array'], 'permisos.*' => ['string']]);
+        $claves = $datos['permisos'] ?? [];
 
-        $ids = Permiso::query()
-            ->where(function ($consulta) use ($datos) {
-                foreach ($datos['permisos'] ?? [] as $clave) {
+        // Un checkbox sin marcar no manda nada: si no llegó ninguna clave, es que se guardó
+        // sin marcar nada, y debe quedar sin permisos. Sin este caso aparte, un "where" anidado
+        // sin condiciones adentro no filtra nada y trae TODOS los permisos por error.
+        $ids = empty($claves) ? [] : Permiso::query()
+            ->where(function ($consulta) use ($claves) {
+                foreach ($claves as $clave) {
                     [$modulo, $accion] = array_pad(explode('.', (string) $clave, 2), 2, null);
                     $consulta->orWhere(fn ($q) => $q->where('modulo', $modulo)->where('accion', $accion));
                 }

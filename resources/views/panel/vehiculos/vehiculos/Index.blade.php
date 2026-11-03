@@ -59,7 +59,7 @@
             selectMarca.addEventListener('change', filtrarModelos);
             const ui = T.iniciar({
                 tabla: '#tablaVehiculos', formulario: '#formularioVehiculo', modal: '#modalVehiculo',
-                botonNuevo: '#btnNuevoVehiculo', campoId: 'vehiculo_id',
+                botonNuevo: '#btnNuevoVehiculo', campoId: 'vehiculo_id', modulo: 'vehiculos-listado',
                 ruta: @json(route('panel.vehiculos.listado')),
                 tituloNuevo: 'Nuevo vehículo', tituloEditar: 'Editar vehículo', tituloEliminar: '¿Eliminar vehículo?',
                 erroresIniciales: @json($errors->all()),
@@ -75,7 +75,7 @@
                     { data: 'color', render: DataTable.render.text() },
                     { data: 'anio', render: DataTable.render.text() },
                     { data: 'estado', render: T.estado },
-                    { data: null, render: T.acciones(true), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(true, false, 'vehiculos-listado'), orderable: false, searchable: false },
                 ],
                 alCargar: (datos) => {
                     siguienteCodigo = datos.siguienteCodigo;

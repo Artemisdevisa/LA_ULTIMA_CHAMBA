@@ -37,7 +37,7 @@
             }
             const ui = T.iniciar({
                 tabla: '#tablaMarcas', formulario: '#formularioMarca', modal: '#modalMarca',
-                botonNuevo: '#btnNuevaMarca', campoId: 'marca_id',
+                botonNuevo: '#btnNuevaMarca', campoId: 'marca_id', modulo: 'vehiculos-marcas',
                 ruta: @json(route('panel.vehiculos.marcas')),
                 tituloNuevo: 'Nueva marca', tituloEditar: 'Editar marca', tituloEliminar: '¿Eliminar marca?',
                 erroresIniciales: @json($errors->all()),
@@ -49,7 +49,7 @@
                     { data: 'descripcion', render: DataTable.render.text() },
                     { data: 'estado', render: T.estado },
                     { data: 'creacion', render: T.fecha, className: 'text-nowrap' },
-                    { data: null, render: T.acciones(), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, false, 'vehiculos-marcas'), orderable: false, searchable: false },
                 ],
                 alAbrir: (fila) => {
                     imagenActual = fila?.imagen_url ?? '';

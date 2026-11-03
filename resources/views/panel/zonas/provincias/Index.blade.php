@@ -73,7 +73,7 @@
 
             const ui = T.iniciar({
                 tabla: '#tablaProvincias', formulario: '#formularioProvincia', modal: '#modalProvincia',
-                botonNuevo: '#btnNuevaProvincia', campoId: 'provincia_id',
+                botonNuevo: '#btnNuevaProvincia', campoId: 'provincia_id', modulo: 'zonas-ubigeo',
                 ruta: @json(route('panel.zonas.provincias.index')),
                 tituloNuevo: 'Nueva provincia', tituloEditar: 'Editar provincia', tituloEliminar: '¿Eliminar provincia?',
                 erroresIniciales: @json($errors->all()),
@@ -84,7 +84,7 @@
                         ? `<span class="etiqueta etiqueta-azul">${DataTable.render.text().display(valor)}</span>` : valor },
                     { data: 'departamento', render: DataTable.render.text() },
                     { data: 'distritos_count' },
-                    { data: null, render: T.acciones(false, true), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, true, 'zonas-ubigeo'), orderable: false, searchable: false },
                 ],
                 alAccion: (accion, fila) => {
                     if (accion !== 'ver') return;

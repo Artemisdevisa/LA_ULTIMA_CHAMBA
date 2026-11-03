@@ -106,19 +106,21 @@
             function acciones(_valor, tipo, fila) {
                 if (tipo !== 'display') return '';
                 const pendiente = fila.estado === 'pendiente';
+                const puedeEditar = T.tienePermiso('personal-vacaciones', 'editar');
+                const puedeEliminar = T.tienePermiso('personal-vacaciones', 'eliminar');
                 return `<div class="d-flex gap-2 justify-content-end align-items-center">
                     <button type="button" data-accion="ver" class="btn btn-sm btn-outline-oscuro" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>
                     ${pendiente ? `
-                        <button type="button" data-accion="aprobar" class="btn btn-sm btn-outline-verde" title="Aprobar" aria-label="Aprobar vacaciones"><i class="bi bi-check-lg"></i></button>
-                        <button type="button" data-accion="rechazar" class="btn btn-sm btn-outline-rojo" title="Rechazar" aria-label="Rechazar vacaciones"><i class="bi bi-x-lg"></i></button>
-                        <button type="button" data-accion="editar" class="btn btn-sm btn-outline-neutro" title="Editar" aria-label="Editar registro"><i class="bi bi-pencil"></i></button>
-                        <button type="button" data-accion="eliminar" class="btn btn-sm btn-outline-rojo" title="Eliminar" aria-label="Eliminar registro"><i class="bi bi-trash"></i></button>` : ''}
+                        ${T.botonAccion('aprobar', 'bi-check-lg', 'Aprobar', 'btn-outline-verde', puedeEditar)}
+                        ${T.botonAccion('rechazar', 'bi-x-lg', 'Rechazar', 'btn-outline-rojo', puedeEditar)}
+                        ${T.botonAccion('editar', 'bi-pencil', 'Editar', 'btn-outline-neutro', puedeEditar)}
+                        ${T.botonAccion('eliminar', 'bi-trash', 'Eliminar', 'btn-outline-rojo', puedeEliminar)}` : ''}
                 </div>`;
             }
 
             const ui = T.iniciar({
                 tabla: '#tablaVacaciones', formulario: '#formularioVacacion', modal: '#modalVacacion',
-                botonNuevo: '#btnNuevaVacacion', campoId: 'vacacion_id',
+                botonNuevo: '#btnNuevaVacacion', campoId: 'vacacion_id', modulo: 'personal-vacaciones',
                 ruta: @json(route('panel.personal.vacaciones.index')),
                 tituloNuevo: 'Nuevas vacaciones', tituloEditar: 'Editar vacaciones', tituloEliminar: '¿Eliminar vacaciones?',
                 erroresIniciales: @json($errors->all()),

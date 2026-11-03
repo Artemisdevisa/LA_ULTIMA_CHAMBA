@@ -28,7 +28,7 @@
             const T = TablasVehiculos;
             const ui = T.iniciar({
                 tabla: '#tablaModelos', formulario: '#formularioModelo', modal: '#modalModelo',
-                botonNuevo: '#btnNuevoModelo', campoId: 'modelo_id',
+                botonNuevo: '#btnNuevoModelo', campoId: 'modelo_id', modulo: 'vehiculos-modelos',
                 ruta: @json(route('panel.vehiculos.modelos')),
                 tituloNuevo: 'Nuevo modelo', tituloEditar: 'Editar modelo', tituloEliminar: '¿Eliminar modelo?',
                 erroresIniciales: @json($errors->all()),
@@ -39,7 +39,7 @@
                     { data: 'marca', render: DataTable.render.text() },
                     { data: 'descripcion', render: DataTable.render.text() },
                     { data: 'creacion', render: T.fecha, className: 'text-nowrap' },
-                    { data: null, render: T.acciones(), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, false, 'vehiculos-modelos'), orderable: false, searchable: false },
                 ],
             });
         })();

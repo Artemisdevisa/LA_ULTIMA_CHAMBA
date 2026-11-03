@@ -41,7 +41,6 @@
                         <th scope="col">Correo</th>
                         <th scope="col">Función</th>
                         <th scope="col">Estado</th>
-                        <th scope="col">Acciones</th>
                     </tr>
                 </thead>
                 <tbody></tbody>
@@ -80,14 +79,6 @@
                     { data: 'funcion_nombre', render: DataTable.render.text() },
                     { data: 'estado', render: (valor, tipo) => tipo === 'display'
                         ? `<span class="estado ${valor ? 'estado-activo' : 'estado-inactivo'}">${valor ? 'Activo' : 'Inactivo'}</span>` : Number(valor) },
-                    {
-                        data: null, orderable: false, searchable: false,
-                        render: (_valor, tipo, fila) => tipo !== 'display' ? '' : `<div class="d-flex justify-content-end">
-                            <a href="${fila.permisos_url}" class="btn btn-sm btn-outline-neutro" title="Permisos de su función">
-                                <i class="bi bi-wrench-adjustable"></i>
-                            </a>
-                        </div>`,
-                    },
                 ],
             });
         })();

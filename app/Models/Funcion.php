@@ -39,16 +39,22 @@ class Funcion extends Model
     }
 
     /**
-     * Una función sin permisos configurados todavía entra a todo, igual que antes de que existiera
-     * esta pantalla: así no hay que configurar cada función nueva para que el personal siga trabajando.
-     * En cuanto alguien le guarda permisos a una función (aunque sea uno solo), empieza a filtrar.
+     * Una función sin permisos configurados no entra a nada: hay que asignárselos a propósito
+     * desde Gestión de Usuarios → Funciones y Permisos.
      */
     public function tienePermiso(string $modulo, string $accion): bool
     {
-        if ($this->permisos->isEmpty()) {
-            return true;
-        }
-
         return $this->permisos->contains(fn (Permiso $permiso) => $permiso->modulo === $modulo && $permiso->accion === $accion);
+    }
+
+    /**
+     * Las claves "modulo.accion" que tiene esta función, para mandarlas al navegador y que
+     * los botones que no puede usar salgan deshabilitados, no solo bloqueados en el servidor.
+     *
+     * @return list<string>
+     */
+    public function clavesDePermisos(): array
+    {
+        return $this->permisos->map(fn (Permiso $permiso) => "{$permiso->modulo}.{$permiso->accion}")->all();
     }
 }

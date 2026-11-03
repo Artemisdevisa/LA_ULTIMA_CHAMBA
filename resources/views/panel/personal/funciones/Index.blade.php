@@ -64,7 +64,7 @@
 
             T.iniciar({
                 tabla: '#tablaFunciones', formulario: '#formularioFuncion', modal: '#modalFuncion',
-                botonNuevo: '#btnNuevaFuncion', campoId: 'funcion_id',
+                botonNuevo: '#btnNuevaFuncion', campoId: 'funcion_id', modulo: 'personal-funciones',
                 ruta: @json(route('panel.personal.funciones.index')),
                 tituloNuevo: 'Nueva función', tituloEditar: 'Editar función', tituloEliminar: '¿Eliminar función?',
                 erroresIniciales: @json($errors->all()),
@@ -78,7 +78,7 @@
                     { data: 'creacion', render: T.fecha, className: 'text-nowrap' },
                     { data: 'actualizacion', render: T.fecha, className: 'text-nowrap' },
                     { data: 'estado', render: T.estado },
-                    { data: null, render: T.acciones(false, true), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, true, 'personal-funciones'), orderable: false, searchable: false },
                 ],
                 alAbrir: (fila, formulario) => {
                     formulario.elements.requiere_cuenta.checked = Boolean(fila?.requiere_cuenta);

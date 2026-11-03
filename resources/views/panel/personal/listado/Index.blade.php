@@ -310,7 +310,7 @@
 
             const ui = T.iniciar({
                 tabla: '#tablaPersonal', formulario: '#formularioPersonal', modal: '#modalPersonal',
-                botonNuevo: '#btnNuevoPersonal', campoId: 'registro_id',
+                botonNuevo: '#btnNuevoPersonal', campoId: 'registro_id', modulo: 'personal-listado',
                 ruta: @json(route('panel.personal.listado.index')),
                 tituloNuevo: 'Nuevo personal', tituloEditar: 'Editar personal', tituloEliminar: '¿Eliminar personal?',
                 erroresIniciales: @json($errors->all()),
@@ -328,7 +328,7 @@
                         ? `<span class="estado estado-azul">${DataTable.render.text().display(valor)}</span>` : valor },
                     { data: 'email', render: DataTable.render.text(), className: 'texto-suave' },
                     { data: 'estado', render: T.estado },
-                    { data: null, render: T.acciones(false, true), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, true, 'personal-listado'), orderable: false, searchable: false },
                 ],
                 alAbrir: (fila) => {
                     const editando = Boolean(fila);

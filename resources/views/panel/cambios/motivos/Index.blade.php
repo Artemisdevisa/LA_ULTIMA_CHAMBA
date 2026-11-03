@@ -137,15 +137,16 @@
                 { data: 'actualizacion', render: { _: 'mostrar', sort: 'ordenar', type: 'ordenar' }, className: 'text-nowrap' },
                 {
                     data: null, orderable: false, searchable: false,
-                    render: (_valor, tipo) => tipo === 'display' ? `
+                    render: (_valor, tipo) => {
+                        if (tipo !== 'display') return '';
+                        const puedeEditar = (window.PERMISOS ?? []).includes('cambios-motivos.editar');
+                        const puedeEliminar = (window.PERMISOS ?? []).includes('cambios-motivos.eliminar');
+                        return `
                         <div class="d-flex gap-2 justify-content-end">
-                            <button type="button" class="btn btn-sm btn-outline-neutro btn-editar-motivo" title="Editar" aria-label="Editar motivo">
-                                <i class="bi bi-pencil"></i>
-                            </button>
-                            <button type="button" class="btn btn-sm btn-outline-rojo btn-eliminar-motivo" title="Eliminar" aria-label="Eliminar motivo">
-                                <i class="bi bi-trash"></i>
-                            </button>
-                        </div>` : '',
+                            ${puedeEditar ? `<button type="button" class="btn btn-sm btn-outline-neutro btn-editar-motivo" title="Editar" aria-label="Editar motivo"><i class="bi bi-pencil"></i></button>` : ''}
+                            ${puedeEliminar ? `<button type="button" class="btn btn-sm btn-outline-rojo btn-eliminar-motivo" title="Eliminar" aria-label="Eliminar motivo"><i class="bi bi-trash"></i></button>` : ''}
+                        </div>`;
+                    },
                 },
             ],
         });
@@ -167,7 +168,12 @@
             modalMotivo.show();
         }
 
-        document.getElementById('btnNuevoMotivo').addEventListener('click', () => abrirModalMotivo());
+        const btnNuevoMotivo = document.getElementById('btnNuevoMotivo');
+        if (!(window.PERMISOS ?? []).includes('cambios-motivos.crear')) {
+            btnNuevoMotivo.remove();
+        } else {
+            btnNuevoMotivo.addEventListener('click', () => abrirModalMotivo());
+        }
 
         document.getElementById('tablaMotivos').addEventListener('click', async (evento) => {
             const boton = evento.target.closest('.btn-editar-motivo, .btn-eliminar-motivo, .btn-estado-motivo');

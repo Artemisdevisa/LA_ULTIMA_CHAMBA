@@ -63,7 +63,7 @@
 
             T.iniciar({
                 tabla: '#tablaCiudadanos', formulario: '#formularioCiudadano', modal: '#modalCiudadano',
-                botonNuevo: '#btnNuevoCiudadano', campoId: 'usuario_id',
+                botonNuevo: '#btnNuevoCiudadano', campoId: 'usuario_id', modulo: 'usuarios-ciudadanos',
                 ruta: @json(route('panel.usuarios-roles.usuarios.index')),
                 tituloNuevo: 'Nuevo ciudadano', tituloEditar: 'Editar ciudadano', tituloEliminar: '¿Eliminar cuenta?',
                 erroresIniciales: @json($errors->all()),
@@ -74,7 +74,7 @@
                     { data: 'distrito_nombre', render: DataTable.render.text() },
                     { data: 'creacion', render: T.fecha, className: 'text-nowrap' },
                     { data: 'estado', render: T.estado },
-                    { data: null, render: T.acciones(false, true), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, true, 'usuarios-ciudadanos'), orderable: false, searchable: false },
                 ],
                 alAbrir: (fila, formulario) => {
                     formulario.elements.password.required = !fila;

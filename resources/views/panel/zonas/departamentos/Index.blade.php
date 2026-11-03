@@ -52,7 +52,7 @@
 
             T.iniciar({
                 tabla: '#tablaDepartamentos', formulario: '#formularioDepartamento', modal: '#modalDepartamento',
-                botonNuevo: '#btnNuevoDepartamento', campoId: 'departamento_id',
+                botonNuevo: '#btnNuevoDepartamento', campoId: 'departamento_id', modulo: 'zonas-ubigeo',
                 ruta: @json(route('panel.zonas.departamentos.index')),
                 tituloNuevo: 'Nuevo departamento', tituloEditar: 'Editar departamento', tituloEliminar: '¿Eliminar departamento?',
                 erroresIniciales: @json($errors->all()),
@@ -62,7 +62,7 @@
                     { data: 'codigo', render: (valor, tipo) => tipo === 'display'
                         ? `<span class="etiqueta etiqueta-azul">${DataTable.render.text().display(valor)}</span>` : valor },
                     { data: 'provincias_count' },
-                    { data: null, render: T.acciones(false, true), orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, true, 'zonas-ubigeo'), orderable: false, searchable: false },
                 ],
                 alAccion: (accion, fila) => {
                     if (accion !== 'ver') return;
