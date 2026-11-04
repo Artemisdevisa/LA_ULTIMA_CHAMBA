@@ -63,6 +63,15 @@ class PermisoController extends Controller
             ])]);
     }
 
+    /**
+     * Al Administrador no se le puede tocar el permiso: si alguien le quita algo por error,
+     * nadie más puede entrar a Funciones y Permisos para devolvérselo.
+     */
+    private function esBloqueada(Funcion $funcion): bool
+    {
+        return $funcion->nombre === 'Administrador';
+    }
+
     public function edit(Funcion $funcion): View
     {
         $funcion->load('permisos');
@@ -70,6 +79,7 @@ class PermisoController extends Controller
 
         return view('panel.usuariosRoles.personal.Permisos', [
             'funcion' => $funcion,
+            'bloqueada' => $this->esBloqueada($funcion),
             'grupos' => collect(Permiso::MODULOS)
                 ->map(fn (array $modulo, string $clave) => [...$modulo, 'clave' => $clave])
                 ->groupBy('grupo'),
@@ -80,6 +90,10 @@ class PermisoController extends Controller
 
     public function update(Request $request, Funcion $funcion): RedirectResponse
     {
+        if ($this->esBloqueada($funcion)) {
+            return back()->withErrors(['permisos' => 'Los permisos del Administrador no se pueden modificar.']);
+        }
+
         $datos = $request->validate(['permisos' => ['array'], 'permisos.*' => ['string']]);
         $claves = $datos['permisos'] ?? [];
 

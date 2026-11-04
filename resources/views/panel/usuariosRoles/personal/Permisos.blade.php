@@ -68,6 +68,13 @@
         </a>
     </div>
 
+    @if ($bloqueada)
+        <div class="alert alert-warning d-flex align-items-center gap-2">
+            <i class="bi bi-shield-lock fs-5"></i>
+            <div>Los permisos del <strong>Administrador</strong> no se pueden modificar, para que siempre haya alguien que pueda entrar a configurar el resto. Aquí abajo solo puedes verlos.</div>
+        </div>
+    @endif
+
     <form method="POST" action="{{ route('panel.usuarios-roles.personal.permisos.update', $funcion) }}">
         @csrf
         @method('PUT')
@@ -81,7 +88,7 @@
                     </p>
                 </div>
                 <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="marcarTodo">
+                    <input class="form-check-input" type="checkbox" id="marcarTodo" @disabled($bloqueada)>
                     <label class="form-check-label small fw-semibold" for="marcarTodo">Seleccionar todo</label>
                 </div>
             </div>
@@ -94,7 +101,7 @@
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <h6 class="fw-bold mb-0 text-primary"><i class="bi bi-gear me-1"></i> {{ $nombreGrupo }}</h6>
                             <div class="form-check small">
-                                <input class="form-check-input grupo-todo" type="checkbox" data-grupo="{{ $nombreGrupo }}" id="todo_grupo_{{ Str::slug($nombreGrupo) }}">
+                                <input class="form-check-input grupo-todo" type="checkbox" data-grupo="{{ $nombreGrupo }}" id="todo_grupo_{{ Str::slug($nombreGrupo) }}" @disabled($bloqueada)>
                                 <label class="form-check-label" for="todo_grupo_{{ Str::slug($nombreGrupo) }}">Todo</label>
                             </div>
                         </div>
@@ -107,7 +114,7 @@
                                         <i class="bi {{ $modulo['icono'] }} me-1"></i> {{ $modulo['etiqueta'] }}
                                     </h6>
                                     <div class="form-check small">
-                                        <input class="form-check-input modulo-todo" type="checkbox" data-modulo="{{ $claveModulo }}" data-grupo="{{ $nombreGrupo }}" id="todo_{{ $claveModulo }}">
+                                        <input class="form-check-input modulo-todo" type="checkbox" data-modulo="{{ $claveModulo }}" data-grupo="{{ $nombreGrupo }}" id="todo_{{ $claveModulo }}" @disabled($bloqueada)>
                                         <label class="form-check-label" for="todo_{{ $claveModulo }}">Todo</label>
                                     </div>
                                 </div>
@@ -127,7 +134,7 @@
                                                 <input class="form-check-input campo-permiso m-0" type="checkbox"
                                                        name="permisos[]" value="{{ $clave }}" id="permiso_{{ $claveModulo }}_{{ $accion }}"
                                                        data-modulo="{{ $claveModulo }}" data-grupo="{{ $nombreGrupo }}"
-                                                       @checked(in_array($clave, $concedidos, true))>
+                                                       @checked(in_array($clave, $concedidos, true)) @disabled($bloqueada)>
                                             </label>
                                         </div>
                                     @endforeach
@@ -140,8 +147,12 @@
         </div>
 
         <div class="d-flex justify-content-end gap-2 mt-3">
-            <a href="{{ route('panel.usuarios-roles.funciones.index') }}" class="btn btn-outline-neutro">Cancelar</a>
-            <button type="submit" class="btn btn-verde"><i class="bi bi-check-lg me-1"></i> Guardar permisos</button>
+            <a href="{{ route('panel.usuarios-roles.funciones.index') }}" class="btn btn-outline-neutro">
+                {{ $bloqueada ? 'Volver' : 'Cancelar' }}
+            </a>
+            @unless ($bloqueada)
+                <button type="submit" class="btn btn-verde"><i class="bi bi-check-lg me-1"></i> Guardar permisos</button>
+            @endunless
         </div>
     </form>
 
