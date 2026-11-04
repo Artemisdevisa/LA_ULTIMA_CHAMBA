@@ -26,8 +26,9 @@ class PermisoController extends Controller
     }
 
     /**
-     * El personal cuya función necesita cuenta de acceso (panel web o app móvil). El "rol" de
-     * cada persona es su Función, que ya se elige al crearla o editarla desde el módulo Personal.
+     * El personal cuya función necesita cuenta de acceso (panel web o app móvil); solo a
+     * esas funciones se les pide correo y contraseña al crearlas. El "rol" de cada persona
+     * es su Función, que ya se elige al crearla o editarla desde el módulo Personal.
      */
     public function cuentas(): JsonResponse
     {

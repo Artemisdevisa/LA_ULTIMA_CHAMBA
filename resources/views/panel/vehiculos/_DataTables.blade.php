@@ -148,7 +148,15 @@
                     titulo.textContent = fila ? configuracion.tituloEditar : configuracion.tituloNuevo;
                     for (const [nombre, valor] of Object.entries(fila ?? {})) {
                         const control = formulario.elements[nombre];
-                        if (control && control.type !== 'file') control.value = typeof valor === 'boolean' ? Number(valor) : valor ?? '';
+                        if (!control || control.type === 'file') continue;
+                        // Un checkbox se marca con ".checked", no con ".value": si se le pone ".value" igual,
+                        // queda con ese texto aunque el usuario lo desmarque o marque después con un clic,
+                        // y al guardar se manda lo que decía antes, no lo que el usuario dejó marcado.
+                        if (control.type === 'checkbox') {
+                            control.checked = Boolean(valor);
+                        } else {
+                            control.value = typeof valor === 'boolean' ? Number(valor) : valor ?? '';
+                        }
                     }
                     configuracion.alAbrir?.(fila, formulario);
                     modal.show();

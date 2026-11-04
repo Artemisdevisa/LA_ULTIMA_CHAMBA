@@ -79,8 +79,8 @@ class PersonalController extends Controller
     }
 
     /**
-     * Todo el personal tiene contraseña (la usa para marcar su asistencia). Si al editar no
-     * mandaron una nueva, se conserva la que ya tenía.
+     * Solo el personal cuya función necesita cuenta trae contraseña obligatoria. Si al editar
+     * no mandaron una nueva, se conserva la que ya tenía (si alguna vez tuvo).
      *
      * @param  array<string, mixed>  $datos
      * @return array<string, mixed>
@@ -151,6 +151,11 @@ class PersonalController extends Controller
         return Funcion::whereKey($funcionId)->where('nombre', 'Conductor')->exists();
     }
 
+    private function requiereCuenta(mixed $funcionId): bool
+    {
+        return (bool) Funcion::whereKey($funcionId)->value('requiere_cuenta');
+    }
+
     /**
      * Reglas de cada campo. $valores trae lo que hay en el formulario (las de la licencia dependen de la función y de la clase).
      *
@@ -160,6 +165,7 @@ class PersonalController extends Controller
     private function reglas(array $valores, ?Personal $personal = null): array
     {
         $esConductor = $this->esConductor($valores['funcion_id'] ?? null);
+        $requiereCuenta = $this->requiereCuenta($valores['funcion_id'] ?? null);
 
         return [
             'nombres' => 'required|string|max:150',
@@ -196,7 +202,7 @@ class PersonalController extends Controller
             'fecha_nacimiento' => 'required|date|before_or_equal:'.now()->subYears(18)->toDateString(),
             'funcion_id' => 'required|exists:funciones,id',
             'activo' => 'required|boolean',
-            'password' => [Rule::requiredIf($personal?->password === null), 'nullable', 'string', 'min:6'],
+            'password' => [Rule::requiredIf($requiereCuenta && $personal?->password === null), 'nullable', 'string', 'min:6'],
             'imagen' => [Rule::requiredIf($personal === null), 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];
     }

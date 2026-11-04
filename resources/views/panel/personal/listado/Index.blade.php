@@ -126,6 +126,8 @@
             selectClase,
             selectCategoria,
         ];
+        const grupoPassword = document.getElementById('grupo_password');
+        const campoPassword = document.getElementById('persona_password');
 
         /** Muestra la licencia (y la vuelve obligatoria) solo si la función elegida es Conductor. */
         function mostrarLicenciaSiEsConductor() {
@@ -134,6 +136,16 @@
 
             grupoLicencia.classList.toggle('d-none', !esConductor);
             camposDeLicencia.forEach((campo) => { campo.required = esConductor; });
+        }
+
+        /** La contraseña solo se pide (y es obligatoria al crear) si la función necesita cuenta de acceso. */
+        function mostrarPasswordSiRequiereCuenta() {
+            const opcion = selectFuncion.selectedOptions[0];
+            const requiereCuenta = Boolean(opcion) && 'requiereCuenta' in opcion.dataset;
+            const editando = document.getElementById('registro_id').value !== '';
+
+            grupoPassword.classList.toggle('d-none', !requiereCuenta);
+            campoPassword.required = requiereCuenta && !editando;
         }
 
         /** Qué vehículos permite cada licencia, por "clase-categoría": { 'A-I': '...', 'A-IIa': '...', 'B-I': '...' }. */
@@ -169,9 +181,11 @@
         }
 
         selectFuncion.addEventListener('change', mostrarLicenciaSiEsConductor);
+        selectFuncion.addEventListener('change', mostrarPasswordSiRequiereCuenta);
         selectClase.addEventListener('change', filtrarCategoriasPorClase);
         selectCategoria.addEventListener('change', mostrarDescripcionDeLaCategoria);
         mostrarLicenciaSiEsConductor();
+        mostrarPasswordSiRequiereCuenta();
         filtrarCategoriasPorClase();
 
         const inputImagen = document.getElementById('persona_imagen');
@@ -302,7 +316,6 @@
             }
         }
 
-        const campoPassword = document.getElementById('persona_password');
         const formularioPersonal = document.getElementById('formularioPersonal');
 
         (() => {
@@ -331,18 +344,17 @@
                     { data: null, render: T.acciones(false, true, 'personal-listado'), orderable: false, searchable: false },
                 ],
                 alAbrir: (fila) => {
-                    const editando = Boolean(fila);
                     inputImagen.value = '';
                     inputImagen.classList.remove('is-invalid');
                     document.getElementById('error_imagen').textContent = '';
                     inputImagenUrlActual.value = fila?.imagen_url ?? '';
                     mostrarVistaPreviaFoto(fila?.imagen_url || null);
-                    campoPassword.required = !editando;
+                    mostrarPasswordSiRequiereCuenta();
                     mostrarLicenciaSiEsConductor();
                     filtrarCategoriasPorClase();
                 },
                 alRestaurar: () => {
-                    campoPassword.required = formularioPersonal.elements['registro_id'].value === '';
+                    mostrarPasswordSiRequiereCuenta();
                     mostrarLicenciaSiEsConductor();
                     filtrarCategoriasPorClase();
                 },

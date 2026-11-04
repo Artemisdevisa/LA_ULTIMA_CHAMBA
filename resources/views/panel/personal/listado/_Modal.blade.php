@@ -87,6 +87,7 @@
                             @foreach ($funciones as $funcion)
                                 <option value="{{ $funcion->id }}"
                                         @if ($funcion->nombre === 'Conductor') data-conductor @endif
+                                        @if ($funcion->requiere_cuenta) data-requiere-cuenta @endif
                                         @selected((string) old('funcion_id') === (string) $funcion->id)>
                                     {{ $funcion->nombre }}
                                 </option>
@@ -109,7 +110,8 @@
                         @enderror
                     </div>
 
-                    <div class="col-12 col-md-4">
+                    {{-- La contraseña solo se pide si la función elegida necesita cuenta de acceso. --}}
+                    <div class="col-12 col-md-4 d-none" id="grupo_password">
                         <label for="persona_password" class="form-label">Contraseña <span class="text-danger">*</span></label>
                         <input type="password" class="form-control @error('password') is-invalid @enderror"
                                id="persona_password" name="password" minlength="6" autocomplete="new-password">
