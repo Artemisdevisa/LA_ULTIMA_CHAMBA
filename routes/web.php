@@ -201,6 +201,7 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
         ->parameters(['feriados' => 'feriado']);
     Route::patch('/feriados/{feriado}/estado', [FeriadoController::class, 'cambiarEstado'])->name('feriados.estado');
 
+    Route::get('/recorridos/realizados', [RecorridoController::class, 'historial'])->name('recorridos.historial');
     Route::resource('recorridos', RecorridoController::class)
         ->parameters(['recorridos' => 'recorrido']);
     Route::get('/recorrido', fn () => redirect()->route('panel.recorridos.index'))->name('recorridos');

@@ -417,3 +417,83 @@ it('retorna datos de verificacion de asistencia en formato json en el metodo cre
             'retenes_ayudantes',
         ]);
 });
+
+it('lista los recorridos realizados con filtros y sin los pendientes', function () {
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
+    $base = setupOperacionBase();
+
+    $completado = Recorrido::create([
+        'programacion_id' => $base['programacion']->id,
+        'fecha_ejecucion' => now()->subDays(3)->toDateString(),
+        'estado' => 'completado',
+        'hora_inicio_real' => now()->subDays(3)->setTime(7, 0),
+        'hora_fin_real' => now()->subDays(3)->setTime(9, 30),
+        'conductor_id' => $base['conductor']->id,
+    ]);
+    $pendiente = Recorrido::create([
+        'programacion_id' => $base['programacion']->id,
+        'fecha_ejecucion' => now()->toDateString(),
+        'estado' => 'pendiente',
+        'conductor_id' => $base['conductor']->id,
+    ]);
+    $antiguo = Recorrido::create([
+        'programacion_id' => $base['programacion']->id,
+        'fecha_ejecucion' => now()->subDays(60)->toDateString(),
+        'estado' => 'completado',
+        'hora_inicio_real' => now()->subDays(60),
+        'hora_fin_real' => now()->subDays(60),
+        'conductor_id' => $base['conductor']->id,
+    ]);
+
+    $codigo = fn (Recorrido $r) => '#REC-'.str_pad($r->id, 4, '0', STR_PAD_LEFT);
+
+    $this->actingAs($user)
+        ->get(route('panel.recorridos.historial'))
+        ->assertOk()
+        ->assertSee('Recorridos realizados')
+        ->assertSee($codigo($completado))
+        ->assertDontSee($codigo($pendiente))
+        ->assertDontSee($codigo($antiguo));
+
+    $this->actingAs($user)
+        ->get(route('panel.recorridos.historial', ['desde' => now()->subDays(90)->toDateString(), 'estado' => 'completado']))
+        ->assertOk()
+        ->assertSee($codigo($antiguo))
+        ->assertSee($codigo($completado));
+
+    $this->actingAs($user)
+        ->get(route('panel.recorridos.historial', ['estado' => 'cancelado']))
+        ->assertOk()
+        ->assertDontSee($codigo($completado));
+});
+
+it('muestra el detalle del recorrido con su trayecto y la observacion', function () {
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
+    $base = setupOperacionBase();
+
+    $recorrido = Recorrido::create([
+        'programacion_id' => $base['programacion']->id,
+        'fecha_ejecucion' => now()->toDateString(),
+        'estado' => 'completado',
+        'hora_inicio_real' => now()->subHours(2),
+        'hora_fin_real' => now(),
+        'conductor_id' => $base['conductor']->id,
+        'observacion' => 'Calle cerrada por obras en la Av. Sáenz Peña.',
+    ]);
+    CoordenadaRecorrido::create(['recorrido_id' => $recorrido->id, 'latitud' => -6.7601, 'longitud' => -79.8361, 'registrado_en' => now()->subHours(2)]);
+    CoordenadaRecorrido::create(['recorrido_id' => $recorrido->id, 'latitud' => -6.7612, 'longitud' => -79.8375, 'registrado_en' => now()->subHour()]);
+
+    $this->actingAs($user)
+        ->get(route('panel.recorridos.show', $recorrido))
+        ->assertOk()
+        ->assertSee('Trayecto del recorrido')
+        ->assertSee('Calle cerrada por obras en la Av. Sáenz Peña.')
+        ->assertSee('2 h 0 min')
+        ->assertSee('-6.7612', false)
+        ->assertSee($base['conductor']->nombre_completo);
+
+    $this->actingAs($user)
+        ->getJson(route('panel.recorridos.show', $recorrido))
+        ->assertOk()
+        ->assertJsonCount(2, 'coordenadas');
+});

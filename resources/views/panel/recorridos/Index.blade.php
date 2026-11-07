@@ -17,6 +17,7 @@
 @section('content')
 
     @include('panel.personal._alertas')
+    @include('panel.recorridos._pestanas')
 
     @if ($feriadoHoy)
         <div class="alert alert-warning d-flex align-items-center gap-2">
@@ -304,6 +305,11 @@
                                         'hora_fin' => $rec->hora_fin_real ? $rec->hora_fin_real->format('d/m/Y H:i:s') : 'En ejecución',
                                         'estado' => ucfirst($rec->estado),
                                     ]" />
+
+                                    {{-- Detalle completo con el trayecto GPS en el mapa --}}
+                                    <a href="{{ route('panel.recorridos.show', $rec) }}" class="btn btn-sm btn-outline-primary" title="Ver trayecto en el mapa">
+                                        <i class="bi bi-map"></i>
+                                    </a>
 
                                     {{-- Finalizar ruta si está en curso --}}
                                     @if ($rec->estado === 'en_curso')

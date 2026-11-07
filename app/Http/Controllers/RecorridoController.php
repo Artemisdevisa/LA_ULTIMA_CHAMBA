@@ -8,6 +8,7 @@ use App\Models\Feriado;
 use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Recorrido;
+use App\Models\Zona;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -336,13 +337,86 @@ class RecorridoController extends Controller
      */
     public function show(Recorrido $recorrido): JsonResponse|View
     {
-        $recorrido->load(['programacion.vehiculo', 'programacion.turno', 'programacion.zona', 'conductor', 'ayudantes', 'coordenadas']);
+        $recorrido->load([
+            'programacion.vehiculo.modelo', 'programacion.turno', 'programacion.zona', 'programacion.ayudantes',
+            'conductor', 'ayudantes',
+            'coordenadas' => fn ($consulta) => $consulta->orderBy('registrado_en')->orderBy('id'),
+        ]);
 
         if (request()->wantsJson() || request()->ajax()) {
             return response()->json($recorrido);
         }
 
-        return view('panel.recorridos.Index', ['recorridoSeleccionado' => $recorrido]);
+        return view('panel.recorridos.Detalle', [
+            'recorrido' => $recorrido,
+            'trayecto' => $recorrido->coordenadas->map(fn ($punto) => [$punto->latitud, $punto->longitud])->values(),
+            'duracion' => $this->duracionLegible($recorrido),
+        ]);
+    }
+
+    /**
+     * Recorridos ya ejecutados (en curso, completados o cancelados) de un rango de fechas, con filtros.
+     */
+    public function historial(Request $request): View
+    {
+        $filtros = $request->validate([
+            'desde' => ['nullable', 'date'],
+            'hasta' => ['nullable', 'date'],
+            'conductor_id' => ['nullable', 'integer'],
+            'zona_id' => ['nullable', 'integer'],
+            'estado' => ['nullable', 'in:en_curso,completado,cancelado'],
+        ]);
+
+        $desde = $filtros['desde'] ?? now()->subDays(30)->toDateString();
+        $hasta = $filtros['hasta'] ?? now()->toDateString();
+        if ($desde > $hasta) {
+            [$desde, $hasta] = [$hasta, $desde];
+        }
+
+        $consulta = Recorrido::query()
+            ->where('estado', '!=', 'pendiente')
+            ->whereBetween('fecha_ejecucion', [$desde, $hasta])
+            ->when($filtros['conductor_id'] ?? null, fn ($q, $id) => $q->where('conductor_id', $id))
+            ->when($filtros['zona_id'] ?? null, fn ($q, $id) => $q->whereHas('programacion', fn ($p) => $p->where('zona_id', $id)))
+            ->when($filtros['estado'] ?? null, fn ($q, $estado) => $q->where('estado', $estado));
+
+        $conteos = (clone $consulta)->selectRaw('estado, count(*) as total')->groupBy('estado')->pluck('total', 'estado');
+
+        $recorridos = $consulta
+            ->with(['programacion.vehiculo', 'programacion.turno', 'programacion.zona', 'conductor', 'ayudantes'])
+            ->withCount('coordenadas')
+            ->orderByDesc('fecha_ejecucion')
+            ->orderByDesc('hora_inicio_real')
+            ->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('panel.recorridos.Historial', [
+            'recorridos' => $recorridos,
+            'conteos' => $conteos,
+            'filtros' => array_merge($filtros, ['desde' => $desde, 'hasta' => $hasta]),
+            'conductores' => Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))->ordenado()->get(),
+            'zonas' => Zona::orderBy('nombre')->get(['id', 'nombre']),
+        ]);
+    }
+
+    /**
+     * "2 h 15 min" entre el inicio y el fin real (o hasta ahora si sigue en curso).
+     */
+    private function duracionLegible(Recorrido $recorrido): ?string
+    {
+        if (! $recorrido->hora_inicio_real) {
+            return null;
+        }
+
+        $fin = $recorrido->hora_fin_real ?? ($recorrido->estado === 'en_curso' ? now() : null);
+        if (! $fin) {
+            return null;
+        }
+
+        $minutos = max(0, (int) $recorrido->hora_inicio_real->diffInMinutes($fin));
+
+        return $minutos >= 60 ? intdiv($minutos, 60).' h '.($minutos % 60).' min' : $minutos.' min';
     }
 
     /**
