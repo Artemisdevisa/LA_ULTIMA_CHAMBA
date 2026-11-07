@@ -130,13 +130,13 @@
                                 <label for="motivo" class="form-label small mb-1">Motivo <span class="text-danger">*</span></label>
                                 <select class="form-select @error('motivo') is-invalid @enderror" id="motivo" name="motivo">
                                     <option value="">-- Elige el motivo --</option>
-                                    @foreach (\App\Models\GrupoPersonal::MOTIVOS_DE_CAMBIO as $motivoDeCambio)
-                                        <option value="{{ $motivoDeCambio }}" @selected(old('motivo') === $motivoDeCambio)>{{ $motivoDeCambio }}</option>
+                                    @foreach ($motivos as $motivoDeCambio)
+                                        <option value="{{ $motivoDeCambio->nombre }}" @selected(old('motivo') === $motivoDeCambio->nombre)>{{ $motivoDeCambio->nombre }}</option>
                                     @endforeach
                                 </select>
                             </div>
                             <div class="col-12 col-md-7">
-                                <label for="motivo_detalle" class="form-label small mb-1">Detalle <span class="texto-suave">(obligatorio si eliges «Otro»)</span></label>
+                                <label for="motivo_detalle" class="form-label small mb-1">Detalle <span class="texto-suave">(opcional)</span></label>
                                 <input type="text" class="form-control @error('motivo_detalle') is-invalid @enderror" id="motivo_detalle"
                                        name="motivo_detalle" maxlength="200" value="{{ old('motivo_detalle') }}"
                                        placeholder="Ej.: el vehículo entra a mantenimiento por dos semanas">

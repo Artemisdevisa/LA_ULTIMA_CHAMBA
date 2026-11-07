@@ -21,17 +21,6 @@ class GrupoPersonal extends Model
 
     protected $table = 'grupos_personal';
 
-    /** Motivos que se pueden elegir al modificar un grupo; quedan en su historial. */
-    public const MOTIVOS_DE_CAMBIO = [
-        'Ajuste operativo',
-        'Cambio de turno solicitado',
-        'Falla o mantenimiento del vehículo',
-        'Reasignación de personal',
-        'Descanso médico o permiso',
-        'Imprevistos',
-        'Otro',
-    ];
-
     protected $fillable = [
         'nombre',
         'turno_id',

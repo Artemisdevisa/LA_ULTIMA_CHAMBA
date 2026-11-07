@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\GrupoPersonal;
+use App\Models\MotivoCambio;
 use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Turno;
@@ -40,6 +41,7 @@ class GrupoPersonalController extends Controller
             'zonas' => Zona::where('estado', true)->orWhereIn('id', $grupos->pluck('zona_id'))->orderBy('nombre')->get(),
             'vehiculos' => Vehiculo::with('modelo')->where('estado', true)->orWhereIn('id', $grupos->pluck('vehiculo_id'))->orderBy('placa')->get(),
             'dias' => Programacion::DIAS_SEMANA,
+            'motivos' => MotivoCambio::where('activo', true)->orderBy('nombre')->get(),
         ]);
     }
 
@@ -132,11 +134,10 @@ class GrupoPersonalController extends Controller
     public function update(Request $request, GrupoPersonal $grupoPersonal): RedirectResponse|JsonResponse
     {
         $motivo = $request->validate([
-            'motivo' => ['nullable', Rule::in(GrupoPersonal::MOTIVOS_DE_CAMBIO)],
-            'motivo_detalle' => ['nullable', 'string', 'max:200', 'required_if:motivo,Otro'],
+            'motivo' => ['nullable', 'string', Rule::exists('motivos_cambio', 'nombre')->where('activo', true)],
+            'motivo_detalle' => ['nullable', 'string', 'max:200'],
         ], [
-            'motivo.in' => 'El motivo elegido no es válido.',
-            'motivo_detalle.required_if' => 'Describe el motivo cuando eliges «Otro».',
+            'motivo.exists' => 'El motivo elegido no existe o está desactivado en el catálogo de motivos.',
             'motivo_detalle.max' => 'El detalle del motivo no puede pasar de 200 caracteres.',
         ]);
 

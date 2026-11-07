@@ -36,6 +36,10 @@ class RecorridoController extends Controller
             ->orderByDesc('id')
             ->get();
 
+        foreach ($programacionesPendientes as $prog) {
+            $this->usarPersonalDelDia($prog, $hoy);
+        }
+
         // Consulta cruzada con asistencias de hoy (para evitar N+1)
         $ayudanteIds = $programacionesPendientes->flatMap(fn ($p) => $p->ayudantes->pluck('id'));
         $personalIds = $programacionesPendientes->pluck('conductor_id')
@@ -119,6 +123,10 @@ class RecorridoController extends Controller
             ? Programacion::with(['vehiculo', 'conductor', 'ayudantes', 'turno', 'zona'])->find($programacionId)
             : null;
 
+        if ($programacion) {
+            $this->usarPersonalDelDia($programacion, $hoy);
+        }
+
         $asistenciasHoy = Asistencia::whereDate('fecha', $hoy)
             ->entradasPresentes()
             ->pluck('estado', 'personal_id');
@@ -183,6 +191,7 @@ class RecorridoController extends Controller
         ]);
 
         $programacion = Programacion::with(['conductor', 'ayudantes', 'vehiculo', 'turno'])->findOrFail($datos['programacion_id']);
+        $this->usarPersonalDelDia($programacion, $hoy);
 
         // 0. La programación debe aplicar a ese día, con vehículo en condiciones
         if ($errorDeProgramacion = $this->errorDeProgramacion($programacion, $hoy)) {
@@ -207,7 +216,7 @@ class RecorridoController extends Controller
             $conductorSustitutoId = $datos['conductor_id'];
         }
 
-        $conductorAsistio = $this->asistioHoy($programacion->conductor_id, $hoy);
+        $conductorAsistio = $programacion->conductor_id && $this->asistioHoy($programacion->conductor_id, $hoy);
 
         if (! $conductorAsistio && ! $conductorSustitutoId) {
             return back()->withErrors([
@@ -415,6 +424,29 @@ class RecorridoController extends Controller
     /**
      * Verifica si un personal marcó entrada presente en una fecha dada.
      */
+    /**
+     * Si ese día ya tiene su registro en detalle (recorrido pendiente), su personal manda sobre el
+     * de la programación general: así se respeta un intercambio hecho desde el Dashboard.
+     * Solo cambia lo que se lee en memoria; la programación general no se guarda distinta.
+     */
+    private function usarPersonalDelDia(Programacion $programacion, string $fecha): void
+    {
+        $dia = Recorrido::with(['conductor', 'ayudantes'])
+            ->where('programacion_id', $programacion->id)
+            ->whereDate('fecha_ejecucion', $fecha)
+            ->where('estado', 'pendiente')
+            ->first();
+
+        if (! $dia) {
+            return;
+        }
+
+        $programacion->conductor_id = $dia->conductor_id;
+        $programacion->syncOriginalAttribute('conductor_id');
+        $programacion->setRelation('conductor', $dia->conductor);
+        $programacion->setRelation('ayudantes', $dia->ayudantes);
+    }
+
     private function asistioHoy(int $personalId, string $fecha): bool
     {
         return Asistencia::where('personal_id', $personalId)

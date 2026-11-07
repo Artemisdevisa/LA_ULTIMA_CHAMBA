@@ -2,6 +2,30 @@
 
 @section('title', 'Gestión de Cambios - Historial de Modificaciones - RECOLECTA')
 
+@push('estilos')
+    <link href="https://cdn.datatables.net/2.1.8/css/dataTables.bootstrap5.min.css" rel="stylesheet">
+    <style>
+        .tabla-vehiculos { --bs-table-hover-bg: var(--color-light-bg); }
+        .tabla-vehiculos thead th {
+            background-color: var(--color-light-bg);
+            color: var(--color-dark);
+            font-size: .75rem;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+        .tabla-vehiculos th, .tabla-vehiculos td {
+            border-color: var(--color-border);
+            vertical-align: middle;
+            padding-top: .85rem;
+            padding-bottom: .85rem;
+        }
+        .dt-container .page-item.active .page-link {
+            background-color: var(--color-primary);
+            border-color: var(--color-primary);
+        }
+    </style>
+@endpush
+
 @section('content')
 
     {{-- Encabezado principal --}}
@@ -26,7 +50,7 @@
 
     {{-- Filtros de Búsqueda --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
-        <form method="GET" action="{{ route('panel.cambios.historial.index') }}" class="row g-2 align-items-end">
+        <form id="formFiltros" class="row g-2 align-items-end">
             <div class="col-12 col-sm-6 col-md-3">
                 <label for="filtro-fecha-inicio" class="form-label small fw-semibold text-muted mb-1">Fecha Inicio:</label>
                 <input type="date" name="fecha_inicio" id="filtro-fecha-inicio" class="form-control form-control-sm"
@@ -52,119 +76,35 @@
                 <button type="submit" class="btn btn-verde btn-sm flex-grow-1">
                     <i class="bi bi-funnel me-1"></i> Filtrar
                 </button>
-                <a href="{{ route('panel.cambios.historial.index') }}" class="btn btn-outline-neutro btn-sm" title="Limpiar">
+                <button type="button" id="btnLimpiarFiltros" class="btn btn-outline-neutro btn-sm" title="Limpiar" aria-label="Limpiar filtros">
                     <i class="bi bi-arrow-clockwise"></i>
-                </a>
+                </button>
             </div>
         </form>
     </div>
 
     {{-- Tabla de Historial --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-            <h5 class="fw-bold mb-0">
-                <i class="bi bi-journal-text text-success me-2"></i>Registros de Modificaciones
-            </h5>
-            <span class="badge bg-light text-dark border">
-                Total: {{ $historial->total() }} registros
-            </span>
+        <h5 class="fw-bold mb-3">
+            <i class="bi bi-journal-text text-success me-2"></i>Registros de Modificaciones
+        </h5>
+
+        <div class="table-responsive">
+            <table id="tablaHistorial" class="table table-hover tabla-vehiculos align-middle w-100">
+                <thead>
+                    <tr>
+                        <th scope="col">ID</th>
+                        <th scope="col">Fecha y Hora</th>
+                        <th scope="col">Programación</th>
+                        <th scope="col">Tipo / Acción</th>
+                        <th scope="col">Usuario</th>
+                        <th scope="col">Motivo / Descripción</th>
+                        <th scope="col">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody class="small"></tbody>
+            </table>
         </div>
-
-        @if ($historial->isEmpty())
-            <div class="text-center py-5">
-                <i class="bi bi-clock-history fs-1 text-muted d-block mb-2"></i>
-                <h6 class="fw-bold mb-1">No se encontraron registros de cambios</h6>
-                <p class="small texto-suave mb-0">No hay modificaciones que coincidan con los criterios seleccionados.</p>
-            </div>
-        @else
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr class="small text-uppercase text-muted">
-                            <th scope="col" style="width: 70px;">ID</th>
-                            <th scope="col" style="width: 140px;">Fecha y Hora</th>
-                            <th scope="col">Programación</th>
-                            <th scope="col">Tipo / Acción</th>
-                            <th scope="col">Usuario</th>
-                            <th scope="col">Motivo / Descripción</th>
-                            <th scope="col" class="text-end" style="width: 130px;">Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody class="small">
-                        @foreach ($historial as $item)
-                            <tr>
-                                <td class="fw-bold text-muted">#{{ $item->id }}</td>
-                                <td>
-                                    <div>{{ $item->created_at?->format('d/m/Y') }}</div>
-                                    <div class="text-muted" style="font-size: .75rem;">{{ $item->created_at?->format('H:i:s') }}</div>
-                                </td>
-                                <td>
-                                    @if ($item->programacion)
-                                        <div class="fw-semibold">
-                                            <a href="{{ route('panel.programaciones.index', ['buscar' => $item->programacion_id]) }}" class="text-decoration-none">
-                                                Prog. #{{ $item->programacion_id }}
-                                            </a>
-                                        </div>
-                                        <div class="text-muted" style="font-size: .75rem;">
-                                            {{ $item->programacion->zona?->nombre ?? 'Zona' }} &bull; {{ $item->programacion->turno?->nombre ?? 'Turno' }}
-                                        </div>
-                                    @else
-                                        <span class="text-muted">Prog. #{{ $item->programacion_id }}</span>
-                                    @endif
-                                </td>
-                                <td>
-                                    @if ($item->accion === 'cambio_masivo')
-                                        <span class="badge bg-primary-subtle text-primary border border-primary">
-                                            <i class="bi bi-stack me-1"></i>Cambio Masivo
-                                        </span>
-                                    @elseif ($item->accion === 'reprogramada')
-                                        <span class="badge bg-warning-subtle text-warning border border-warning">
-                                            <i class="bi bi-arrow-repeat me-1"></i>Reprogramada
-                                        </span>
-                                    @elseif ($item->accion === 'creada')
-                                        <span class="badge bg-success-subtle text-success border border-success">
-                                            <i class="bi bi-plus-circle me-1"></i>Creada
-                                        </span>
-                                    @else
-                                        <span class="badge bg-secondary-subtle text-secondary border">
-                                            {{ ucfirst($item->accion) }}
-                                        </span>
-                                    @endif
-                                </td>
-                                <td>
-                                    <div class="fw-semibold text-truncate" style="max-width: 140px;">
-                                        <i class="bi bi-person me-1 text-muted"></i>{{ $item->usuario_nombre ?: 'Sistema' }}
-                                    </div>
-                                </td>
-                                <td>
-                                    <span class="texto-suave text-truncate d-inline-block" style="max-width: 250px;" title="{{ $item->detalle }}">
-                                        {{ $item->detalle ?: 'Sin detalle adicional' }}
-                                    </span>
-                                </td>
-                                <td class="text-end">
-                                    <div class="d-flex justify-content-end gap-1">
-                                        <button type="button" class="btn btn-sm btn-verde btn-ver-detalle-cambio"
-                                                data-id="{{ $item->id }}"
-                                                title="Ver detalle del cambio">
-                                            <i class="bi bi-eye"></i>
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-outline-rojo btn-eliminar-historial"
-                                                data-id="{{ $item->id }}"
-                                                title="Eliminar registro">
-                                            <i class="bi bi-trash"></i>
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="mt-3">
-                {{ $historial->links() }}
-            </div>
-        @endif
     </div>
 
     {{-- MODAL 1: Detalle Visual del Cambio (#modalDetallesCambio) --}}
@@ -420,9 +360,140 @@
 
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/2.1.8/js/dataTables.bootstrap5.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    const rutaListado = @json(route('panel.cambios.historial.index'));
+    const formFiltros = document.getElementById('formFiltros');
+
+    async function pedirJson(url, opciones = {}) {
+        const respuesta = await fetch(url, {
+            ...opciones,
+            credentials: 'same-origin',
+            headers: {
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': csrfToken,
+            },
+        });
+        const datos = await respuesta.json().catch(() => ({}));
+
+        if (!respuesta.ok) {
+            const mensaje = respuesta.status === 401
+                ? 'Tu sesión venció. Vuelve a iniciar sesión.'
+                : respuesta.status === 419
+                    ? 'La sesión caducó. Recarga la página e inténtalo de nuevo.'
+                    : datos.message || 'No se pudo completar la operación.';
+            throw new Error(mensaje);
+        }
+
+        return datos;
+    }
+
+    function avisarError(error) {
+        Swal.fire({ icon: 'error', title: 'No se pudo completar la operación', text: error.message });
+    }
+
+    /** Evita que un texto guardado se interprete como HTML dentro de la tabla. */
+    function escapar(texto) {
+        const div = document.createElement('div');
+        div.textContent = texto ?? '';
+        return div.innerHTML;
+    }
+
+    const insigniasAccion = {
+        cambio_masivo: '<span class="badge bg-primary-subtle text-primary border border-primary"><i class="bi bi-stack me-1"></i>Cambio Masivo</span>',
+        reprogramada: '<span class="badge bg-warning-subtle text-warning border border-warning"><i class="bi bi-arrow-repeat me-1"></i>Reprogramada</span>',
+        creada: '<span class="badge bg-success-subtle text-success border border-success"><i class="bi bi-plus-circle me-1"></i>Creada</span>',
+    };
+
+    const tabla = new DataTable('#tablaHistorial', {
+        processing: true,
+        serverSide: false,
+        ajax: (_datos, responder) => {
+            const filtros = new URLSearchParams(new FormData(formFiltros)).toString();
+            pedirJson(`${rutaListado}?${filtros}`).then(responder).catch((error) => {
+                responder({ data: [] });
+                avisarError(error);
+            });
+        },
+        order: [[1, 'desc']],
+        pageLength: 15,
+        lengthMenu: [15, 25, 50, 100],
+        language: {
+            emptyTable: 'No se encontraron registros de cambios.',
+            zeroRecords: 'Ningún registro coincide con la búsqueda.',
+            search: 'Buscar:',
+            lengthMenu: 'Mostrar _MENU_ registros',
+            info: 'Mostrando _START_ a _END_ de _TOTAL_ registros',
+            infoEmpty: 'Mostrando 0 a 0 de 0 registros',
+            infoFiltered: '(filtrados de _MAX_ registros)',
+            loadingRecords: 'Cargando…',
+            processing: 'Procesando…',
+            paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' },
+            aria: { orderable: 'Ordenar esta columna', orderableReverse: 'Invertir el orden' },
+        },
+        columns: [
+            { data: 'id', className: 'fw-bold text-muted', render: (valor, tipo) => tipo === 'display' ? `#${valor}` : valor },
+            { data: 'fecha', render: { _: 'mostrar', sort: 'ordenar', type: 'ordenar' }, className: 'text-nowrap' },
+            {
+                data: 'programacion_id',
+                render: (valor, tipo, fila) => {
+                    if (tipo !== 'display') return `Prog. #${valor} ${fila.zona} ${fila.turno}`;
+                    if (!fila.programacion_url) return `<span class="text-muted">Prog. #${valor}</span>`;
+                    return `<div class="fw-semibold"><a href="${escapar(fila.programacion_url)}" class="text-decoration-none">Prog. #${valor}</a></div>
+                        <div class="text-muted" style="font-size: .75rem;">${escapar(fila.zona)} &bull; ${escapar(fila.turno)}</div>`;
+                },
+            },
+            {
+                data: 'accion',
+                render: (valor, tipo) => {
+                    if (tipo !== 'display') return valor;
+                    const texto = valor ? valor.charAt(0).toUpperCase() + valor.slice(1) : '';
+                    return insigniasAccion[valor] ?? `<span class="badge bg-secondary-subtle text-secondary border">${escapar(texto)}</span>`;
+                },
+            },
+            { data: 'usuario', render: DataTable.render.text(), className: 'fw-semibold' },
+            {
+                data: 'detalle',
+                render: (valor, tipo) => tipo === 'display'
+                    ? `<span class="texto-suave text-truncate d-inline-block" style="max-width: 250px;" title="${escapar(valor)}">${escapar(valor)}</span>`
+                    : valor,
+            },
+            {
+                data: null, orderable: false, searchable: false,
+                render: (_valor, tipo) => {
+                    if (tipo !== 'display') return '';
+                    const puedeEliminar = (window.PERMISOS ?? []).includes('cambios-historial.eliminar');
+                    return `
+                    <div class="d-flex gap-2 justify-content-end">
+                        <button type="button" class="btn btn-sm btn-verde btn-ver-detalle-cambio" title="Ver detalle del cambio" aria-label="Ver detalle del cambio"><i class="bi bi-eye"></i></button>
+                        ${puedeEliminar ? `<button type="button" class="btn btn-sm btn-outline-rojo btn-eliminar-historial" title="Eliminar registro" aria-label="Eliminar registro"><i class="bi bi-trash"></i></button>` : ''}
+                    </div>`;
+                },
+            },
+        ],
+    });
+
+    formFiltros.addEventListener('submit', (evento) => {
+        evento.preventDefault();
+        tabla.ajax.reload();
+    });
+
+    document.getElementById('btnLimpiarFiltros').addEventListener('click', () => {
+        formFiltros.elements.fecha_inicio.value = '';
+        formFiltros.elements.fecha_fin.value = '';
+        formFiltros.elements.tipo_cambio.value = 'todos';
+        tabla.ajax.reload();
+    });
+
+    const btnCambioMasivo = document.getElementById('btn-abrir-cambio-masivo');
+    if (!(window.PERMISOS ?? []).includes('cambios-historial.crear')) {
+        btnCambioMasivo.remove();
+    }
 
     // Catálogos JS desde el servidor
     const catalogoTurnos = @json($turnos);
@@ -625,6 +696,8 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             modalResumen.hide();
+            btnConfirmar.disabled = false;
+            btnConfirmar.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Confirmar y Aplicar Cambio Masivo';
             await Swal.fire({
                 icon: 'success',
                 title: '¡Cambio Masivo Aplicado!',
@@ -632,7 +705,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 confirmButtonColor: '#16A34A'
             });
 
-            window.location.reload();
+            tabla.ajax.reload(null, false);
 
         } catch (err) {
             console.error(err);
@@ -646,145 +719,122 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    // 3 y 4. Botones de cada fila: las filas llegan por AJAX, así que se escucha el clic en la tabla.
+    document.getElementById('tablaHistorial').addEventListener('click', async (evento) => {
+        const boton = evento.target.closest('.btn-ver-detalle-cambio, .btn-eliminar-historial');
+        if (!boton) return;
+        const fila = tabla.row(boton.closest('tr')).data();
+        if (!fila) return;
+
+        if (boton.classList.contains('btn-ver-detalle-cambio')) {
+            await verDetalle(fila);
+        } else {
+            await eliminarRegistro(fila, boton);
+        }
+    });
+
     // 3. Ver Detalle Visual del Cambio (#modalDetallesCambio)
-    document.querySelectorAll('.btn-ver-detalle-cambio').forEach(btn => {
-        btn.addEventListener('click', async function () {
-            const id = this.getAttribute('data-id');
-            if (!id || !modalDetalles) return;
+    async function verDetalle(fila) {
+        const id = fila.id;
+        if (!modalDetalles) return;
 
-            document.getElementById('dtl-id').textContent = id;
-            document.getElementById('dtl-fecha').textContent = 'Cargando...';
-            document.getElementById('dtl-usuario').textContent = '...';
-            document.getElementById('dtl-accion').textContent = '...';
-            document.getElementById('dtl-prog').textContent = '...';
-            document.getElementById('dtl-motivo').textContent = '...';
-            const contenedor = document.getElementById('dtl-contenedor-comparacion');
-            contenedor.innerHTML = '<div class="text-center py-4"><span class="spinner-border spinner-border-sm text-success"></span></div>';
+        document.getElementById('dtl-id').textContent = id;
+        document.getElementById('dtl-fecha').textContent = 'Cargando...';
+        document.getElementById('dtl-usuario').textContent = '...';
+        document.getElementById('dtl-accion').textContent = '...';
+        document.getElementById('dtl-prog').textContent = '...';
+        document.getElementById('dtl-motivo').textContent = '...';
+        const contenedor = document.getElementById('dtl-contenedor-comparacion');
+        contenedor.innerHTML = '<div class="text-center py-4"><span class="spinner-border spinner-border-sm text-success"></span></div>';
 
-            modalDetalles.show();
+        modalDetalles.show();
 
-            try {
-                const res = await fetch(`/panel/cambios/historial/${id}`, {
-                    headers: { 'Accept': 'application/json' }
-                });
+        try {
+            const data = await pedirJson(fila.ver_url);
+            const h = data.historial;
+            document.getElementById('dtl-fecha').textContent = h.fecha;
+            document.getElementById('dtl-usuario').textContent = h.usuario;
+            document.getElementById('dtl-accion').textContent = h.accion;
+            document.getElementById('dtl-prog').textContent = `Prog. #${h.programacion.id} (${h.programacion.zona} - ${h.programacion.turno})`;
+            document.getElementById('dtl-motivo').textContent = h.detalle;
 
-                const data = await res.json();
-                if (!res.ok || !data.success) {
-                    throw new Error(data.message || 'No se pudo obtener el detalle.');
-                }
+            contenedor.innerHTML = '';
 
-                const h = data.historial;
-                document.getElementById('dtl-fecha').textContent = h.fecha;
-                document.getElementById('dtl-usuario').textContent = h.usuario;
-                document.getElementById('dtl-accion').textContent = h.accion;
-                document.getElementById('dtl-prog').textContent = `Prog. #${h.programacion.id} (${h.programacion.zona} - ${h.programacion.turno})`;
-                document.getElementById('dtl-motivo').textContent = h.detalle;
+            if (h.cambios && h.cambios.length > 0) {
+                h.cambios.forEach(c => {
+                    const card = document.createElement('div');
+                    card.className = 'border rounded p-3 bg-white shadow-sm';
 
-                contenedor.innerHTML = '';
-
-                if (h.cambios && h.cambios.length > 0) {
-                    h.cambios.forEach(c => {
-                        const card = document.createElement('div');
-                        card.className = 'border rounded p-3 bg-white shadow-sm';
-
-                        card.innerHTML = `
-                            <div class="fw-bold small text-dark mb-2 border-bottom pb-1">
-                                <i class="bi bi-caret-right-fill text-primary me-1"></i>Campo: ${c.campo}
-                            </div>
-                            <div class="row g-2 align-items-center">
-                                <div class="col-md-5">
-                                    <div class="p-2 rounded bg-danger-subtle border border-danger text-danger small">
-                                        <div class="fw-bold" style="font-size: .7rem; text-transform: uppercase;">Valor Anterior</div>
-                                        <div class="fw-semibold text-break">${c.antes}</div>
-                                    </div>
-                                </div>
-                                <div class="col-md-2 text-center text-muted">
-                                    <i class="bi bi-arrow-right fs-4"></i>
-                                </div>
-                                <div class="col-md-5">
-                                    <div class="p-2 rounded bg-success-subtle border border-success text-success small">
-                                        <div class="fw-bold" style="font-size: .7rem; text-transform: uppercase;">Valor Nuevo</div>
-                                        <div class="fw-semibold text-break">${c.despues}</div>
-                                    </div>
+                    card.innerHTML = `
+                        <div class="fw-bold small text-dark mb-2 border-bottom pb-1">
+                            <i class="bi bi-caret-right-fill text-primary me-1"></i>Campo: ${escapar(c.campo)}
+                        </div>
+                        <div class="row g-2 align-items-center">
+                            <div class="col-md-5">
+                                <div class="p-2 rounded bg-danger-subtle border border-danger text-danger small">
+                                    <div class="fw-bold" style="font-size: .7rem; text-transform: uppercase;">Valor Anterior</div>
+                                    <div class="fw-semibold text-break">${escapar(c.antes)}</div>
                                 </div>
                             </div>
-                        `;
-                        contenedor.appendChild(card);
-                    });
-                } else {
-                    contenedor.innerHTML = `
-                        <div class="alert alert-secondary mb-0 small text-center">
-                            No se registraron diferencias campo a campo específicas en este registro.
+                            <div class="col-md-2 text-center text-muted">
+                                <i class="bi bi-arrow-right fs-4"></i>
+                            </div>
+                            <div class="col-md-5">
+                                <div class="p-2 rounded bg-success-subtle border border-success text-success small">
+                                    <div class="fw-bold" style="font-size: .7rem; text-transform: uppercase;">Valor Nuevo</div>
+                                    <div class="fw-semibold text-break">${escapar(c.despues)}</div>
+                                </div>
+                            </div>
                         </div>
                     `;
-                }
-
-            } catch (err) {
-                console.error(err);
+                    contenedor.appendChild(card);
+                });
+            } else {
                 contenedor.innerHTML = `
-                    <div class="alert alert-danger mb-0 small">
-                        Error al cargar el detalle: ${err.message}
+                    <div class="alert alert-secondary mb-0 small text-center">
+                        No se registraron diferencias campo a campo específicas en este registro.
                     </div>
                 `;
             }
-        });
-    });
+
+        } catch (err) {
+            console.error(err);
+            contenedor.innerHTML = `
+                <div class="alert alert-danger mb-0 small">
+                    Error al cargar el detalle: ${escapar(err.message)}
+                </div>
+            `;
+        }
+    }
 
     // 4. Eliminar Registro del Historial
-    document.querySelectorAll('.btn-eliminar-historial').forEach(btn => {
-        btn.addEventListener('click', async function () {
-            const id = this.getAttribute('data-id');
-            if (!id) return;
+    async function eliminarRegistro(fila, boton) {
+        const id = fila.id;
 
-            const result = await Swal.fire({
-                icon: 'warning',
-                title: '¿Eliminar del historial?',
-                text: `¿Desea eliminar el registro #${id} del historial de cambios?`,
-                showCancelButton: true,
-                confirmButtonColor: '#DC2626',
-                cancelButtonColor: '#64748B',
-                confirmButtonText: 'Sí, eliminar',
-                cancelButtonText: 'Cancelar'
-            });
-
-            if (!result.isConfirmed) return;
-
-            try {
-                const res = await fetch(`/panel/cambios/historial/${id}`, {
-                    method: 'DELETE',
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken
-                    }
-                });
-
-                const data = await res.json();
-                if (data.success) {
-                    await Swal.fire({
-                        icon: 'success',
-                        title: 'Eliminado',
-                        text: data.message,
-                        timer: 1300,
-                        showConfirmButton: false
-                    });
-                    window.location.reload();
-                } else {
-                    Swal.fire({
-                        icon: 'error',
-                        title: 'Error',
-                        text: data.message || 'No se pudo eliminar el registro.'
-                    });
-                }
-            } catch (err) {
-                console.error(err);
-                Swal.fire({
-                    icon: 'error',
-                    title: 'Error de Red',
-                    text: 'No se pudo conectar con el servidor.'
-                });
-            }
+        const result = await Swal.fire({
+            icon: 'warning',
+            title: '¿Eliminar del historial?',
+            text: `¿Desea eliminar el registro #${id} del historial de cambios?`,
+            showCancelButton: true,
+            confirmButtonColor: '#DC2626',
+            cancelButtonColor: '#64748B',
+            confirmButtonText: 'Sí, eliminar',
+            cancelButtonText: 'Cancelar'
         });
-    });
+
+        if (!result.isConfirmed) return;
+
+        boton.disabled = true;
+        try {
+            const data = await pedirJson(fila.eliminar_url, { method: 'DELETE' });
+            tabla.ajax.reload(null, false);
+            Swal.fire({ icon: 'success', title: data.message, timer: 2200, showConfirmButton: false });
+        } catch (error) {
+            avisarError(error);
+        } finally {
+            boton.disabled = false;
+        }
+    }
 });
 </script>
 @endpush

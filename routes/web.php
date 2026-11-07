@@ -43,8 +43,8 @@ Route::post('/marcar-asistencia', [AsistenciaController::class, 'marcar'])
 
 Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanelWeb::class, VerificarPermiso::class])->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
-    Route::get('/dashboard/personal-disponible/{programacion}', [DashboardController::class, 'personalDisponible'])->name('dashboard.personal-disponible');
-    Route::post('/dashboard/asignar-personal/{programacion}', [DashboardController::class, 'asignarPersonal'])->name('dashboard.asignar-personal');
+    Route::get('/dashboard/personal-disponible/{recorrido}', [DashboardController::class, 'personalDisponible'])->name('dashboard.personal-disponible');
+    Route::post('/dashboard/asignar-personal/{recorrido}', [DashboardController::class, 'asignarPersonal'])->name('dashboard.asignar-personal');
 
     Route::prefix('vehiculos')->name('vehiculos.')->group(function () {
         Route::view('/', 'panel.vehiculos.Index')->name('index');
@@ -144,43 +144,30 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
     });
 
     Route::get('/programaciones/exportar', [ProgramacionController::class, 'exportar'])
-        ->middleware('auth')
         ->name('programaciones.exportar');
     Route::get('/programaciones/imprimir', [ProgramacionController::class, 'imprimir'])
-        ->middleware('auth')
         ->name('programaciones.imprimir');
     Route::get('/programaciones/datos-zona/{zona}', [ProgramacionController::class, 'getDatosPorZona'])
-        ->middleware('auth')
         ->name('programaciones.datos-zona');
     Route::patch('/programaciones/{programacion}/finalizar', [ProgramacionController::class, 'finalizar'])
-        ->middleware('auth')
         ->name('programaciones.finalizar');
     Route::get('/programaciones/{programacion}/historial', [ProgramacionController::class, 'historial'])
-        ->middleware('auth')
         ->name('programaciones.historial');
     Route::get('/programaciones/feriados-rango', [ProgramacionController::class, 'feriadosEnRango'])
-        ->middleware('auth')
         ->name('programaciones.feriados-rango');
     Route::post('/programaciones/validar-disponibilidad', [ProgramacionController::class, 'validarDisponibilidad'])
-        ->middleware('auth')
         ->name('programaciones.validar-disponibilidad');
     Route::post('/programaciones/validar-masiva', [ProgramacionController::class, 'validarMasiva'])
-        ->middleware('auth')
         ->name('programaciones.validar-masiva');
     Route::post('/programaciones/generacion-masiva', [ProgramacionController::class, 'generacionMasiva'])
-        ->middleware('auth')
         ->name('programaciones.generacion-masiva');
     Route::post('/programaciones/programacion-masiva', [ProgramacionController::class, 'generacionMasiva'])
-        ->middleware('auth')
         ->name('programaciones.programacion-masiva');
     Route::post('/programaciones/{programacion}/modificar-cesta', [ProgramacionController::class, 'modificarCesta'])
-        ->middleware('auth')
         ->name('programaciones.modificar-cesta');
     Route::post('/programaciones/actualizacion-masiva', [ProgramacionController::class, 'actualizacionMasiva'])
-        ->middleware('auth')
         ->name('programaciones.actualizacion-masiva');
     Route::resource('programaciones', ProgramacionController::class)
-        ->middleware('auth')
         ->parameters(['programaciones' => 'programacion']);
     Route::get('/programacion', fn () => redirect()->route('panel.programaciones.index'))->name('programacion');
 
@@ -215,7 +202,6 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
     Route::patch('/feriados/{feriado}/estado', [FeriadoController::class, 'cambiarEstado'])->name('feriados.estado');
 
     Route::resource('recorridos', RecorridoController::class)
-        ->middleware('auth')
         ->parameters(['recorridos' => 'recorrido']);
     Route::get('/recorrido', fn () => redirect()->route('panel.recorridos.index'))->name('recorridos');
 

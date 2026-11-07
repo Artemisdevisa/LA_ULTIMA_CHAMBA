@@ -11,7 +11,6 @@ use App\Models\Vehiculo;
 use App\Models\Zona;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
@@ -19,9 +18,10 @@ use Illuminate\View\View;
 class CambioController extends Controller
 {
     /**
-     * Historial general de cambios en programaciones con filtros y modales de gestión.
+     * La vista carga el historial por AJAX y DataTables lo pagina en el navegador.
+     * Los filtros de fecha y tipo llegan por la URL y se aplican aquí.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
         $fechaInicio = $request->input('fecha_inicio');
         $fechaFin = $request->input('fecha_fin');
@@ -69,8 +69,28 @@ class CambioController extends Controller
             }
         }
 
-        /** @var LengthAwarePaginator<HistorialProgramacion> $historial */
-        $historial = $query->orderByDesc('id')->paginate(15)->withQueryString();
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => $query->orderByDesc('id')->get()->map(fn (HistorialProgramacion $item): array => [
+                    'id' => $item->id,
+                    'fecha' => [
+                        'mostrar' => $item->created_at?->format('d/m/Y H:i:s') ?? '',
+                        'ordenar' => $item->created_at?->getTimestamp() ?? 0,
+                    ],
+                    'programacion_id' => $item->programacion_id,
+                    'programacion_url' => $item->programacion
+                        ? route('panel.programaciones.index', ['buscar' => $item->programacion_id])
+                        : null,
+                    'zona' => $item->programacion?->zona?->nombre ?? 'Zona',
+                    'turno' => $item->programacion?->turno?->nombre ?? 'Turno',
+                    'accion' => $item->accion,
+                    'usuario' => $item->usuario_nombre ?: 'Sistema',
+                    'detalle' => $item->detalle ?: 'Sin detalle adicional',
+                    'ver_url' => route('panel.cambios.historial.show', $item),
+                    'eliminar_url' => route('panel.cambios.historial.destroy', $item),
+                ]),
+            ]);
+        }
 
         // Datos para los modales de Cambio Masivo
         $zonas = Zona::where('estado', true)->orderBy('nombre')->get();
@@ -83,7 +103,6 @@ class CambioController extends Controller
         $motivos = MotivoCambio::where('activo', true)->orderBy('nombre')->get();
 
         return view('panel.cambios.historial.Index', compact(
-            'historial',
             'zonas',
             'turnos',
             'vehiculos',
