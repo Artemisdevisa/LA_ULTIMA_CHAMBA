@@ -1,0 +1,87 @@
+<?php
+
+namespace App\Http\Controllers\Concerns;
+
+use App\Models\Asistencia;
+use App\Models\Feriado;
+use App\Models\Programacion;
+use App\Models\Recorrido;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+/**
+ * Reglas compartidas para iniciar un recorrido, usadas por el panel web y por la API de la app móvil.
+ */
+trait ValidaInicioDeRecorrido
+{
+    /**
+     * Devuelve el error (campo => mensaje) si la programación no puede correr en esa fecha, o [] si puede.
+     *
+     * @return array<string, string>
+     */
+    protected function errorDeProgramacion(Programacion $programacion, string $fecha): array
+    {
+        $dia = Carbon::parse($fecha);
+
+        if ($dia->toDateString() < $programacion->fecha_inicio->toDateString()
+            || $dia->toDateString() > $programacion->fecha_termino->toDateString()) {
+            return ['fecha_ejecucion' => 'La fecha está fuera del rango de la programación ('
+                .$programacion->fecha_inicio->format('d/m/Y').' al '.$programacion->fecha_termino->format('d/m/Y').').'];
+        }
+
+        $diasProgramados = array_map(fn (string $d) => Str::ascii(mb_strtolower($d)), (array) $programacion->dias_semana);
+        $diaDeLaSemana = Str::ascii(mb_strtolower($dia->locale('es')->dayName));
+
+        if (! in_array($diaDeLaSemana, $diasProgramados, true)) {
+            return ['programacion_id' => 'Esta programación no corre los '.$dia->locale('es')->dayName.'.'];
+        }
+
+        if ($programacion->estado === Programacion::ESTADO_FINALIZADA) {
+            return ['programacion_id' => 'Esta programación está finalizada: ya no admite recorridos.'];
+        }
+
+        if ($feriado = Feriado::activos()->whereDate('fecha', $fecha)->first()) {
+            return ['fecha_ejecucion' => "El {$dia->format('d/m/Y')} es feriado ({$feriado->descripcion}): no se inician recorridos."];
+        }
+
+        if (! $programacion->vehiculo?->estado) {
+            return ['programacion_id' => 'El vehículo de esta programación no está disponible (inactivo).'];
+        }
+
+        return [];
+    }
+
+    /**
+     * Si ese día ya tiene su registro en detalle (recorrido pendiente), su personal manda sobre el
+     * de la programación general: así se respeta un intercambio hecho desde el Dashboard.
+     * Solo cambia lo que se lee en memoria; la programación general no se guarda distinta.
+     */
+    protected function usarPersonalDelDia(Programacion $programacion, string $fecha): void
+    {
+        $dia = Recorrido::with(['conductor', 'ayudantes'])
+            ->where('programacion_id', $programacion->id)
+            ->whereDate('fecha_ejecucion', $fecha)
+            ->where('estado', 'pendiente')
+            ->first();
+
+        if (! $dia) {
+            return;
+        }
+
+        $programacion->conductor_id = $dia->conductor_id;
+        $programacion->syncOriginalAttribute('conductor_id');
+        $programacion->setRelation('conductor', $dia->conductor);
+        $programacion->setRelation('ayudantes', $dia->ayudantes);
+    }
+
+    /**
+     * Verifica si un personal marcó entrada presente (o tardanza) en una fecha dada.
+     */
+    protected function asistioHoy(int $personalId, string $fecha): bool
+    {
+        return Asistencia::where('personal_id', $personalId)
+            ->whereDate('fecha', $fecha)
+            ->entradasPresentes()
+            ->exists();
+    }
+}

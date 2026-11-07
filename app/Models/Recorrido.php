@@ -29,6 +29,7 @@ class Recorrido extends Model
         'estado',
         'hora_inicio_real',
         'hora_fin_real',
+        'observacion',
         'conductor_id',
         'ayudantes_finales',
     ];
