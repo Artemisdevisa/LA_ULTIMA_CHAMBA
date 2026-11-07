@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Asistencia;
+use App\Models\CoordenadaRecorrido;
 use App\Models\Funcion;
 use App\Models\Personal;
 use App\Models\Programacion;
@@ -206,6 +207,39 @@ it('guarda coordenadas en lote, finaliza con observacion y deja de aceptar coord
         ->assertOk()
         ->assertJsonCount(2, 'recorrido.coordenadas')
         ->assertJsonPath('recorrido.coordenadas.0.latitud', -6.7775);
+});
+
+it('no vuelve a registrar la misma coordenada si el vehiculo no se movio', function () {
+    $conductor = conductorDeApp();
+    $programacion = programacionDeHoy($conductor);
+    marcarAsistencia($conductor);
+    Sanctum::actingAs($conductor);
+
+    $recorridoId = $this->postJson(route('api.movil.recorridos.iniciar'), ['programacion_id' => $programacion->id])->json('recorrido.id');
+    Carbon::setTestNow('2026-11-02 07:05:00');
+
+    // Detenido 3 lecturas, luego avanza, y vuelve a quedarse quieto
+    $this->postJson(route('api.movil.recorridos.coordenadas', $recorridoId), [
+        'coordenadas' => [
+            ['latitud' => -6.7688594, 'longitud' => -79.8765038],
+            ['latitud' => -6.7688594, 'longitud' => -79.8765038],
+            ['latitud' => -6.76885940, 'longitud' => -79.87650380],
+            ['latitud' => -6.7690000, 'longitud' => -79.8766000],
+            ['latitud' => -6.7690000, 'longitud' => -79.8766000],
+        ],
+    ])->assertCreated()->assertJsonPath('guardadas', 2)->assertJsonPath('omitidas', 3);
+
+    // Un lote nuevo que empieza en el mismo sitio donde quedó tampoco lo repite
+    $this->postJson(route('api.movil.recorridos.coordenadas', $recorridoId), [
+        'coordenadas' => [['latitud' => -6.769, 'longitud' => -79.8766]],
+    ])->assertCreated()->assertJsonPath('guardadas', 0)->assertJsonPath('omitidas', 1);
+
+    // Volver a un punto anterior sí es un movimiento y se registra
+    $this->postJson(route('api.movil.recorridos.coordenadas', $recorridoId), [
+        'coordenadas' => [['latitud' => -6.7688594, 'longitud' => -79.8765038]],
+    ])->assertCreated()->assertJsonPath('guardadas', 1);
+
+    expect(CoordenadaRecorrido::where('recorrido_id', $recorridoId)->count())->toBe(3);
 });
 
 it('no muestra ni modifica recorridos de otro conductor', function () {

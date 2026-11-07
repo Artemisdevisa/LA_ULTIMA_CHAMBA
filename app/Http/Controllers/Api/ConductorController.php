@@ -256,7 +256,17 @@ class ConductorController extends Controller
         $inicio = $recorrido->hora_inicio_real ?? now()->startOfDay();
         $ahora = now();
 
+        // Último punto ya guardado: si el vehículo no se movió, no se repite la misma coordenada
+        $ultimo = $recorrido->coordenadas()->latest('registrado_en')->latest('id')->first();
+        $anterior = $ultimo ? $this->clavePunto($ultimo->latitud, $ultimo->longitud) : null;
+        $guardadas = 0;
+
         foreach ($datos['coordenadas'] as $punto) {
+            $clave = $this->clavePunto($punto['latitud'], $punto['longitud']);
+            if ($clave === $anterior) {
+                continue;
+            }
+
             $momento = isset($punto['registrado_en']) ? Carbon::parse($punto['registrado_en'])->setTimezone(config('app.timezone')) : $ahora;
 
             // Un reloj del celular desfasado no debe dejar puntos fuera del recorrido
@@ -270,12 +280,24 @@ class ConductorController extends Controller
                 'longitud' => $punto['longitud'],
                 'registrado_en' => $momento,
             ]);
+
+            $anterior = $clave;
+            $guardadas++;
         }
 
         return response()->json([
             'mensaje' => 'Coordenadas registradas correctamente.',
-            'guardadas' => count($datos['coordenadas']),
+            'guardadas' => $guardadas,
+            'omitidas' => count($datos['coordenadas']) - $guardadas,
         ], 201);
+    }
+
+    /**
+     * La coordenada con la misma precisión de la base de datos (7 decimales), para comparar puntos.
+     */
+    private function clavePunto(float|string $latitud, float|string $longitud): string
+    {
+        return number_format((float) $latitud, 7, '.', '').','.number_format((float) $longitud, 7, '.', '');
     }
 
     /**
