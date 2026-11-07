@@ -49,6 +49,20 @@ class DatosDePruebaSeeder extends Seeder
         ['Miriam Yesenia', 'Sánchez', 'Cabrera', '70000008', '1993-10-27', 'Ayudante', null, 'nombrado', '2012-05-01', null, 'Calle Real 76, José Leonardo Ortiz'],
         ['Pedro Pablo', 'Ramos', 'Alarcón', '70000009', '1975-04-18', 'Supervisor', null, 'permanente', '2016-09-01', null, 'Jr. Elías Aguirre 560, José Leonardo Ortiz'],
         ['Elena Marleni', 'Gonzales', 'Bustamante', '70000010', '1982-06-06', 'Barrendero', null, 'eventual', self::MES_ACTUAL, self::MES_ACTUAL, 'Av. Sáenz Peña 301, José Leonardo Ortiz'],
+        ['Víctor Hugo', 'Paredes', 'Silva', '70000011', '1983-09-12', 'Conductor', ['A', 'IIIb'], 'permanente', '2019-04-01', null, 'Av. Mesones Muro 140, José Leonardo Ortiz'],
+        ['Raúl Ernesto', 'Castillo', 'Mori', '70000012', '1986-02-25', 'Conductor', ['A', 'IIIc'], 'nombrado', '2014-07-01', null, 'Jr. Grau 455, José Leonardo Ortiz'],
+        ['Jhonny Alexander', 'Torres', 'Guevara', '70000013', '1991-12-08', 'Conductor', ['B', 'IIc'], 'eventual', self::MES_ACTUAL, self::MES_ACTUAL, 'Calle Junín 92, José Leonardo Ortiz'],
+        ['María Isabel', 'Vargas', 'Linares', '70000014', '1994-03-19', 'Ayudante', null, 'permanente', '2022-01-10', null, 'Jr. Tacna 310, José Leonardo Ortiz'],
+        ['Jorge Luis', 'Santamaría', 'Cruz', '70000015', '1989-06-30', 'Ayudante', null, 'eventual', self::MES_ACTUAL, self::MES_ACTUAL, 'Av. Venezuela 640, José Leonardo Ortiz'],
+        ['Ana Lucía', 'Benites', 'Ortiz', '70000016', '1996-11-11', 'Ayudante', null, 'eventual', self::MES_ACTUAL, self::MES_ACTUAL, 'Pasaje Santa Rosa 15, José Leonardo Ortiz'],
+        ['Fernando José', 'Rivas', 'Montenegro', '70000017', '1985-01-22', 'Ayudante', null, 'nombrado', '2013-03-01', null, 'Calle Progreso 233, José Leonardo Ortiz'],
+        ['Karina Beatriz', 'Delgado', 'Inga', '70000018', '1997-07-05', 'Ayudante', null, 'eventual', self::MES_ACTUAL, self::MES_ACTUAL, 'Jr. Ayacucho 118, José Leonardo Ortiz'],
+        ['Óscar Daniel', 'Rojas', 'Tello', '70000019', '1990-09-17', 'Ayudante', null, 'permanente', '2020-10-01', null, 'Av. Kennedy 905, José Leonardo Ortiz'],
+        ['Héctor Raúl', 'Linares', 'Campos', '70000020', '1978-05-28', 'Supervisor', null, 'nombrado', '2010-02-01', null, 'Calle Lima 402, José Leonardo Ortiz'],
+        ['Patricia Noemí', 'Cieza', 'Ruiz', '70000021', '1981-08-16', 'Supervisor', null, 'permanente', '2017-05-01', null, 'Jr. Arica 77, José Leonardo Ortiz'],
+        ['Teodoro', 'Chumpitaz', 'Vera', '70000022', '1970-10-03', 'Barrendero', null, 'permanente', '2016-01-04', null, 'Calle Unión 260, José Leonardo Ortiz'],
+        ['Gladys Maribel', 'Llontop', 'Sandoval', '70000023', '1977-02-14', 'Barrendero', null, 'eventual', self::MES_ACTUAL, self::MES_ACTUAL, 'Pasaje Los Olivos 9, José Leonardo Ortiz'],
+        ['Santos Julián', 'Efio', 'Nizama', '70000024', '1980-04-09', 'Barrendero', null, 'nombrado', '2011-08-01', null, 'Av. Bolívar 515, José Leonardo Ortiz'],
     ];
 
     /**

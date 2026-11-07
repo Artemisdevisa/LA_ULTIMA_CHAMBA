@@ -14,6 +14,16 @@ class UsuariosDePruebaSeeder extends Seeder
         ['Jorge Vásquez Díaz', 'jorge.vasquez@example.com'],
     ];
 
+    /**
+     * Administradores extra: nombres, apellidos, DNI y correo.
+     *
+     * @var list<array{0: string, 1: string, 2: string, 3: string, 4: string}>
+     */
+    private const ADMINISTRADORES = [
+        ['Lucía Fernanda', 'Alvarado', 'Pérez', '70000025', 'lucia.alvarado@example.com'],
+        ['Martín Eduardo', 'Seclén', 'Bravo', '70000026', 'martin.seclen@example.com'],
+    ];
+
     public function run(): void
     {
         $funcion = Funcion::firstOrCreate(
@@ -29,19 +39,34 @@ class UsuariosDePruebaSeeder extends Seeder
             'direccion' => 'Av. José Leonardo Ortiz 500, José Leonardo Ortiz',
             'fecha_nacimiento' => '1990-01-01',
             'funcion_id' => $funcion->id,
-            'password' => 'Admin123!',
+            'password' => 'admin123',
             'activo' => true,
         ]);
 
+        foreach (self::ADMINISTRADORES as [$nombres, $paterno, $materno, $dni, $correo]) {
+            Personal::updateOrCreate(['dni' => $dni], [
+                'nombres' => $nombres,
+                'apellido_paterno' => $paterno,
+                'apellido_materno' => $materno,
+                'email' => $correo,
+                'direccion' => 'Av. José Leonardo Ortiz 500, José Leonardo Ortiz',
+                'fecha_nacimiento' => '1988-01-01',
+                'telefono' => '9'.$dni,
+                'funcion_id' => $funcion->id,
+                'password' => 'admin123',
+                'activo' => true,
+            ]);
+        }
+
         // Todo el personal tiene contraseña: la usa para marcar su asistencia (y la app, si le corresponde).
-        Personal::where('dni', '!=', '00000000')
+        Personal::where('funcion_id', '!=', $funcion->id)
             ->get()
-            ->each(fn (Personal $persona) => $persona->update(['password' => 'Personal123!']));
+            ->each(fn (Personal $persona) => $persona->update(['password' => '123456']));
 
         foreach (self::CIUDADANOS as [$nombre, $correo]) {
             User::updateOrCreate(['email' => $correo], [
                 'name' => $nombre,
-                'password' => 'Ciudadano123!',
+                'password' => '123456',
                 'activo' => true,
             ]);
         }

@@ -44,6 +44,6 @@ it('el seeder general deja listos personal, cuentas y datos de zonas', function 
     expect(Personal::count())->toBe(11)
         ->and(User::count())->toBe(2);
 
-    $this->post(route('login.store'), ['email' => 'admin@muni.gob', 'password' => 'Admin123!'])
+    $this->post(route('login.store'), ['email' => 'admin@muni.gob', 'password' => 'admin123'])
         ->assertRedirect(route('panel.dashboard'));
 });
