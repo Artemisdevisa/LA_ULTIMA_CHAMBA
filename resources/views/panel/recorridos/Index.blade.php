@@ -7,6 +7,38 @@
 @push('estilos')
     @include('panel.personal._estilos')
     <style>
+        .selector-vista .btn {
+            border: 1px solid #E2E8F0;
+            background: #fff;
+            color: #0F172A;
+            font-weight: 600;
+        }
+
+        .selector-vista .btn:hover {
+            color: #16A34A;
+        }
+
+        .selector-vista .btn.active {
+            background: #16A34A;
+            border-color: #16A34A;
+            color: #fff;
+        }
+
+        .selector-vista .contador-vista {
+            background: #F1F5F9;
+            color: #0F172A;
+        }
+
+        .selector-vista .btn.active .contador-vista {
+            background: rgba(255, 255, 255, .25);
+            color: #fff;
+        }
+
+        @media (max-width: 575.98px) {
+            .selector-vista { width: 100%; }
+            .selector-vista .btn { flex: 1 1 0; font-size: .85rem; }
+        }
+
         .alerta-reten-caja {
             border-radius: 0.5rem;
             padding: 0.75rem 1rem;
@@ -76,18 +108,43 @@
         </div>
     </div>
 
-    {{-- ============ TABLA 1: RUTAS PENDIENTES DE HOY ============ --}}
-    <div class="tarjeta shadow-sm p-3 p-md-4 mb-4">
-        <div class="d-flex align-items-center justify-content-between border-bottom pb-3 mb-3">
+    {{-- ============ OPERACIÓN DE HOY: UNA TARJETA CON DOS VISTAS ============ --}}
+    @php
+        $totalRecorridosHoy = $recorridosHoy->total();
+        // Al paginar los recorridos (o si ya no queda nada pendiente) se abre directo esa vista
+        $vistaInicial = request()->has('page') || ($programacionesPendientes->isEmpty() && $totalRecorridosHoy > 0)
+            ? 'recorridos' : 'pendientes';
+    @endphp
+    <div class="tarjeta shadow-sm p-3 p-md-4">
+        <div class="d-flex flex-wrap gap-3 align-items-center justify-content-between border-bottom pb-3 mb-3">
             <div>
-                <h5 class="fw-bold mb-1">Rutas Pendientes de Hoy</h5>
-                <p class="texto-suave small mb-0">Programaciones vigentes para la fecha actual que aún no han iniciado su recorrido.</p>
+                <h5 class="fw-bold mb-1">Rutas de Hoy</h5>
+                <p class="texto-suave small mb-0" id="descripcion-vista">
+                    {{ $vistaInicial === 'pendientes'
+                        ? 'Programaciones vigentes para la fecha actual que aún no han iniciado su recorrido.'
+                        : 'Rutas iniciadas durante el día actual en monitoreo operativo.' }}
+                </p>
             </div>
-            <span class="etiqueta etiqueta-ambar fs-6 px-3 py-2">
-                {{ $programacionesPendientes->count() }} pendientes
-            </span>
+
+            <div class="btn-group selector-vista" role="tablist" aria-label="Vista de las rutas de hoy">
+                <button type="button" class="btn {{ $vistaInicial === 'pendientes' ? 'active' : '' }}"
+                        data-bs-toggle="tab" data-bs-target="#vista-pendientes" role="tab"
+                        data-descripcion="Programaciones vigentes para la fecha actual que aún no han iniciado su recorrido.">
+                    <i class="bi bi-hourglass-split me-1"></i> Rutas Pendientes de Hoy
+                    <span class="badge rounded-pill ms-1 contador-vista">{{ $programacionesPendientes->count() }}</span>
+                </button>
+                <button type="button" class="btn {{ $vistaInicial === 'recorridos' ? 'active' : '' }}"
+                        data-bs-toggle="tab" data-bs-target="#vista-recorridos" role="tab"
+                        data-descripcion="Rutas iniciadas durante el día actual en monitoreo operativo.">
+                    <i class="bi bi-broadcast me-1"></i> Recorridos en Curso (Hoy)
+                    <span class="badge rounded-pill ms-1 contador-vista">{{ $totalRecorridosHoy }}</span>
+                </button>
+            </div>
         </div>
 
+        <div class="tab-content">
+        {{-- Vista 1: rutas pendientes de iniciar --}}
+        <div class="tab-pane fade {{ $vistaInicial === 'pendientes' ? 'show active' : '' }}" id="vista-pendientes" role="tabpanel">
         <div class="table-responsive">
             <table class="table table-hover tabla-panel align-middle" id="tabla-rutas-pendientes">
                 <thead>
@@ -196,20 +253,10 @@
                 </tbody>
             </table>
         </div>
-    </div>
-
-    {{-- ============ TABLA 2: RECORRIDOS EN CURSO ============ --}}
-    <div class="tarjeta shadow-sm p-3 p-md-4">
-        <div class="d-flex align-items-center justify-content-between border-bottom pb-3 mb-3">
-            <div>
-                <h5 class="fw-bold mb-1">Recorridos en Curso (Hoy)</h5>
-                <p class="texto-suave small mb-0">Rutas iniciadas durante el día actual en monitoreo operativo.</p>
-            </div>
-            <span class="etiqueta etiqueta-verde fs-6 px-3 py-2">
-                {{ $recorridosHoy->total() ?? $recorridosHoy->count() }} registrados
-            </span>
         </div>
 
+        {{-- Vista 2: recorridos ya iniciados hoy (en curso o completados) --}}
+        <div class="tab-pane fade {{ $vistaInicial === 'recorridos' ? 'show active' : '' }}" id="vista-recorridos" role="tabpanel">
         <div class="table-responsive">
             <table class="table table-hover tabla-panel align-middle" id="tabla-recorridos-hoy">
                 <thead>
@@ -229,13 +276,13 @@
                     @forelse ($recorridosHoy as $rec)
                         <tr>
                             <td>
-                                <span class="fw-bold font-monospace text-primary">#REC-{{ str_pad($rec->id, 4, '0', STR_PAD_LEFT) }}</span>
+                                <span class="fw-bold font-monospace text-primary text-nowrap">#REC-{{ str_pad($rec->id, 4, '0', STR_PAD_LEFT) }}</span>
                             </td>
                             <td>
                                 <span class="fw-semibold">{{ $rec->programacion?->turno?->nombre ?? '—' }}</span>
                             </td>
                             <td>
-                                <span class="fw-bold text-dark">{{ $rec->programacion?->vehiculo?->placa ?? '—' }}</span>
+                                <span class="fw-bold text-dark text-nowrap">{{ $rec->programacion?->vehiculo?->placa ?? '—' }}</span>
                             </td>
                             <td>
                                 <span class="etiqueta etiqueta-azul">{{ $rec->programacion?->zona?->nombre ?? '—' }}</span>
@@ -345,6 +392,8 @@
                 {{ $recorridosHoy->links() }}
             </div>
         @endif
+        </div>
+        </div>
     </div>
 
     {{-- ============ MODAL 1: INICIAR RECORRIDO DESDE FILA (ASISTENCIA Y RETÉN) ============ --}}
@@ -682,6 +731,13 @@
                 });
             });
         }
+
+        // ============ SELECTOR DE VISTA: PENDIENTES / EN CURSO ============
+        document.querySelectorAll('.selector-vista [data-bs-toggle="tab"]').forEach(function (boton) {
+            boton.addEventListener('shown.bs.tab', function () {
+                document.getElementById('descripcion-vista').textContent = boton.dataset.descripcion;
+            });
+        });
 
         // ============ MODAL 1: INICIAR RUTA DESDE FILA ============
         const botonesIniciar = document.querySelectorAll('.btn-iniciar-ruta');

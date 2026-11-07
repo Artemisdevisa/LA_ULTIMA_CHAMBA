@@ -52,6 +52,7 @@ it('muestra rutas pendientes de hoy y recorridos en curso para usuario autentica
     $this->actingAs($user)
         ->get(route('panel.recorridos.index'))
         ->assertOk()
+        ->assertSee('Rutas de Hoy')
         ->assertSee('Rutas Pendientes de Hoy')
         ->assertSee('Recorridos en Curso (Hoy)')
         ->assertSee($base['turno']->nombre)
