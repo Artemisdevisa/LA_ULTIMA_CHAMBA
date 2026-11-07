@@ -27,28 +27,80 @@ class ConductorController extends Controller
 
     public const ESTADO_COMPLETADO = 'completado';
 
+    /** Cuántos días hacia adelante se listan en "Mis Programaciones". */
+    private const DIAS_A_MOSTRAR = 30;
+
     private const RELACIONES_PROGRAMACION = ['zona', 'vehiculo', 'turno', 'conductor', 'ayudantes'];
 
     /**
-     * Programaciones vigentes del conductor (la suya o un día que le cedieron), ordenadas por fecha.
+     * Días programados del conductor desde hoy hasta DIAS_A_MOSTRAR adelante: una entrada por día,
+     * con el personal de ese día (un intercambio hecho desde el Dashboard manda sobre la programación).
      */
     public function programaciones(Request $request): JsonResponse
     {
         $conductorId = $request->user()->id;
-        $hoy = now()->toDateString();
+        $hoy = now()->startOfDay();
+        $hasta = $hoy->copy()->addDays(self::DIAS_A_MOSTRAR);
 
         $programaciones = Programacion::with(self::RELACIONES_PROGRAMACION)
             ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
-            ->whereDate('fecha_termino', '>=', $hoy)
-            ->where(function ($consulta) use ($conductorId, $hoy) {
+            ->whereDate('fecha_inicio', '<=', $hasta->toDateString())
+            ->whereDate('fecha_termino', '>=', $hoy->toDateString())
+            ->where(function ($consulta) use ($conductorId, $hoy, $hasta) {
                 $consulta->where('conductor_id', $conductorId)
-                    ->orWhereHas('recorridos', fn ($dias) => $dias->where('conductor_id', $conductorId)->whereDate('fecha_ejecucion', '>=', $hoy));
+                    ->orWhereHas('recorridos', fn ($dias) => $dias->where('conductor_id', $conductorId)
+                        ->whereBetween('fecha_ejecucion', [$hoy->toDateString(), $hasta->toDateString().' 23:59:59']));
             })
-            ->orderBy('fecha_inicio')
             ->get();
 
+        // Registros por día ya creados (pendientes o ejecutados) de esas programaciones, en el rango
+        $registros = Recorrido::with(['conductor', 'ayudantes'])
+            ->whereIn('programacion_id', $programaciones->pluck('id'))
+            ->whereBetween('fecha_ejecucion', [$hoy->toDateString(), $hasta->toDateString().' 23:59:59'])
+            ->get()
+            ->groupBy(fn (Recorrido $recorrido) => $recorrido->programacion_id.'|'.Carbon::parse($recorrido->fecha_ejecucion)->toDateString());
+
+        $dias = collect();
+
+        foreach ($programaciones as $programacion) {
+            $desde = $programacion->fecha_inicio->greaterThan($hoy) ? $programacion->fecha_inicio->copy()->startOfDay() : $hoy->copy();
+            $fin = $programacion->fecha_termino->lessThan($hasta) ? $programacion->fecha_termino->copy()->startOfDay() : $hasta->copy();
+
+            for ($dia = $desde; $dia->lessThanOrEqualTo($fin); $dia->addDay()) {
+                $fecha = $dia->toDateString();
+
+                if (! $this->correEseDia($programacion, $fecha)) {
+                    continue;
+                }
+
+                $delDia = $registros->get($programacion->id.'|'.$fecha, collect());
+
+                // Un día ya cerrado (completado o cancelado) ya no es una programación por hacer
+                if ($delDia->contains(fn (Recorrido $r) => in_array($r->estado, [self::ESTADO_COMPLETADO, 'cancelado'], true))) {
+                    continue;
+                }
+
+                $pendiente = $delDia->firstWhere('estado', 'pendiente') ?? $delDia->firstWhere('estado', self::ESTADO_EN_CURSO);
+                $conductorDelDia = $pendiente ? (int) $pendiente->conductor_id : (int) $programacion->conductor_id;
+
+                if ($conductorDelDia !== $conductorId) {
+                    continue;
+                }
+
+                $copia = clone $programacion;
+                if ($pendiente) {
+                    $copia->setRelation('conductor', $pendiente->conductor);
+                    $copia->setRelation('ayudantes', $pendiente->ayudantes);
+                }
+
+                $dias->push(['fecha' => $fecha] + $this->datosDeProgramacion($copia));
+            }
+        }
+
         return response()->json([
-            'programaciones' => $programaciones->map(fn (Programacion $programacion) => $this->datosDeProgramacion($programacion))->values(),
+            'programaciones' => $dias
+                ->sortBy(fn (array $dia) => $dia['fecha'].' '.($dia['turno']['hora_inicio'] ?? ''))
+                ->values(),
         ]);
     }
 

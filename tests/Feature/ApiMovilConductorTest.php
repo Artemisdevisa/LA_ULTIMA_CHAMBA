@@ -99,9 +99,30 @@ it('lista las programaciones del conductor y no las de otros', function () {
 
     $this->getJson(route('api.movil.programaciones'))
         ->assertOk()
-        ->assertJsonCount(1, 'programaciones')
+        ->assertJsonCount(21, 'programaciones') // los días hábiles del 2 al 30 de noviembre
+        ->assertJsonPath('programaciones.0.fecha', '2026-11-02')
+        ->assertJsonPath('programaciones.1.fecha', '2026-11-03')
+        ->assertJsonPath('programaciones.20.fecha', '2026-11-30')
         ->assertJsonPath('programaciones.0.zona.nombre', 'Zona Norte')
         ->assertJsonPath('programaciones.0.turno.hora_inicio', '06:00');
+});
+
+it('lista los dias siguientes respetando los intercambios y los dias ya cerrados', function () {
+    $conductor = conductorDeApp();
+    $otro = conductorDeApp(['email' => 'otro@munijlo.gob.pe']);
+    $programacion = programacionDeHoy($conductor, [], ['fecha_termino' => '2026-11-06']);
+
+    // El miércoles se lo cedieron a otro conductor y el lunes ya se completó
+    Recorrido::create(['programacion_id' => $programacion->id, 'fecha_ejecucion' => '2026-11-04', 'estado' => 'pendiente', 'conductor_id' => $otro->id]);
+    Recorrido::create(['programacion_id' => $programacion->id, 'fecha_ejecucion' => '2026-11-02', 'estado' => 'completado', 'conductor_id' => $conductor->id, 'hora_inicio_real' => now(), 'hora_fin_real' => now()]);
+
+    Sanctum::actingAs($conductor);
+    $fechas = collect($this->getJson(route('api.movil.programaciones'))->assertOk()->json('programaciones'))->pluck('fecha')->all();
+    expect($fechas)->toBe(['2026-11-03', '2026-11-05', '2026-11-06']);
+
+    Sanctum::actingAs($otro);
+    $fechas = collect($this->getJson(route('api.movil.programaciones'))->assertOk()->json('programaciones'))->pluck('fecha')->all();
+    expect($fechas)->toBe(['2026-11-04']);
 });
 
 it('muestra la programacion de hoy y solo permite iniciar si todos asistieron', function () {
