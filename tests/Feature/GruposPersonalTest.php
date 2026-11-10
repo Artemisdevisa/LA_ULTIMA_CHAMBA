@@ -8,12 +8,14 @@ use App\Models\Turno;
 use App\Models\Vehiculo;
 use App\Models\Zona;
 use Database\Seeders\FuncionSeeder;
+use Database\Seeders\MotivoCambioSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->seed(FuncionSeeder::class);
+    $this->seed(MotivoCambioSeeder::class);
     $this->actingAs(Personal::factory()->conAccesoPanelWeb()->create());
 });
 
@@ -190,7 +192,7 @@ it('actualiza un grupo y reemplaza sus ayudantes', function () {
         'nombre' => 'Editado',
         'ayudantes' => [$nuevoAyudante->id],
         'dias_semana' => ['Sábado'],
-        'motivo' => 'Ajuste operativo',
+        'motivo' => 'Ajuste Operativo',
     ]))->assertSessionHasNoErrors();
 
     $grupo->refresh();
@@ -203,7 +205,7 @@ it('actualiza un grupo y reemplaza sus ayudantes', function () {
 it('permite editar un grupo conservando su propio nombre', function () {
     $grupo = GrupoPersonal::factory()->create(['nombre' => 'Mismo Nombre']);
 
-    $this->put(route('panel.grupos-personal.update', $grupo), datosDeGrupo(['nombre' => 'Mismo Nombre', 'motivo' => 'Ajuste operativo']))
+    $this->put(route('panel.grupos-personal.update', $grupo), datosDeGrupo(['nombre' => 'Mismo Nombre', 'motivo' => 'Ajuste Operativo']))
         ->assertSessionHasNoErrors();
 });
 
@@ -221,7 +223,7 @@ it('al editar tolera los recursos del grupo que se desactivaron después', funct
         'conductor_id' => $grupo->conductor_id,
         'ayudantes' => $grupo->ayudantes->pluck('id')->all(),
         'dias_semana' => ['Lunes'],
-        'motivo' => 'Ajuste operativo',
+        'motivo' => 'Ajuste Operativo',
     ])->assertSessionHasNoErrors();
 
     expect($grupo->refresh()->nombre)->toBe('Sigue igual');
@@ -408,7 +410,7 @@ it('al editar no se vuelve a exigir contrato a quien ya era del grupo', function
         'conductor_id' => $grupo->conductor_id,
         'ayudantes' => $grupo->ayudantes->pluck('id')->all(),
         'dias_semana' => ['Lunes'],
-        'motivo' => 'Ajuste operativo',
+        'motivo' => 'Ajuste Operativo',
     ])->assertSessionHasNoErrors();
 });
 
@@ -450,7 +452,7 @@ it('guarda, actualiza, cambia el estado y elimina grupos por JSON, y devuelve lo
 
     $this->putJson(route('panel.grupos-personal.update', $grupo), datosDeGrupo(['nombre' => 'Renombrado']))
         ->assertUnprocessable()->assertJsonValidationErrors('motivo');
-    $this->putJson(route('panel.grupos-personal.update', $grupo), datosDeGrupo(['nombre' => 'Renombrado', 'motivo' => 'Ajuste operativo']))->assertOk();
+    $this->putJson(route('panel.grupos-personal.update', $grupo), datosDeGrupo(['nombre' => 'Renombrado', 'motivo' => 'Ajuste Operativo']))->assertOk();
 
     $this->patchJson(route('panel.grupos-personal.estado', $grupo))->assertOk()->assertJson(['activo' => false])->assertJsonStructure(['message']);
     $this->deleteJson(route('panel.grupos-personal.destroy', $grupo))->assertOk()->assertJsonStructure(['message']);

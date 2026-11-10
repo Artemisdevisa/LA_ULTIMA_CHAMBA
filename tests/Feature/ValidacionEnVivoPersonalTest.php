@@ -80,14 +80,17 @@ it('valida los textos obligatorios y la función', function () {
 
 // Contraseña ------------------------------------------------------------------------
 
-it('la contraseña es obligatoria al registrar y opcional al editar a quien ya tiene una', function () {
+it('la contraseña es obligatoria al registrar (si la función necesita cuenta) y opcional al editar a quien ya tiene una', function () {
     $persona = Personal::factory()->create(['password' => 'Secreta123']);
+    $conCuenta = ['funcion_id' => Funcion::factory()->create(['requiere_cuenta' => true])->id];
+    $sinCuenta = ['funcion_id' => Funcion::factory()->create(['requiere_cuenta' => false])->id];
 
-    validarCampoDePersonal('password', '')->assertJson(['valido' => false, 'mensaje' => 'Escribe una contraseña.']);
+    validarCampoDePersonal('password', '', contexto: $conCuenta)->assertJson(['valido' => false, 'mensaje' => 'Escribe una contraseña.']);
+    validarCampoDePersonal('password', '', contexto: $sinCuenta)->assertJson(['valido' => true]);
     validarCampoDePersonal('password', '123')->assertJson(['valido' => false, 'mensaje' => 'La contraseña debe tener al menos 6 caracteres.']);
     validarCampoDePersonal('password', 'Clave123')->assertJson(['valido' => true]);
 
-    validarCampoDePersonal('password', '', $persona->id)->assertJson(['valido' => true]);
+    validarCampoDePersonal('password', '', $persona->id, $conCuenta)->assertJson(['valido' => true]);
     validarCampoDePersonal('password', '123', $persona->id)->assertJson(['valido' => false]);
 });
 
