@@ -123,9 +123,9 @@
                     <i class="bi bi-funnel me-1 text-muted"></i> Visualización:
                 </label>
                 <select name="estado" id="filtro-estado" class="form-select form-select-sm">
-                    <option value="" {{ empty($filtroEstado) ? 'selected' : '' }}>Requieren atención (falta personal)</option>
+                    <option value="" {{ ! in_array($filtroEstado, ['atencion', 'completos'], true) ? 'selected' : '' }}>Todos los de hoy</option>
+                    <option value="atencion" {{ $filtroEstado === 'atencion' ? 'selected' : '' }}>Requieren atención (falta personal)</option>
                     <option value="completos" {{ $filtroEstado === 'completos' ? 'selected' : '' }}>Solo completos</option>
-                    <option value="todos" {{ $filtroEstado === 'todos' ? 'selected' : '' }}>Todos los de hoy</option>
                 </select>
             </div>
 
@@ -145,7 +145,13 @@
         <div class="d-flex justify-content-between align-items-center mb-3">
             <div>
                 <h5 class="fw-bold mb-0">
-                    <i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>Recorridos de Hoy que Requieren Atención
+                    @if ($filtroEstado === 'atencion')
+                        <i class="bi bi-exclamation-triangle-fill text-warning me-2"></i>Recorridos de Hoy que Requieren Atención
+                    @elseif ($filtroEstado === 'completos')
+                        <i class="bi bi-check-circle-fill text-success me-2"></i>Recorridos de Hoy Completos
+                    @else
+                        <i class="bi bi-truck me-2 text-success"></i>Recorridos de Hoy
+                    @endif
                 </h5>
                 <p class="small texto-suave mb-0">
                     Una tarjeta por cada recorrido de hoy. Presentes según la asistencia marcada hoy.

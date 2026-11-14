@@ -51,14 +51,12 @@ class DashboardController extends Controller
         $incompletos = $totalDias - $completos;
         $personalFaltante = $recorridosHoy->sum('faltantes');
 
-        if ($filtroEstado === 'todos') {
-            $diasAtencion = $recorridosHoy;
-        } elseif ($filtroEstado === 'completos') {
-            $diasAtencion = $recorridosHoy->where('faltantes', 0)->values();
-        } else {
-            // Por defecto: solo los que requieren atención (les falta personal presente)
-            $diasAtencion = $recorridosHoy->where('faltantes', '>', 0)->values();
-        }
+        // Por defecto se muestran todos los recorridos de hoy, tengan o no personal faltante
+        $diasAtencion = match ($filtroEstado) {
+            'atencion' => $recorridosHoy->where('faltantes', '>', 0)->values(),
+            'completos' => $recorridosHoy->where('faltantes', 0)->values(),
+            default => $recorridosHoy,
+        };
 
         $turnos = Turno::orderBy('hora_inicio')->get();
 
