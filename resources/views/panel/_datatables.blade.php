@@ -1,19 +1,60 @@
-@pushOnce('estilos', 'tablas-vehiculos-estilos')
+{{--
+    ==========================================================================================
+    TABLAS DEL PANEL (DataTables)
+    ==========================================================================================
+    Se incluye una vez por pantalla con @include('panel._datatables') y deja disponible
+    window.TablasPanel. Carga los listados por AJAX (JSON del controlador) y se encarga de
+    crear, editar, eliminar y activar/desactivar registros con el modal de la pantalla.
+
+    Uso típico (ver panel/vehiculos/marcas/Index.blade.php):
+
+        const T = TablasPanel;
+        T.iniciar({
+            tabla: '#tablaMarcas',           // <table> donde se dibuja
+            formulario: '#formularioMarca',  // <form> del modal (con _method y el campo id)
+            modal: '#modalMarca',            // modal de Bootstrap
+            botonNuevo: '#btnNuevaMarca',    // se quita si la función no puede "crear"
+            campoId: 'marca_id',             // input oculto con el id en edición
+            modulo: 'vehiculos-marcas',      // clave de permisos (Permiso::MODULOS)
+            ruta: '...',                     // GET lista, POST crea, {ruta}/{id} actualiza
+            tituloNuevo, tituloEditar, tituloEliminar,
+            columnas: [...],                 // columnas de DataTables
+            // opcionales: orden, busqueda, parametros(), erroresIniciales,
+            //             alCargar, alAbrir, alAccion, alError, alRestaurar
+        });
+
+    Ayudas para las columnas: T.estado, T.imagen, T.fecha y T.acciones(conImagenes, conVer, modulo).
+    Si hay una columna T.estado se agrega el filtro "Estado: Todos / Activos / Inactivos"
+    (filtroEstado: false lo quita; T.agregarFiltroEstado(tabla, campo) lo pone en tablas propias).
+    T.idioma tiene los textos en español para las pantallas que arman su propio DataTable.
+    El estilo general de las tablas (encabezado, buscador, paginación) está en layouts/panel.
+    ==========================================================================================
+--}}
+@pushOnce('estilos', 'tablas-panel-estilos')
     <link href="https://cdn.datatables.net/2.1.8/css/dataTables.bootstrap5.min.css" rel="stylesheet">
     <style>
-        .tabla-vehiculos { --bs-table-hover-bg: var(--color-light-bg); }
-        .tabla-vehiculos thead th { background: var(--color-light-bg); color: var(--color-dark); font-size: .75rem; text-transform: uppercase; white-space: nowrap; }
-        .tabla-vehiculos th, .tabla-vehiculos td { border-color: var(--color-border); vertical-align: middle; padding-top: .85rem; padding-bottom: .85rem; }
-        .dt-container .page-item.active .page-link { background: var(--color-primary); border-color: var(--color-primary); }
+        /* Un poco más de aire en las filas de los listados */
+        .tabla-panel th, .tabla-panel td { padding-top: .85rem; padding-bottom: .85rem; }
     </style>
 @endPushOnce
 
-@pushOnce('scripts', 'tablas-vehiculos-scripts')
+@pushOnce('scripts', 'tablas-panel-scripts')
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
     <script src="https://cdn.datatables.net/2.1.8/js/dataTables.bootstrap5.min.js"></script>
     <script>
-        window.TablasVehiculos = (() => {
+        window.TablasPanel = (() => {
+            /** Textos de DataTables en español (los mismos en todas las tablas del panel). */
+            const idioma = {
+                emptyTable: 'Aún no hay registros.', zeroRecords: 'Ningún registro coincide con la búsqueda.',
+                search: 'Buscar:', lengthMenu: 'Mostrar _MENU_ registros',
+                info: 'Mostrando _START_ a _END_ de _TOTAL_ registros', infoEmpty: 'Mostrando 0 a 0 de 0 registros',
+                infoFiltered: '(filtrados de _MAX_ registros)', loadingRecords: 'Cargando…', processing: 'Procesando…',
+                paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' },
+                aria: { orderable: 'Ordenar esta columna', orderableReverse: 'Invertir el orden' },
+            };
+
+            /** fetch con CSRF y JSON; si falla, lanza un Error con el mensaje para el usuario. */
             async function pedirJson(url, opciones = {}) {
                 let respuesta;
                 try {
@@ -79,6 +120,38 @@
                 return `<button type="button" data-accion="${accion}" class="btn btn-sm ${clase}" title="${titulo}" aria-label="${titulo}"><i class="bi ${icono}"></i></button>`;
             }
 
+            /**
+             * Filtro "Estado: Todos / Activos / Inactivos" en la barra de la tabla, junto a "Mostrar N
+             * registros". Filtra en el navegador por el campo indicado de cada fila (true/1 = activo).
+             * iniciar() lo agrega solo en las tablas con columna T.estado; las pantallas que arman su
+             * propio DataTable lo llaman directo: TablasPanel.agregarFiltroEstado(tabla, 'activo').
+             */
+            function agregarFiltroEstado(tabla, campo) {
+                const nodoTabla = tabla.table().node();
+                const contenedor = tabla.table().container();
+                const cantidad = contenedor.querySelector('.dt-length');
+                if (!cantidad || contenedor.querySelector('.filtro-estado')) return;
+
+                const filtro = document.createElement('div');
+                filtro.className = 'filtro-estado d-inline-flex align-items-center gap-2 ms-3';
+                filtro.innerHTML = `
+                    <label class="mb-0">Estado:</label>
+                    <select class="form-select form-select-sm w-auto" aria-label="Filtrar por estado">
+                        <option value="">Todos</option>
+                        <option value="1">Activos</option>
+                        <option value="0">Inactivos</option>
+                    </select>`;
+                cantidad.after(filtro);
+                cantidad.parentElement.classList.add('d-flex', 'align-items-center', 'flex-wrap', 'gap-2');
+
+                const selector = filtro.querySelector('select');
+                DataTable.ext.search.push((ajustes, _texto, _indice, fila) => {
+                    if (ajustes.nTable !== nodoTabla || selector.value === '') return true;
+                    return Boolean(Number(fila?.[campo] ?? 0)) === (selector.value === '1');
+                });
+                selector.addEventListener('change', () => tabla.draw());
+            }
+
             /** "modulo" es la clave de Permiso::MODULOS de esta pantalla; sin ella, no se oculta nada. */
             function acciones(conImagenes = false, conVer = false, modulo = null) {
                 const puede = (accion) => !modulo || tienePermiso(modulo, accion);
@@ -119,16 +192,16 @@
                     },
                     order: configuracion.orden ?? [],
                     search: { search: configuracion.busqueda ?? '' },
-                    language: {
-                        emptyTable: 'Aún no hay registros.', zeroRecords: 'Ningún registro coincide con la búsqueda.',
-                        search: 'Buscar:', lengthMenu: 'Mostrar _MENU_ registros',
-                        info: 'Mostrando _START_ a _END_ de _TOTAL_ registros', infoEmpty: 'Mostrando 0 a 0 de 0 registros',
-                        infoFiltered: '(filtrados de _MAX_ registros)', loadingRecords: 'Cargando…', processing: 'Procesando…',
-                        paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' },
-                        aria: { orderable: 'Ordenar esta columna', orderableReverse: 'Invertir el orden' },
-                    },
+                    language: idioma,
                     columns: configuracion.columnas,
                 });
+
+                // Filtro de estado automático si la tabla tiene columna T.estado
+                // (filtroEstado: false lo apaga, p. ej. si la pantalla ya filtra el estado en el servidor)
+                const columnaEstado = configuracion.columnas.find((columna) => columna.render === estado);
+                if (columnaEstado && configuracion.filtroEstado !== false) {
+                    agregarFiltroEstado(tabla, columnaEstado.data);
+                }
 
                 function limpiarErrores() {
                     errores.textContent = '';
@@ -224,7 +297,11 @@
                 return { tabla, abrir, formulario };
             }
 
-            return { iniciar, pedirJson, avisarError, imagen, estado, acciones, tienePermiso, botonAccion, fecha: { _: 'mostrar', sort: 'ordenar', type: 'ordenar' } };
+            return {
+                iniciar, pedirJson, avisarError, exito, imagen, estado, acciones, tienePermiso, botonAccion, idioma, agregarFiltroEstado,
+                // Fechas que llegan como { mostrar: '14/11/2026', ordenar: '2026-11-14...' }
+                fecha: { _: 'mostrar', sort: 'ordenar', type: 'ordenar' },
+            };
         })();
         @if (session('exito'))
             Swal.fire({ icon: 'success', title: @json(session('exito')), timer: 2200, showConfirmButton: false });

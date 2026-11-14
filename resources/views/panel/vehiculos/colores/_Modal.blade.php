@@ -15,7 +15,6 @@
             </div>
 
             <div class="modal-body">
-                <div id="erroresColor" class="alert alert-danger d-none" role="alert"></div>
                 <div class="row g-3">
 
                     <div class="col-12 col-md-4">

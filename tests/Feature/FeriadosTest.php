@@ -46,10 +46,20 @@ it('registra un feriado activo', function () {
     $this->assertDatabaseHas('feriados', ['fecha' => '2031-05-15', 'descripcion' => 'Día de la Comunidad', 'activo' => true]);
 });
 
-it('registra el feriado como inactivo si no se marca el estado', function () {
+it('registra el feriado como activo: el estado se cambia desde la fila, no en el formulario', function () {
     $this->post(route('panel.feriados.store'), ['fecha' => '2031-05-15', 'descripcion' => 'Día de la Comunidad']);
 
-    expect(Feriado::firstOrFail()->activo)->toBeFalse();
+    expect(Feriado::firstOrFail()->activo)->toBeTrue();
+});
+
+it('editar un feriado no le cambia el estado', function () {
+    $feriado = Feriado::factory()->create(['fecha' => '2031-05-15', 'activo' => false]);
+
+    $this->put(route('panel.feriados.update', $feriado), ['fecha' => '2031-05-15', 'descripcion' => 'Nuevo nombre']);
+
+    expect($feriado->fresh())
+        ->descripcion->toBe('Nuevo nombre')
+        ->activo->toBeFalse();
 });
 
 it('valida los datos del feriado', function (array $datos, string $campo) {

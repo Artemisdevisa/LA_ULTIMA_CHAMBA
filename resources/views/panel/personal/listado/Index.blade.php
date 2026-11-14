@@ -8,7 +8,7 @@
     @include('panel.personal._estilos')
 @endpush
 
-@include('panel.vehiculos._DataTables')
+@include('panel._datatables')
 
 @section('content')
     <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
@@ -18,7 +18,7 @@
 
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table id="tablaPersonal" class="table table-hover tabla-vehiculos align-middle w-100">
+            <table id="tablaPersonal" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">Personal</th>
@@ -319,7 +319,7 @@
         const formularioPersonal = document.getElementById('formularioPersonal');
 
         (() => {
-            const T = TablasVehiculos;
+            const T = TablasPanel;
 
             const ui = T.iniciar({
                 tabla: '#tablaPersonal', formulario: '#formularioPersonal', modal: '#modalPersonal',

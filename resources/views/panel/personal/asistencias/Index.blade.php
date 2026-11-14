@@ -8,7 +8,7 @@
     @include('panel.personal._estilos')
 @endpush
 
-@include('panel.vehiculos._DataTables')
+@include('panel._datatables')
 
 @section('content')
     <div class="tarjeta shadow-sm p-3 mb-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
@@ -46,7 +46,7 @@
 
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table id="tablaAsistencias" class="table table-hover tabla-vehiculos align-middle w-100">
+            <table id="tablaAsistencias" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">Personal</th>
@@ -87,7 +87,7 @@
 @push('scripts')
     <script>
         (() => {
-            const T = TablasVehiculos;
+            const T = TablasPanel;
             const RUTA_RESUMEN_ASISTENCIA = @json(route('panel.personal.asistencias.resumen'));
             const selectorPersonalAsistencia = document.getElementById('asistencia_personal_id');
             const nombrePersonalAsistencia = document.getElementById('asistencia_personal_nombre');

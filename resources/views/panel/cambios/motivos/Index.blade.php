@@ -4,32 +4,11 @@
 @section('greeting', 'Catálogo de Motivos de Cambio')
 @section('role', 'Motivos para justificar los cambios operativos')
 
-@push('estilos')
-    <link href="https://cdn.datatables.net/2.1.8/css/dataTables.bootstrap5.min.css" rel="stylesheet">
-    <style>
-        .tabla-vehiculos { --bs-table-hover-bg: var(--color-light-bg); }
-        .tabla-vehiculos thead th {
-            background-color: var(--color-light-bg);
-            color: var(--color-dark);
-            font-size: .75rem;
-            text-transform: uppercase;
-            white-space: nowrap;
-        }
-        .tabla-vehiculos th, .tabla-vehiculos td {
-            border-color: var(--color-border);
-            vertical-align: middle;
-            padding-top: .85rem;
-            padding-bottom: .85rem;
-        }
-        .dt-container .page-item.active .page-link {
-            background-color: var(--color-primary);
-            border-color: var(--color-primary);
-        }
-    </style>
-@endpush
+{{-- Recursos y textos comunes de DataTables (window.TablasPanel) --}}
+@include('panel._datatables')
 
 @section('content')
-    <div class="tarjeta shadow-sm p-3 mb-4 d-flex gap-2 justify-content-end">
+    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
         <a href="{{ route('panel.cambios.index') }}" class="btn btn-outline-neutro">
             <i class="bi bi-arrow-left me-1"></i> Volver
         </a>
@@ -40,7 +19,7 @@
 
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table id="tablaMotivos" class="table table-hover tabla-vehiculos align-middle w-100">
+            <table id="tablaMotivos" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">Nombre</th>
@@ -60,9 +39,6 @@
 @endsection
 
 @push('scripts')
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/2.1.8/js/dataTables.bootstrap5.min.js"></script>
     <script>
         const modalMotivo = new bootstrap.Modal('#modalMotivo');
         const formulario = document.getElementById('formularioMotivo');
@@ -110,19 +86,7 @@
                 });
             },
             order: [[3, 'desc']],
-            language: {
-                emptyTable: 'Aún no hay motivos registrados.',
-                zeroRecords: 'Ningún motivo coincide con la búsqueda.',
-                search: 'Buscar:',
-                lengthMenu: 'Mostrar _MENU_ registros',
-                info: 'Mostrando _START_ a _END_ de _TOTAL_ registros',
-                infoEmpty: 'Mostrando 0 a 0 de 0 registros',
-                infoFiltered: '(filtrados de _MAX_ registros)',
-                loadingRecords: 'Cargando…',
-                processing: 'Procesando…',
-                paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' },
-                aria: { orderable: 'Ordenar esta columna', orderableReverse: 'Invertir el orden' },
-            },
+            language: { ...TablasPanel.idioma, emptyTable: 'Aún no hay motivos registrados.', zeroRecords: 'Ningún motivo coincide con la búsqueda.' },
             columns: [
                 { data: 'nombre', render: DataTable.render.text(), className: 'fw-bold' },
                 { data: 'descripcion', render: DataTable.render.text() },
@@ -150,6 +114,7 @@
                 },
             ],
         });
+        TablasPanel.agregarFiltroEstado(tabla, 'activo');
 
         function limpiarErrores() {
             erroresMotivo.textContent = '';

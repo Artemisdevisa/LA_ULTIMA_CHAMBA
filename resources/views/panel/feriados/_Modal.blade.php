@@ -35,15 +35,7 @@
                     @enderror
                 </div>
 
-                <div class="mb-0">
-                    <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" role="switch" id="feriado_activo"
-                               name="activo" value="1"
-                               @checked(old('_modal') === 'modalFeriado' ? old('activo') : true)>
-                        <label class="form-check-label" for="feriado_activo">Feriado activo</label>
-                    </div>
-                    <div class="form-text">Los feriados inactivos no se consideran en las validaciones de la programación.</div>
-                </div>
+                {{-- El estado (activo/inactivo) no se edita aquí: se cambia con el botón de estado de la fila del listado --}}
             </div>
 
             <div class="modal-footer">

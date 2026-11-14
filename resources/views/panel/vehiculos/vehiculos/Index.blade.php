@@ -4,10 +4,10 @@
 @section('greeting', 'Vehículos')
 @section('role', 'Gestión de la flota vehicular')
 
-@include('panel.vehiculos._DataTables')
+@include('panel._datatables')
 
 @section('content')
-    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-end">
+    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
         <label class="d-flex gap-2 align-items-center me-auto" for="filtroTipo">Tipo
             <select id="filtroTipo" class="form-select">
                 <option value="">Todos los tipos</option>
@@ -17,11 +17,11 @@
             </select>
         </label>
         <a href="{{ route('panel.vehiculos.index') }}" class="btn btn-outline-neutro"><i class="bi bi-arrow-left me-1"></i> Volver</a>
-        <button type="button" class="btn btn-verde" id="btnNuevoVehiculo"><i class="bi bi-plus-lg me-1"></i> Nuevo vehículo</button>
+        <button type="button" class="btn btn-verde" id="btnNuevoVehiculo"><i class="bi bi-plus-lg me-1"></i> Nuevo Vehículo</button>
     </div>
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table id="tablaVehiculos" class="table table-hover tabla-vehiculos align-middle w-100">
+            <table id="tablaVehiculos" class="table table-hover tabla-panel align-middle w-100">
                 <thead><tr><th scope="col">Imagen</th><th scope="col">Nombre</th><th scope="col">Código</th><th scope="col">Placa</th><th scope="col">Marca</th><th scope="col">Modelo</th><th scope="col">Tipo</th><th scope="col">Color</th><th scope="col">Año</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
                 <tbody></tbody>
             </table>
@@ -38,7 +38,7 @@
 @push('scripts')
     <script>
         (() => {
-            const T = TablasVehiculos;
+            const T = TablasPanel;
             let siguienteCodigo = @json($siguienteCodigo);
             let reabrirImagenes = @json(session('abrir_imagenes'));
             const selectMarca = document.getElementById('marca_id');

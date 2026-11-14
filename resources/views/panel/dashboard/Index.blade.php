@@ -1,103 +1,43 @@
 @extends('layouts.panel')
 
 @section('title', 'Dashboard de Programaciones - RECOLECTA')
+@section('greeting', 'Dashboard de Programaciones')
+@section('role', 'Recorridos de hoy, '.ucfirst(now()->locale('es')->dayName).' '.now()->format('d/m/Y').': asistencia del personal e intercambios del día')
 
 @section('content')
 
-    {{-- Encabezado --}}
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
-        <div>
-            <h4 class="fw-bold mb-1">
-                <i class="bi bi-speedometer2 me-2 text-success"></i>Dashboard de Programaciones
-            </h4>
-            <p class="small texto-suave mb-0">
-                Recorridos de hoy, {{ ucfirst(\Illuminate\Support\Carbon::parse($hoy)->locale('es')->dayName) }} {{ \Illuminate\Support\Carbon::parse($hoy)->format('d/m/Y') }}: asistencia del personal e intercambios del día.
-            </p>
-        </div>
-        <div class="d-flex gap-2">
-            <a href="{{ route('panel.programaciones.index') }}" class="btn btn-outline-oscuro btn-sm">
-                <i class="bi bi-calendar3 me-1"></i> Ir a Programaciones
-            </a>
-            <a href="{{ route('panel.cambios.historial.index') }}" class="btn btn-outline-verde btn-sm">
-                <i class="bi bi-arrow-left-right me-1"></i> Gestión de Cambios
-            </a>
-        </div>
+    {{-- Accesos rápidos --}}
+    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-end">
+        <a href="{{ route('panel.programaciones.index') }}" class="btn btn-outline-oscuro">
+            <i class="bi bi-calendar3 me-1"></i> Ir a Programaciones
+        </a>
+        <a href="{{ route('panel.cambios.historial.index') }}" class="btn btn-outline-verde">
+            <i class="bi bi-arrow-left-right me-1"></i> Gestión de Cambios
+        </a>
     </div>
 
-    {{-- Tarjetas KPI Resumen --}}
+    {{-- Contadores del día (componente compartido x-tarjeta-metrica) --}}
     <div class="row g-3 mb-4">
-        {{-- Total Programaciones --}}
         <div class="col-6 col-lg-3">
-            <div class="tarjeta shadow-sm h-100 p-3 border-start border-4 border-dark">
-                <div class="d-flex justify-content-between align-items-start">
-                    <div>
-                        <div class="small fw-semibold texto-suave text-uppercase">Recorridos de Hoy</div>
-                        <div class="display-6 fw-bold mt-1 text-dark">{{ $totalDias }}</div>
-                    </div>
-                    <div class="p-2 rounded bg-light text-dark">
-                        <i class="bi bi-calendar-check fs-4"></i>
-                    </div>
-                </div>
-                <div class="small texto-suave mt-2">
-                    <i class="bi bi-layers me-1"></i> Registros en detalle del día
-                </div>
-            </div>
+            <x-tarjeta-metrica titulo="Recorridos de Hoy" :valor="$totalDias" icono="bi-calendar-check">
+                <i class="bi bi-layers me-1"></i> Registros en detalle del día
+            </x-tarjeta-metrica>
         </div>
-
-        {{-- Programaciones Completadas --}}
         <div class="col-6 col-lg-3">
-            <div class="tarjeta shadow-sm h-100 p-3 border-start border-4 border-success">
-                <div class="d-flex justify-content-between align-items-start">
-                    <div>
-                        <div class="small fw-semibold text-success text-uppercase">Completos</div>
-                        <div class="display-6 fw-bold mt-1 text-success">{{ $completos }}</div>
-                    </div>
-                    <div class="p-2 rounded bg-success-subtle text-success">
-                        <i class="bi bi-check2-circle fs-4"></i>
-                    </div>
-                </div>
-                <div class="small texto-suave mt-2">
-                    <span class="text-success fw-semibold">
-                        {{ $totalDias > 0 ? round(($completos / $totalDias) * 100, 1) : 0 }}%
-                    </span> con todo el personal presente
-                </div>
-            </div>
+            <x-tarjeta-metrica titulo="Completos" :valor="$completos" icono="bi-check2-circle" color="verde">
+                <span class="text-success fw-semibold">{{ $totalDias > 0 ? round(($completos / $totalDias) * 100, 1) : 0 }}%</span>
+                con todo el personal presente
+            </x-tarjeta-metrica>
         </div>
-
-        {{-- Programaciones Incompletas (Reprogramadas o Pendientes) --}}
         <div class="col-6 col-lg-3">
-            <div class="tarjeta shadow-sm h-100 p-3 border-start border-4 border-warning">
-                <div class="d-flex justify-content-between align-items-start">
-                    <div>
-                        <div class="small fw-semibold text-warning text-uppercase">Incompletos</div>
-                        <div class="display-6 fw-bold mt-1 text-warning">{{ $incompletos }}</div>
-                    </div>
-                    <div class="p-2 rounded bg-warning-subtle text-warning">
-                        <i class="bi bi-clock-history fs-4"></i>
-                    </div>
-                </div>
-                <div class="small texto-suave mt-2">
-                    <i class="bi bi-exclamation-circle me-1"></i> Les falta personal presente
-                </div>
-            </div>
+            <x-tarjeta-metrica titulo="Incompletos" :valor="$incompletos" icono="bi-clock-history" color="ambar">
+                <i class="bi bi-exclamation-circle me-1"></i> Les falta personal presente
+            </x-tarjeta-metrica>
         </div>
-
-        {{-- Personal Faltante --}}
         <div class="col-6 col-lg-3">
-            <div class="tarjeta shadow-sm h-100 p-3 border-start border-4 border-danger">
-                <div class="d-flex justify-content-between align-items-start">
-                    <div>
-                        <div class="small fw-semibold text-danger text-uppercase">Personal Faltante</div>
-                        <div class="display-6 fw-bold mt-1 text-danger">{{ $personalFaltante }}</div>
-                    </div>
-                    <div class="p-2 rounded bg-danger-subtle text-danger">
-                        <i class="bi bi-person-x fs-4"></i>
-                    </div>
-                </div>
-                <div class="small texto-suave mt-2">
-                    <i class="bi bi-shield-exclamation me-1"></i> Personas que faltan hoy
-                </div>
-            </div>
+            <x-tarjeta-metrica titulo="Personal Faltante" :valor="$personalFaltante" icono="bi-person-x" color="rojo">
+                <i class="bi bi-shield-exclamation me-1"></i> Personas que faltan hoy
+            </x-tarjeta-metrica>
         </div>
     </div>
 

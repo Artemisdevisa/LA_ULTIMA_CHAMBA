@@ -71,14 +71,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-12">
-                        <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" role="switch" id="contrato_activo"
-                                   name="activo" value="1" @checked(old('activo', ! old('contrato_id')))>
-                            <label class="form-check-label" for="contrato_activo">¿Contrato activo?</label>
-                        </div>
-                        <div class="form-text">Solo los contratos activos se revisan contra los demás (espera, duración y cruce de fechas). Un contrato inactivo se guarda sin esa revisión.</div>
-                    </div>
+                    {{-- El estado (activo/inactivo) no se edita aquí: se cambia con el botón de estado de la fila del listado --}}
                 </div>
             </div>
 

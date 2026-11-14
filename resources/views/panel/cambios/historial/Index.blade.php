@@ -1,51 +1,22 @@
 @extends('layouts.panel')
 
 @section('title', 'Gestión de Cambios - Historial de Modificaciones - RECOLECTA')
+@section('greeting', 'Gestión de Cambios')
+@section('role', 'Auditoría de modificaciones operativas, reprogramaciones y cambios masivos')
 
-@push('estilos')
-    <link href="https://cdn.datatables.net/2.1.8/css/dataTables.bootstrap5.min.css" rel="stylesheet">
-    <style>
-        .tabla-vehiculos { --bs-table-hover-bg: var(--color-light-bg); }
-        .tabla-vehiculos thead th {
-            background-color: var(--color-light-bg);
-            color: var(--color-dark);
-            font-size: .75rem;
-            text-transform: uppercase;
-            white-space: nowrap;
-        }
-        .tabla-vehiculos th, .tabla-vehiculos td {
-            border-color: var(--color-border);
-            vertical-align: middle;
-            padding-top: .85rem;
-            padding-bottom: .85rem;
-        }
-        .dt-container .page-item.active .page-link {
-            background-color: var(--color-primary);
-            border-color: var(--color-primary);
-        }
-    </style>
-@endpush
+{{-- Recursos y textos comunes de DataTables (window.TablasPanel) --}}
+@include('panel._datatables')
 
 @section('content')
 
-    {{-- Encabezado principal --}}
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
-        <div>
-            <h4 class="fw-bold mb-1">
-                <i class="bi bi-arrow-left-right me-2 text-success"></i>Gestión de Cambios
-            </h4>
-            <p class="small texto-suave mb-0">
-                Auditoría de modificaciones operativas, reprogramaciones y ejecución de cambios masivos.
-            </p>
-        </div>
-        <div class="d-flex gap-2">
-            <a href="{{ route('panel.cambios.index') }}" class="btn btn-outline-neutro btn-sm">
-                <i class="bi bi-arrow-left me-1"></i> Volver
-            </a>
-            <button type="button" class="btn btn-verde btn-sm" id="btn-abrir-cambio-masivo">
-                <i class="bi bi-stack me-1"></i> Nuevo Cambio Masivo
-            </button>
-        </div>
+    {{-- Barra de acciones (igual en todos los listados: Volver a la izquierda, crear a la derecha) --}}
+    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
+        <a href="{{ route('panel.cambios.index') }}" class="btn btn-outline-neutro">
+            <i class="bi bi-arrow-left me-1"></i> Volver
+        </a>
+        <button type="button" class="btn btn-verde" id="btn-abrir-cambio-masivo">
+            <i class="bi bi-stack me-1"></i> Nuevo Cambio Masivo
+        </button>
     </div>
 
     {{-- Filtros de Búsqueda --}}
@@ -90,7 +61,7 @@
         </h5>
 
         <div class="table-responsive">
-            <table id="tablaHistorial" class="table table-hover tabla-vehiculos align-middle w-100">
+            <table id="tablaHistorial" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">ID</th>
@@ -359,10 +330,6 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-<script src="https://cdn.datatables.net/2.1.8/js/dataTables.min.js"></script>
-<script src="https://cdn.datatables.net/2.1.8/js/dataTables.bootstrap5.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -423,19 +390,7 @@ document.addEventListener('DOMContentLoaded', function () {
         order: [[1, 'desc']],
         pageLength: 15,
         lengthMenu: [15, 25, 50, 100],
-        language: {
-            emptyTable: 'No se encontraron registros de cambios.',
-            zeroRecords: 'Ningún registro coincide con la búsqueda.',
-            search: 'Buscar:',
-            lengthMenu: 'Mostrar _MENU_ registros',
-            info: 'Mostrando _START_ a _END_ de _TOTAL_ registros',
-            infoEmpty: 'Mostrando 0 a 0 de 0 registros',
-            infoFiltered: '(filtrados de _MAX_ registros)',
-            loadingRecords: 'Cargando…',
-            processing: 'Procesando…',
-            paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' },
-            aria: { orderable: 'Ordenar esta columna', orderableReverse: 'Invertir el orden' },
-        },
+        language: { ...TablasPanel.idioma, emptyTable: 'No se encontraron registros de cambios.', zeroRecords: 'Ningún registro coincide con la búsqueda.' },
         columns: [
             { data: 'id', className: 'fw-bold text-muted', render: (valor, tipo) => tipo === 'display' ? `#${valor}` : valor },
             { data: 'fecha', render: { _: 'mostrar', sort: 'ordenar', type: 'ordenar' }, className: 'text-nowrap' },

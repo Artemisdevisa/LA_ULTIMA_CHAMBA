@@ -8,7 +8,7 @@
     @include('panel.personal._estilos')
 @endpush
 
-@include('panel.vehiculos._DataTables')
+@include('panel._datatables')
 
 @section('content')
     <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
@@ -18,7 +18,7 @@
 
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table id="tablaContratos" class="table table-hover tabla-vehiculos align-middle w-100">
+            <table id="tablaContratos" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">DNI</th>
@@ -56,7 +56,7 @@
 @push('scripts')
     <script>
         (() => {
-            const T = TablasVehiculos;
+            const T = TablasPanel;
             const selectTipo = document.getElementById('contrato_tipo');
             const campoFechaTermino = document.getElementById('contrato_fecha_termino');
             const campoPersonal = document.getElementById('contrato_personal_id');
@@ -116,7 +116,6 @@
                 ],
                 alAbrir: (fila, formulario) => {
                     const editando = Boolean(fila);
-                    formulario.elements.activo.checked = editando ? Boolean(fila.activo) : true;
                     // La persona solo se elige al crear: un contrato editado conserva la suya
                     campoPersonal.disabled = editando;
                     nombrePersonal.disabled = editando;

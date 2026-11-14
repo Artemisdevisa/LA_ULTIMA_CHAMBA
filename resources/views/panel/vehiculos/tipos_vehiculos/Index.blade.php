@@ -4,16 +4,16 @@
 @section('greeting', 'Tipos de vehículo')
 @section('role', 'Gestión de tipos de la flota vehicular')
 
-@include('panel.vehiculos._DataTables')
+@include('panel._datatables')
 
 @section('content')
-    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-end">
+    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
         <a href="{{ route('panel.vehiculos.index') }}" class="btn btn-outline-neutro"><i class="bi bi-arrow-left me-1"></i> Volver</a>
-        <button type="button" class="btn btn-verde" id="btnNuevoTipo"><i class="bi bi-plus-lg me-1"></i> Nuevo tipo de vehículo</button>
+        <button type="button" class="btn btn-verde" id="btnNuevoTipo"><i class="bi bi-plus-lg me-1"></i> Nuevo Tipo de Vehículo</button>
     </div>
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table id="tablaTipos" class="table table-hover tabla-vehiculos align-middle w-100">
+            <table id="tablaTipos" class="table table-hover tabla-panel align-middle w-100">
                 <thead><tr><th scope="col">Nombre</th><th scope="col">Descripción</th><th scope="col">Estado</th><th scope="col">Creación</th><th scope="col">Actualización</th><th scope="col">Acciones</th></tr></thead>
                 <tbody></tbody>
             </table>
@@ -25,7 +25,7 @@
 @push('scripts')
     <script>
         (() => {
-            const T = TablasVehiculos;
+            const T = TablasPanel;
             const ui = T.iniciar({
                 tabla: '#tablaTipos', formulario: '#formularioTipo', modal: '#modalTipo',
                 botonNuevo: '#btnNuevoTipo', campoId: 'tipo_id', modulo: 'vehiculos-tipos',

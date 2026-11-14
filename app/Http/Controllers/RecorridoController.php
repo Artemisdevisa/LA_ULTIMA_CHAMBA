@@ -19,6 +19,9 @@ class RecorridoController extends Controller
 {
     use ValidaInicioDeRecorrido;
 
+    /** Cuántos recorridos realizados se muestran como máximo en el historial (por rango de fechas). */
+    private const MAXIMO_EN_HISTORIAL = 1000;
+
     /**
      * Muestra las rutas pendientes de hoy y los recorridos en curso.
      */
@@ -65,7 +68,7 @@ class RecorridoController extends Controller
             $prog->requiere_reten = (! $prog->conductor_asistio) || ! $todosLosAyudantesAsistieron;
         }
 
-        // Recorridos de hoy (en curso o completados)
+        // Recorridos de hoy (en curso o completados). Son pocos por día: DataTables los pagina en la vista
         $recorridosHoy = Recorrido::with([
             'programacion.vehiculo.modelo',
             'programacion.turno',
@@ -76,7 +79,7 @@ class RecorridoController extends Controller
             ->whereDate('fecha_ejecucion', $hoy)
             ->where('estado', '!=', 'pendiente')
             ->orderByDesc('id')
-            ->paginate(15);
+            ->get();
 
         // Catálogos de retenes (personal con rol Conductor o Ayudante)
         $todosAsistenciasHoy = Asistencia::whereDate('fecha', $hoy)
@@ -382,14 +385,15 @@ class RecorridoController extends Controller
 
         $conteos = (clone $consulta)->selectRaw('estado, count(*) as total')->groupBy('estado')->pluck('total', 'estado');
 
+        // DataTables pagina, busca y ordena en el navegador; el tope evita traer años de golpe
         $recorridos = $consulta
             ->with(['programacion.vehiculo', 'programacion.turno', 'programacion.zona', 'conductor', 'ayudantes'])
             ->withCount('coordenadas')
             ->orderByDesc('fecha_ejecucion')
             ->orderByDesc('hora_inicio_real')
             ->orderByDesc('id')
-            ->paginate(20)
-            ->withQueryString();
+            ->limit(self::MAXIMO_EN_HISTORIAL)
+            ->get();
 
         return view('panel.recorridos.Historial', [
             'recorridos' => $recorridos,

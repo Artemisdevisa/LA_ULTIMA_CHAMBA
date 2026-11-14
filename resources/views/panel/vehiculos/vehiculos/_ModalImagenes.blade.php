@@ -94,7 +94,7 @@
                 }
             }
 
-            TablasVehiculos.abrirGaleria = async (fila, recargar) => {
+            TablasPanel.abrirGaleria = async (fila, recargar) => {
                 const actual = ++version;
                 vehiculo = fila;
                 alCambiar = recargar;
@@ -105,7 +105,7 @@
                 ocupado(true);
                 modal.show();
                 try {
-                    const datos = await TablasVehiculos.pedirJson(fila.imagenes_url);
+                    const datos = await TablasPanel.pedirJson(fila.imagenes_url);
                     if (actual === version) pintar(datos.imagenes);
                 } catch (excepcion) {
                     if (actual === version) { galeria.replaceChildren(); mostrarError(excepcion); }
@@ -125,9 +125,9 @@
                 ocupado(true);
                 error.classList.add('d-none');
                 try {
-                    await TablasVehiculos.pedirJson(fila.imagenes_url, { method: 'POST', body: archivos });
+                    await TablasPanel.pedirJson(fila.imagenes_url, { method: 'POST', body: archivos });
                     alCambiar?.();
-                    const datos = await TablasVehiculos.pedirJson(fila.imagenes_url);
+                    const datos = await TablasPanel.pedirJson(fila.imagenes_url);
                     if (actual === version) { pintar(datos.imagenes); formulario.reset(); }
                 } catch (excepcion) {
                     if (actual === version) mostrarError(excepcion);
@@ -151,7 +151,7 @@
                 ocupado(true);
                 error.classList.add('d-none');
                 try {
-                    const datos = await TablasVehiculos.pedirJson(boton.dataset.url, { method: eliminar ? 'DELETE' : 'PATCH' });
+                    const datos = await TablasPanel.pedirJson(boton.dataset.url, { method: eliminar ? 'DELETE' : 'PATCH' });
                     alCambiar?.();
                     if (actual === version) pintar(datos.imagenes);
                 } catch (excepcion) {

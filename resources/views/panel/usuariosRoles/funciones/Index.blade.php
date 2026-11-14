@@ -8,7 +8,7 @@
     @include('panel.usuariosRoles._estilos')
 @endpush
 
-@include('panel.vehiculos._DataTables')
+@include('panel._datatables')
 
 @section('content')
 
@@ -27,7 +27,7 @@
             personal que tenga esa función.
         </p>
         <div class="table-responsive">
-            <table id="tablaFuncionesPermisos" class="table table-hover tabla-vehiculos align-middle w-100">
+            <table id="tablaFuncionesPermisos" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">Función</th>
@@ -47,7 +47,7 @@
 @push('scripts')
     <script>
         (() => {
-            const T = TablasVehiculos;
+            const T = TablasPanel;
 
             new DataTable('#tablaFuncionesPermisos', {
                 processing: true,
@@ -59,13 +59,7 @@
                     });
                 },
                 order: [[0, 'asc']],
-                language: {
-                    emptyTable: 'Aún no hay funciones registradas.', zeroRecords: 'Ninguna función coincide con la búsqueda.',
-                    search: 'Buscar:', lengthMenu: 'Mostrar _MENU_ registros',
-                    info: 'Mostrando _START_ a _END_ de _TOTAL_ registros', infoEmpty: 'Mostrando 0 a 0 de 0 registros',
-                    infoFiltered: '(filtrados de _MAX_ registros)', loadingRecords: 'Cargando…', processing: 'Procesando…',
-                    paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' },
-                },
+                language: { ...T.idioma, emptyTable: 'Aún no hay funciones registradas.', zeroRecords: 'Ninguna función coincide con la búsqueda.' },
                 columns: [
                     { data: 'nombre', render: DataTable.render.text(), className: 'fw-bold' },
                     { data: 'personal_count' },

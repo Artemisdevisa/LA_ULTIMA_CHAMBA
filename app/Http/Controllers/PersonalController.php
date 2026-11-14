@@ -51,6 +51,8 @@ class PersonalController extends Controller
     {
         $datos = $request->validate($this->reglas($request->all()), $this->mensajesDeValidacion());
         $datos = $this->conContrasena($datos);
+        // El estado se cambia desde la fila del listado; quien se registra empieza activo
+        $datos['activo'] ??= true;
 
         DB::transaction(function () use ($request, $datos) {
             $datos['imagen'] = $request->file('imagen')->store('personal', 'public');
@@ -201,7 +203,8 @@ class PersonalController extends Controller
             'direccion' => 'required|string|min:10|max:255',
             'fecha_nacimiento' => 'required|date|before_or_equal:'.now()->subYears(18)->toDateString(),
             'funcion_id' => 'required|exists:funciones,id',
-            'activo' => 'required|boolean',
+            // Opcional: el formulario ya no lo trae (se cambia con el botón de estado de la fila)
+            'activo' => 'sometimes|boolean',
             'password' => [Rule::requiredIf($requiereCuenta && $personal?->password === null), 'nullable', 'string', 'min:6'],
             'imagen' => [Rule::requiredIf($personal === null), 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];

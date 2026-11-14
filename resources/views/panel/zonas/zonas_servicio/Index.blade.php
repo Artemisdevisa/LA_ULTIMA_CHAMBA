@@ -44,26 +44,24 @@
     </style>
 @endpush
 
-@include('panel.vehiculos._DataTables')
+@include('panel._datatables')
 
 @section('content')
 
-    {{-- ============ ENCABEZADO ============ --}}
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-        <div>
-            <h3 class="fw-bold mb-0">Zonas</h3>
-            <p class="texto-suave mb-0" id="totalZonas">&nbsp;</p>
-        </div>
-
-        <div class="d-flex gap-2">
+    {{-- ============ BARRA DE ACCIONES (igual en todos los listados) ============ --}}
+    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
+        <div class="d-flex flex-wrap align-items-center gap-3">
             <a href="{{ route('panel.zonas.index') }}" class="btn btn-outline-neutro">
                 <i class="bi bi-arrow-left me-1"></i> Volver
             </a>
+            {{-- "N zonas registradas": lo escribe el JS al cargar la tabla --}}
+            <span class="small texto-suave" id="totalZonas">&nbsp;</span>
+        </div>
 
+        <div class="d-flex flex-wrap gap-2">
             <a href="{{ route('panel.zonas.mapa') }}" class="btn btn-outline-neutro">
                 <i class="bi bi-map me-1"></i> Ver Mapa de Zonas
             </a>
-
             <button type="button" class="btn btn-verde" id="btnNuevaZona">
                 <i class="bi bi-plus-lg me-1"></i> Nueva Zona
             </button>
@@ -113,7 +111,7 @@
     {{-- ============ TABLA DE ZONAS ============ --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table id="tablaZonas" class="table table-hover tabla-vehiculos align-middle w-100">
+            <table id="tablaZonas" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">Nombre</th>
@@ -612,7 +610,7 @@
                     }
                 });
 
-                const T = TablasVehiculos;
+                const T = TablasPanel;
                 const clasesEstado = { true: 'estado-activo', false: 'estado-inactivo' };
 
                 const filtroDepartamento = document.getElementById('filtroDepartamento');

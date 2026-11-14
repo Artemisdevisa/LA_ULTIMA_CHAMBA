@@ -47,7 +47,10 @@ class ProgramacionController extends Controller
         }
 
         // La tabla lista cada línea del detalle (un registro por día), en orden de registro: las
-        // programaciones más recientes primero y, dentro de cada una, sus días en orden de fecha
+        // programaciones más recientes primero y, dentro de cada una, sus días en orden de fecha.
+        // Es la única tabla del panel sin DataTables, a propósito: los días van agrupados por
+        // programación (ordenar por columna los mezclaría) y pueden ser miles, así que se filtran
+        // y paginan en el servidor con los filtros de arriba.
         /** @var LengthAwarePaginator<Recorrido> $lineas */
         $lineas = Recorrido::with([
             'programacion.vehiculo.modelo',

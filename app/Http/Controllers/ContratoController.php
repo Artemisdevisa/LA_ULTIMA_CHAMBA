@@ -66,7 +66,8 @@ class ContratoController extends Controller
             'periodo_prueba_meses' => ['nullable', 'integer', 'min:1', 'max:6'],
         ]);
         $datos = $this->sinFechaDeTerminoSiNoEsTemporal($datos);
-        $datos['activo'] = $request->boolean('activo');
+        // El estado se cambia desde la fila del listado; un contrato nuevo empieza activo
+        $datos['activo'] = $request->has('activo') ? $request->boolean('activo') : true;
         $this->validarPeriodo($datos['personal_id'], $datos['tipo'], $datos['fecha_inicio'], $datos['fecha_termino'], $datos['activo']);
 
         Contrato::create($datos);
@@ -86,7 +87,8 @@ class ContratoController extends Controller
             'salario' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
             'periodo_prueba_meses' => ['nullable', 'integer', 'min:1', 'max:6'],
         ]);
-        $datos['activo'] = $request->boolean('activo');
+        // Editar no cambia el estado (eso se hace con el botón de la fila)
+        $datos['activo'] = $request->has('activo') ? $request->boolean('activo') : (bool) $contrato->activo;
         $this->exigirSinFechaAlPasarDeTemporalAIndefinido($contrato, $datos);
         $this->validarPeriodo($contrato->personal_id, $datos['tipo'], $datos['fecha_inicio'], $datos['fecha_termino'] ?? null, $datos['activo'], $contrato->id);
 

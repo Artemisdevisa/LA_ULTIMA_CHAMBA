@@ -8,7 +8,7 @@
     @include('panel.zonas._estilos')
 @endpush
 
-@include('panel.vehiculos._DataTables')
+@include('panel._datatables')
 
 @section('content')
     <div class="tarjeta shadow-sm p-3 mb-4">
@@ -44,7 +44,7 @@
 
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table id="tablaDistritos" class="table table-hover tabla-vehiculos align-middle w-100">
+            <table id="tablaDistritos" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">Nombre</th>
@@ -76,7 +76,7 @@
 @push('scripts')
     <script>
         (() => {
-            const T = TablasVehiculos;
+            const T = TablasPanel;
             const selectDepartamento = document.getElementById('distrito_departamento_id');
             const selectProvincia = document.getElementById('distrito_provincia_id');
             const filtroDepartamento = document.getElementById('filtroDepartamento');

@@ -6,92 +6,39 @@
 
 @push('estilos')
     @include('panel.personal._estilos')
-    <style>
-        /* Tarjetas de resumen: fondo blanco como el resto del panel, con un acento de la paleta (verde, azul marino, ámbar, gris) */
-        .tarjeta-resumen {
-            border-left: 4px solid var(--acento);
-            height: 100%;
-        }
-        .tarjeta-resumen .icono {
-            width: 3rem;
-            height: 3rem;
-            border-radius: 50%;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.4rem;
-            background-color: var(--acento-suave);
-            color: var(--acento);
-            flex-shrink: 0;
-        }
-        .tarjeta-resumen .cifra {
-            font-size: 2rem;
-            font-weight: 700;
-            line-height: 1.1;
-            color: var(--color-dark);
-        }
-        .acento-marino { --acento: var(--color-dark); --acento-suave: #E2E8F0; }
-        .acento-verde { --acento: var(--color-primary); --acento-suave: var(--color-primary-soft); }
-        .acento-ambar { --acento: #B45309; --acento-suave: #FEF3C7; }
-        .acento-gris { --acento: var(--color-muted); --acento-suave: #F1F5F9; }
-    </style>
 @endpush
 
-@include('panel.vehiculos._DataTables')
+@include('panel._datatables')
 
 @section('content')
 
-    {{-- ============ TARJETAS DE RESUMEN ============ --}}
+    {{-- ============ TARJETAS DE RESUMEN (x-tarjeta-metrica; el JS las repinta por data-tarjeta) ============ --}}
     <div class="row g-3 mb-4">
         <div class="col-6 col-lg-3">
-            <div class="tarjeta tarjeta-resumen acento-marino shadow-sm p-3 d-flex justify-content-between align-items-center gap-2">
-                <div>
-                    <div class="cifra" data-tarjeta="total">{{ $resumen['total'] }}</div>
-                    <div class="fw-semibold">Total Feriados</div>
-                    <div class="small texto-suave">de todos los años</div>
-                </div>
-                <span class="icono"><i class="bi bi-flag"></i></span>
-            </div>
+            <x-tarjeta-metrica titulo="Total Feriados" :valor="$resumen['total']" icono="bi-flag" clave="total">
+                De todos los años
+            </x-tarjeta-metrica>
         </div>
-
         <div class="col-6 col-lg-3">
-            <div class="tarjeta tarjeta-resumen acento-verde shadow-sm p-3 d-flex justify-content-between align-items-center gap-2">
-                <div>
-                    <div class="cifra" data-tarjeta="activos">{{ $resumen['activos'] }}</div>
-                    <div class="fw-semibold">Feriados Activos</div>
-                    <div class="small texto-suave">los que cuentan al programar</div>
-                </div>
-                <span class="icono"><i class="bi bi-check-circle"></i></span>
-            </div>
+            <x-tarjeta-metrica titulo="Feriados Activos" :valor="$resumen['activos']" icono="bi-check2-circle" color="verde" clave="activos">
+                Los que cuentan al programar
+            </x-tarjeta-metrica>
         </div>
-
         <div class="col-6 col-lg-3">
-            <div class="tarjeta tarjeta-resumen acento-ambar shadow-sm p-3 d-flex justify-content-between align-items-center gap-2">
-                <div>
-                    <div class="cifra" data-tarjeta="proximos">{{ $resumen['proximos'] }}</div>
-                    <div class="fw-semibold">Próximos Feriados</div>
-                    <div class="small texto-suave">en los próximos 90 días</div>
-                    <div class="small" data-tarjeta="siguiente">
-                        @if ($resumen['siguiente'])
-                            Siguiente: {{ $resumen['siguiente']->fecha->format('d/m/Y') }} · {{ $resumen['siguiente']->descripcion }}
-                        @else
-                            No hay feriados activos por venir
-                        @endif
-                    </div>
-                </div>
-                <span class="icono"><i class="bi bi-hourglass-split"></i></span>
-            </div>
+            <x-tarjeta-metrica titulo="Próximos Feriados" :valor="$resumen['proximos']" icono="bi-hourglass-split" color="ambar" clave="proximos">
+                <span data-tarjeta="siguiente">
+                    @if ($resumen['siguiente'])
+                        Siguiente: {{ $resumen['siguiente']->fecha->format('d/m/Y') }} · {{ $resumen['siguiente']->descripcion }}
+                    @else
+                        No hay feriados activos por venir
+                    @endif
+                </span>
+            </x-tarjeta-metrica>
         </div>
-
         <div class="col-6 col-lg-3">
-            <div class="tarjeta tarjeta-resumen acento-gris shadow-sm p-3 d-flex justify-content-between align-items-center gap-2">
-                <div>
-                    <div class="cifra" data-tarjeta="anio">{{ $resumen['anio_actual'] }}</div>
-                    <div class="fw-semibold">Año Actual</div>
-                    <div class="small texto-suave">{{ $resumen['del_anio'] }} {{ $resumen['del_anio'] === 1 ? 'feriado cargado' : 'feriados cargados' }}</div>
-                </div>
-                <span class="icono"><i class="bi bi-calendar3"></i></span>
-            </div>
+            <x-tarjeta-metrica titulo="Año Actual" :valor="$resumen['anio_actual']" icono="bi-calendar3" color="azul" clave="anio">
+                <span data-tarjeta="del-anio">{{ $resumen['del_anio'] }} {{ $resumen['del_anio'] === 1 ? 'feriado cargado' : 'feriados cargados' }}</span>
+            </x-tarjeta-metrica>
         </div>
     </div>
 
@@ -156,7 +103,7 @@
     {{-- ============ TABLA DE FERIADOS ============ --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table id="tablaFeriados" class="table table-hover tabla-vehiculos align-middle w-100">
+            <table id="tablaFeriados" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">Fecha</th>
@@ -179,7 +126,7 @@
 @push('scripts')
     <script>
         (() => {
-            const T = TablasVehiculos;
+            const T = TablasPanel;
             const formularioFiltros = document.getElementById('formularioFiltros');
             const filtroAnio = document.getElementById('filtro_anio');
             const anioActual = {{ now()->year }};
@@ -195,11 +142,11 @@
                 poner('proximos', resumen.proximos);
                 poner('siguiente', resumen.siguiente ? `Siguiente: ${resumen.siguiente}` : 'No hay feriados activos por venir');
                 poner('anio', resumen.anio_actual);
-                document.querySelector('[data-tarjeta="anio"]').nextElementSibling.nextElementSibling.textContent =
-                    `${resumen.del_anio} ${resumen.del_anio === 1 ? 'feriado cargado' : 'feriados cargados'}`;
+                poner('del-anio', `${resumen.del_anio} ${resumen.del_anio === 1 ? 'feriado cargado' : 'feriados cargados'}`);
             }
 
             const ui = T.iniciar({
+                filtroEstado: false, // el estado ya se filtra en la barra de filtros (servidor)
                 tabla: '#tablaFeriados', formulario: '#formularioFeriado', modal: '#modalFeriado',
                 botonNuevo: '#btnNuevoFeriado', campoId: 'feriado_id', modulo: 'feriados',
                 ruta: @json(route('panel.feriados.index')),
@@ -222,12 +169,6 @@
 
                     listaErroresFiltro.replaceChildren(...(datos.erroresDeFiltro ?? []).map((mensaje) => Object.assign(document.createElement('li'), { textContent: mensaje })));
                     alertaFiltros.classList.toggle('d-none', (datos.erroresDeFiltro ?? []).length === 0);
-                },
-                alAbrir: (fila, formulario) => {
-                    formulario.elements.activo.checked = fila ? Boolean(fila.activo) : true;
-                },
-                alRestaurar: (formulario) => {
-                    formulario.elements.activo.checked = {{ old('_modal') === 'modalFeriado' && ! old('activo') ? 'false' : 'true' }};
                 },
             });
 

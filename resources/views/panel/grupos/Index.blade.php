@@ -8,10 +8,10 @@
     @include('panel.personal._estilos')
 @endpush
 
-@include('panel.vehiculos._DataTables')
+@include('panel._datatables')
 
 @section('content')
-    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-end">
+    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
         <a href="{{ route('panel.programaciones.index') }}" class="btn btn-outline-neutro">
             <i class="bi bi-arrow-left me-1"></i> Volver a Programación
         </a>
@@ -22,7 +22,7 @@
 
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
-            <table id="tablaGrupos" class="table table-hover tabla-vehiculos align-middle w-100">
+            <table id="tablaGrupos" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">Grupo</th>
@@ -451,7 +451,7 @@
                 vaciarPersonal('Elige el turno y al menos un día para ver el personal disponible.');
             }
 
-            const T = TablasVehiculos;
+            const T = TablasPanel;
             const texto2 = DataTable.render.text();
             const acciones = (_valor, tipo) => tipo === 'display' ? `<div class="d-flex gap-2 justify-content-end">
                 <button type="button" data-accion="historial" class="btn btn-sm btn-outline-oscuro" title="Ver historial de cambios" aria-label="Ver historial"><i class="bi bi-clock-history"></i></button>

@@ -192,6 +192,18 @@ return [
         'licencia' => 'número de licencia',
         'licencia_clase' => 'clase de licencia',
         'licencia_categoria' => 'categoría de licencia',
+        // Programaciones, grupos y recorridos
+        'zona_id' => 'zona',
+        'turno_id' => 'turno',
+        'vehiculo_id' => 'vehículo',
+        'conductor_id' => 'conductor',
+        'ayudantes' => 'ayudantes',
+        'dias_semana' => 'días de la semana',
+        'grupo_personal_id' => 'grupo de personal',
+        'motivo_cambio_id' => 'motivo del cambio',
+        'descripcion' => 'descripción',
+        'hora_inicio' => 'hora de inicio',
+        'hora_fin' => 'hora de fin',
     ],
 
 ];

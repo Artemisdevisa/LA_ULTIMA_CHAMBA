@@ -8,6 +8,9 @@
     @include('panel.personal._estilos')
 @endpush
 
+{{-- Tabla con DataTables (buscador, orden y paginación en el navegador) --}}
+@include('panel._datatables')
+
 @section('content')
 
     @include('panel.personal._alertas')
@@ -64,35 +67,21 @@
         </div>
     </form>
 
-    {{-- ============ RESUMEN DEL RANGO ============ --}}
+    {{-- ============ RESUMEN DEL RANGO (x-tarjeta-metrica) ============ --}}
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-3">
-            <div class="tarjeta shadow-sm h-100 p-3">
-                <i class="bi bi-signpost-2 fs-4 icono-metrica"></i>
-                <div class="display-6 fw-bold mt-2">{{ $conteos->sum() }}</div>
-                <div class="small texto-suave">Recorridos en el rango</div>
-            </div>
+            <x-tarjeta-metrica titulo="En el rango" :valor="$conteos->sum()" icono="bi-signpost-2">
+                Recorridos realizados
+            </x-tarjeta-metrica>
         </div>
         <div class="col-6 col-md-3">
-            <div class="tarjeta shadow-sm h-100 p-3">
-                <i class="bi bi-check-circle fs-4 icono-metrica"></i>
-                <div class="display-6 fw-bold mt-2">{{ $conteos['completado'] ?? 0 }}</div>
-                <div class="small texto-suave">Completados</div>
-            </div>
+            <x-tarjeta-metrica titulo="Completados" :valor="$conteos['completado'] ?? 0" icono="bi-check2-circle" color="verde" />
         </div>
         <div class="col-6 col-md-3">
-            <div class="tarjeta shadow-sm h-100 p-3">
-                <i class="bi bi-broadcast fs-4 icono-metrica"></i>
-                <div class="display-6 fw-bold mt-2">{{ $conteos['en_curso'] ?? 0 }}</div>
-                <div class="small texto-suave">En curso</div>
-            </div>
+            <x-tarjeta-metrica titulo="En curso" :valor="$conteos['en_curso'] ?? 0" icono="bi-broadcast" color="azul" />
         </div>
         <div class="col-6 col-md-3">
-            <div class="tarjeta shadow-sm h-100 p-3">
-                <i class="bi bi-x-circle fs-4 icono-metrica"></i>
-                <div class="display-6 fw-bold mt-2">{{ $conteos['cancelado'] ?? 0 }}</div>
-                <div class="small texto-suave">Cancelados</div>
-            </div>
+            <x-tarjeta-metrica titulo="Cancelados" :valor="$conteos['cancelado'] ?? 0" icono="bi-x-circle" color="rojo" />
         </div>
     </div>
 
@@ -107,11 +96,11 @@
                     Abre un recorrido para ver su trayecto en el mapa y la observación del conductor.
                 </p>
             </div>
-            <span class="etiqueta etiqueta-verde fs-6 px-3 py-2">{{ $recorridos->total() }} registros</span>
+            <span class="etiqueta etiqueta-verde fs-6 px-3 py-2">{{ $recorridos->count() }} registros</span>
         </div>
 
         <div class="table-responsive">
-            <table class="table table-hover tabla-panel align-middle">
+            <table id="tablaHistorialRecorridos" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">Código</th>
@@ -126,12 +115,12 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse ($recorridos as $rec)
+                    @foreach ($recorridos as $rec)
                         <tr>
                             <td>
                                 <span class="fw-bold font-monospace text-primary">#REC-{{ str_pad($rec->id, 4, '0', STR_PAD_LEFT) }}</span>
                             </td>
-                            <td>
+                            <td data-order="{{ $rec->fecha_ejecucion?->format('Y-m-d') }} {{ $rec->hora_inicio_real?->format('H:i') }}">
                                 <div class="fw-semibold">{{ $rec->fecha_ejecucion?->format('d/m/Y') }}</div>
                                 <div class="small texto-suave">{{ $rec->programacion?->turno?->nombre ?? '—' }}</div>
                             </td>
@@ -163,21 +152,22 @@
                                 </a>
                             </td>
                         </tr>
-                    @empty
-                        <tr>
-                            <td colspan="9" class="text-center py-4 texto-suave">
-                                <i class="bi bi-signpost-2 fs-3 d-block mb-1 text-muted"></i>
-                                No hay recorridos realizados con estos filtros.
-                            </td>
-                        </tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
             </table>
         </div>
-
-        @if ($recorridos->hasPages())
-            <div class="mt-3">{{ $recorridos->links() }}</div>
-        @endif
     </div>
 
 @endsection
+
+@push('scripts')
+    <script>
+        new DataTable('#tablaHistorialRecorridos', {
+            order: [[1, 'desc']],
+            pageLength: 20,
+            lengthMenu: [20, 50, 100],
+            columnDefs: [{ targets: -1, orderable: false, searchable: false }],
+            language: { ...TablasPanel.idioma, emptyTable: 'No hay recorridos realizados con estos filtros.' },
+        });
+    </script>
+@endpush

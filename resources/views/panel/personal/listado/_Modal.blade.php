@@ -98,17 +98,7 @@
                         @enderror
                     </div>
 
-                    <div class="col-12 col-md-4">
-                        <label for="persona_activo" class="form-label">Estado <span class="text-danger">*</span></label>
-                        <select class="form-select @error('activo') is-invalid @enderror" id="persona_activo" name="activo"
-                                data-defecto="1" required>
-                            <option value="1" @selected(old('activo', '1') === '1')>Activo</option>
-                            <option value="0" @selected(old('activo') === '0')>Inactivo</option>
-                        </select>
-                        @error('activo')
-                            <div class="invalid-feedback">{{ $message }}</div>
-                        @enderror
-                    </div>
+                    {{-- El estado (activo/inactivo) no se edita aquí: se cambia con el botón de estado de la fila del listado --}}
 
                     {{-- La contraseña solo se pide si la función elegida necesita cuenta de acceso. --}}
                     <div class="col-12 col-md-4 d-none" id="grupo_password">

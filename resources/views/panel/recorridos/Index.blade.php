@@ -46,6 +46,9 @@
     </style>
 @endpush
 
+{{-- Tablas con DataTables (window.TablasPanel) --}}
+@include('panel._datatables')
+
 @section('content')
 
     @include('panel.personal._alertas')
@@ -83,36 +86,30 @@
         </div>
     </div>
 
-    {{-- ============ RESUMEN OPERATIVO DE HOY ============ --}}
+    {{-- ============ RESUMEN OPERATIVO DE HOY (x-tarjeta-metrica) ============ --}}
     <div class="row g-3 mb-4">
         <div class="col-12 col-md-4">
-            <div class="tarjeta shadow-sm h-100 p-3">
-                <i class="bi bi-clock-history fs-4 icono-metrica"></i>
-                <div class="display-6 fw-bold mt-2">{{ $programacionesPendientes->count() }}</div>
-                <div class="small texto-suave">Rutas pendientes hoy</div>
-            </div>
+            <x-tarjeta-metrica titulo="Rutas pendientes hoy" :valor="$programacionesPendientes->count()" icono="bi-hourglass-split" color="ambar">
+                Programaciones que aún no inician su recorrido
+            </x-tarjeta-metrica>
         </div>
         <div class="col-12 col-md-4">
-            <div class="tarjeta shadow-sm h-100 p-3">
-                <i class="bi bi-truck fs-4 icono-metrica"></i>
-                <div class="display-6 fw-bold mt-2">{{ $recorridosHoy->total() ?? $recorridosHoy->count() }}</div>
-                <div class="small texto-suave">Recorridos de hoy</div>
-            </div>
+            <x-tarjeta-metrica titulo="Recorridos de hoy" :valor="$recorridosHoy->count()" icono="bi-truck" color="verde">
+                En curso o completados
+            </x-tarjeta-metrica>
         </div>
         <div class="col-12 col-md-4">
-            <div class="tarjeta shadow-sm h-100 p-3">
-                <i class="bi bi-calendar-check fs-4 icono-metrica"></i>
-                <div class="h3 fw-bold mt-2 mb-0">{{ \Carbon\Carbon::parse($fechaHoy)->format('d/m/Y') }}</div>
-                <div class="small texto-suave">Fecha operativa</div>
-            </div>
+            <x-tarjeta-metrica titulo="Fecha operativa" :valor="\Carbon\Carbon::parse($fechaHoy)->format('d/m/Y')" icono="bi-calendar-check">
+                {{ ucfirst(\Carbon\Carbon::parse($fechaHoy)->locale('es')->dayName) }}
+            </x-tarjeta-metrica>
         </div>
     </div>
 
     {{-- ============ OPERACIÓN DE HOY: UNA TARJETA CON DOS VISTAS ============ --}}
     @php
-        $totalRecorridosHoy = $recorridosHoy->total();
+        $totalRecorridosHoy = $recorridosHoy->count();
         // Al paginar los recorridos (o si ya no queda nada pendiente) se abre directo esa vista
-        $vistaInicial = request()->has('page') || ($programacionesPendientes->isEmpty() && $totalRecorridosHoy > 0)
+        $vistaInicial = ($programacionesPendientes->isEmpty() && $totalRecorridosHoy > 0)
             ? 'recorridos' : 'pendientes';
     @endphp
     <div class="tarjeta shadow-sm p-3 p-md-4">
@@ -146,7 +143,7 @@
         {{-- Vista 1: rutas pendientes de iniciar --}}
         <div class="tab-pane fade {{ $vistaInicial === 'pendientes' ? 'show active' : '' }}" id="vista-pendientes" role="tabpanel">
         <div class="table-responsive">
-            <table class="table table-hover tabla-panel align-middle" id="tabla-rutas-pendientes">
+            <table class="table table-hover tabla-panel align-middle w-100" id="tabla-rutas-pendientes">
                 <thead>
                     <tr>
                         <th scope="col">Turno</th>
@@ -159,7 +156,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse ($programacionesPendientes as $prog)
+                    @foreach ($programacionesPendientes as $prog)
                         <tr>
                             <td>
                                 <span class="fw-bold text-dark">{{ $prog->turno->nombre ?? '—' }}</span>
@@ -242,14 +239,7 @@
                                 </button>
                             </td>
                         </tr>
-                    @empty
-                        <tr>
-                            <td colspan="7" class="text-center py-4 texto-suave">
-                                <i class="bi bi-check2-circle fs-3 d-block mb-1 text-success"></i>
-                                No hay programaciones pendientes para iniciar hoy.
-                            </td>
-                        </tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
             </table>
         </div>
@@ -258,7 +248,7 @@
         {{-- Vista 2: recorridos ya iniciados hoy (en curso o completados) --}}
         <div class="tab-pane fade {{ $vistaInicial === 'recorridos' ? 'show active' : '' }}" id="vista-recorridos" role="tabpanel">
         <div class="table-responsive">
-            <table class="table table-hover tabla-panel align-middle" id="tabla-recorridos-hoy">
+            <table class="table table-hover tabla-panel align-middle w-100" id="tabla-recorridos-hoy">
                 <thead>
                     <tr>
                         <th scope="col">Código</th>
@@ -273,7 +263,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse ($recorridosHoy as $rec)
+                    @foreach ($recorridosHoy as $rec)
                         <tr>
                             <td>
                                 <span class="fw-bold font-monospace text-primary text-nowrap">#REC-{{ str_pad($rec->id, 4, '0', STR_PAD_LEFT) }}</span>
@@ -375,23 +365,11 @@
                                 </div>
                             </td>
                         </tr>
-                    @empty
-                        <tr>
-                            <td colspan="9" class="text-center py-4 texto-suave">
-                                <i class="bi bi-truck fs-3 d-block mb-1 text-muted"></i>
-                                Aún no se han iniciado recorridos hoy.
-                            </td>
-                        </tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
             </table>
         </div>
 
-        @if ($recorridosHoy->hasPages())
-            <div class="mt-3">
-                {{ $recorridosHoy->links() }}
-            </div>
-        @endif
         </div>
         </div>
     </div>
@@ -714,24 +692,6 @@
 @push('scripts')
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        // ============ FILTRADO EN VIVO POR TEXTO (BUSCADOR SUPERIOR) ============
-        const buscador = document.getElementById('buscador-recorridos');
-        if (buscador) {
-            buscador.addEventListener('input', function () {
-                const query = this.value.toLowerCase().trim();
-                ['tabla-rutas-pendientes', 'tabla-recorridos-hoy'].forEach(function (tablaId) {
-                    const tabla = document.getElementById(tablaId);
-                    if (!tabla) return;
-                    const filas = tabla.querySelectorAll('tbody tr');
-                    filas.forEach(function (fila) {
-                        if (fila.querySelector('td[colspan]')) return;
-                        const texto = fila.textContent.toLowerCase();
-                        fila.style.display = texto.includes(query) ? '' : 'none';
-                    });
-                });
-            });
-        }
-
         // ============ SELECTOR DE VISTA: PENDIENTES / EN CURSO ============
         document.querySelectorAll('.selector-vista [data-bs-toggle="tab"]').forEach(function (boton) {
             boton.addEventListener('shown.bs.tab', function () {
@@ -909,6 +869,40 @@
                 }
             });
         }
+    });
+</script>
+@endpush
+
+@push('scripts')
+<script>
+    /*
+     * DataTables para las dos vistas de "Rutas de Hoy". Se inicia DESPUÉS del script anterior
+     * (que engancha los botones de cada fila), así los botones de todas las páginas ya tienen
+     * su evento. El buscador de arriba busca en las dos tablas a la vez.
+     */
+    document.addEventListener('DOMContentLoaded', function () {
+        const opciones = (vacio, ordenInicial) => ({
+            autoWidth: false,
+            pageLength: 10,
+            lengthMenu: [10, 25, 50],
+            order: ordenInicial,
+            columnDefs: [{ targets: -1, orderable: false, searchable: false }],
+            layout: { topStart: 'pageLength', topEnd: null },
+            language: { ...TablasPanel.idioma, emptyTable: vacio },
+        });
+
+        const tablas = [
+            new DataTable('#tabla-rutas-pendientes', opciones('No hay programaciones pendientes para iniciar hoy.', [])),
+            new DataTable('#tabla-recorridos-hoy', opciones('Aún no se han iniciado recorridos hoy.', [])),
+        ];
+
+        const buscador = document.getElementById('buscador-recorridos');
+        buscador?.addEventListener('input', () => tablas.forEach((tabla) => tabla.search(buscador.value).draw()));
+
+        // Una tabla que estaba oculta en otra pestaña recalcula sus columnas al mostrarse
+        document.querySelectorAll('.selector-vista [data-bs-toggle="tab"]').forEach((boton) => {
+            boton.addEventListener('shown.bs.tab', () => tablas.forEach((tabla) => tabla.columns.adjust()));
+        });
     });
 </script>
 @endpush

@@ -232,7 +232,8 @@ class FeriadoController extends Controller
             'fecha.unique' => 'Ya existe un feriado registrado en esa fecha.',
         ]);
 
-        $datos['activo'] = $request->boolean('activo');
+        // El estado se cambia desde la fila del listado: al registrar empieza activo y al editar se conserva
+        $datos['activo'] = $request->has('activo') ? $request->boolean('activo') : ($feriado?->activo ?? true);
 
         return $datos;
     }
