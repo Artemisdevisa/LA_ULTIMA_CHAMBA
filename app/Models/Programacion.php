@@ -231,6 +231,20 @@ class Programacion extends Model
     }
 
     /**
+     * Cuando ya no le queda ningún día pendiente ni en curso, la programación terminó: queda
+     * finalizada y desde ahí ya no se puede modificar ni eliminar.
+     */
+    public function finalizarSiTerminoTodo(): void
+    {
+        if ($this->estado === self::ESTADO_FINALIZADA || $this->recorridos()->whereIn('estado', ['pendiente', 'en_curso'])->exists()) {
+            return;
+        }
+
+        $this->update(['estado' => self::ESTADO_FINALIZADA]);
+        $this->registrarHistorial('finalizada', 'Programación finalizada: todos sus días ya terminaron.');
+    }
+
+    /**
      * Genera el detalle día por día: un recorrido "pendiente" por cada fecha de recolección
      * (días elegidos del rango, sin feriados). Desde $desde se rehacen los días pendientes con
      * los datos actuales; los días ya iniciados o completados no se tocan.

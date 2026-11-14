@@ -55,7 +55,7 @@ class ProgramacionController extends Controller
             'programacion.ayudantes',
             'programacion.turno',
             'programacion.zona',
-            'programacion.recorridos' => fn ($consulta) => $consulta->select('id', 'programacion_id', 'fecha_ejecucion')->orderBy('fecha_ejecucion'),
+            'programacion.recorridos' => fn ($consulta) => $consulta->select('id', 'programacion_id', 'fecha_ejecucion', 'estado')->orderBy('fecha_ejecucion'),
             'conductor',
             'ayudantes',
         ])

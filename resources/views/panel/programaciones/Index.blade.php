@@ -188,6 +188,10 @@
                                     ? ['etiqueta-ambar', 'No realizado']
                                     : ['etiqueta-gris', 'Pendiente'],
                             };
+                            // Un día ya iniciado o terminado, o una programación finalizada, ya no se modifica
+                            $bloqueada = $prog->estado === 'finalizada' || $linea->estado !== 'pendiente';
+                            // Eliminar borra todos los días: solo si ninguno se inició (igual que en el servidor)
+                            $sePuedeEliminar = $prog->recorridos->every(fn ($dia) => $dia->estado === 'pendiente');
                         @endphp
                         {{-- Una línea gruesa separa una programación de la siguiente --}}
                         <tr @class(['table-primary' => $linea->fecha_ejecucion->isToday()])
@@ -244,7 +248,11 @@
                                         <i class="bi bi-clock-history"></i>
                                     </button>
 
-                                    @if ($prog->estado !== 'finalizada')
+                                    @if ($bloqueada)
+                                    <span class="btn btn-sm btn-light border disabled" title="{{ $prog->estado === 'finalizada' ? 'Programación finalizada: no se puede modificar ni eliminar' : 'Este día ya se inició o terminó: no se puede modificar ni eliminar' }}">
+                                        <i class="bi bi-lock"></i>
+                                    </span>
+                                    @else
                                     <form method="POST" action="{{ route('panel.programaciones.finalizar', $prog) }}">
                                         @csrf
                                         @method('PATCH')
@@ -285,8 +293,10 @@
                                         <i class="bi bi-pencil"></i>
                                     </button>
 
+                                    @if ($sePuedeEliminar)
                                     <x-boton-eliminar :ruta="route('panel.programaciones.destroy', $prog)"
                                                       :nombre="'Programación #' . $prog->id . ' (' . ($prog->vehiculo->placa ?? '') . ' - ' . ($prog->turno->nombre ?? '') . ') y todos sus días'" />
+                                    @endif
                                     @endif
                                 </div>
                             </td>

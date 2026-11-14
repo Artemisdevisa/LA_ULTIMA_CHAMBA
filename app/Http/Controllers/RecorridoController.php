@@ -440,6 +440,7 @@ class RecorridoController extends Controller
         }
 
         $recorrido->update($datos);
+        $recorrido->programacion->finalizarSiTerminoTodo();
 
         return redirect()->route('panel.recorridos.index')->with('exito', 'Recorrido actualizado correctamente.');
     }

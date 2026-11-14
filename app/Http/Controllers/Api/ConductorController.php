@@ -325,6 +325,7 @@ class ConductorController extends Controller
             'hora_fin_real' => now(),
             'observacion' => trim($datos['observacion']),
         ]);
+        $recorrido->programacion->finalizarSiTerminoTodo();
 
         return response()->json([
             'mensaje' => 'Recorrido finalizado correctamente.',
