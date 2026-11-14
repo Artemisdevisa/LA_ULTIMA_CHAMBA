@@ -114,6 +114,31 @@ class Zona extends Model
     }
 
     /**
+     * Si la ubicación (lat, lng) cae dentro del perímetro de la zona, contando el borde como parte de ella.
+     * Sirve para que la app del ciudadano encuentre su zona a partir de su GPS.
+     *
+     * @param  array<int, array{0: float|int|string, 1: float|int|string}>  $perimetro  puntos [lat, lng]
+     */
+    public static function perimetroContiene(array $perimetro, float $latitud, float $longitud): bool
+    {
+        if (count($perimetro) < 3) {
+            return false;
+        }
+
+        $metrosPorGradoLng = 111_320 * cos(deg2rad($latitud));
+        $plano = array_map(fn (array $p) => [((float) $p[1] - $longitud) * $metrosPorGradoLng, ((float) $p[0] - $latitud) * 111_320], $perimetro);
+        $punto = [0.0, 0.0];
+
+        foreach (self::aristas($plano) as [$inicio, $fin]) {
+            if (self::distanciaASegmento($punto, $inicio, $fin) <= self::TOLERANCIA_METROS) {
+                return true;
+            }
+        }
+
+        return self::estaDentro($punto, $plano);
+    }
+
+    /**
      * @param  array<int, array{0: float, 1: float}>  $poligono
      * @return array<int, array{0: array{0: float, 1: float}, 1: array{0: float, 1: float}}>
      */

@@ -97,4 +97,12 @@ class Recorrido extends Model
     {
         return $this->hasMany(CoordenadaRecorrido::class, 'recorrido_id');
     }
+
+    /**
+     * Calificaciones que los ciudadanos de la zona dieron a este recorrido.
+     */
+    public function resenas(): HasMany
+    {
+        return $this->hasMany(Resena::class, 'recorrido_id');
+    }
 }
