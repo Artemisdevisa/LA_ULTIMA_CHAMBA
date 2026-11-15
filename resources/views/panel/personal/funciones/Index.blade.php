@@ -82,6 +82,7 @@
                 ],
                 alAbrir: (fila, formulario) => {
                     formulario.elements.requiere_cuenta.checked = Boolean(fila?.requiere_cuenta);
+                    formulario.elements.acceso_panel.checked = Boolean(fila?.acceso_panel);
                     formulario.elements.es_predefinida.value = fila?.es_predefinida ? 1 : 0;
                     ajustarPredefinida(Boolean(fila?.es_predefinida));
                 },

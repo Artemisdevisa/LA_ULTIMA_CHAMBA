@@ -40,6 +40,12 @@
                            name="requiere_cuenta" value="1" @checked(old('requiere_cuenta'))>
                     <label class="form-check-label" for="requiere_cuenta">¿El personal con esta función necesita cuenta de acceso?</label>
                 </div>
+
+                <div class="form-check form-switch mt-2">
+                    <input class="form-check-input" type="checkbox" role="switch" id="acceso_panel"
+                           name="acceso_panel" value="1" @checked(old('acceso_panel'))>
+                    <label class="form-check-label" for="acceso_panel">¿Puede entrar al panel web?</label>
+                </div>
             </div>
 
             <div class="modal-footer">

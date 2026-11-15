@@ -22,7 +22,7 @@ class FuncionController extends Controller
     {
         if ($request->expectsJson()) {
             return response()->json(['data' => Funcion::withCount('personal')->orderBy('nombre')->get()->map(fn (Funcion $funcion): array => [
-                ...$funcion->only(['id', 'nombre', 'descripcion', 'es_predefinida', 'requiere_cuenta', 'personal_count']),
+                ...$funcion->only(['id', 'nombre', 'descripcion', 'es_predefinida', 'requiere_cuenta', 'acceso_panel', 'personal_count']),
                 'estado' => $funcion->activo,
                 'tipo' => $funcion->es_predefinida ? 'Predefinida' : 'Personalizada',
                 'creada' => $funcion->created_at->translatedFormat('l d \d\e F, Y'),
@@ -43,8 +43,10 @@ class FuncionController extends Controller
             'nombre' => 'required|string|max:100|unique:funciones,nombre',
             'descripcion' => 'nullable|string|max:255',
             'requiere_cuenta' => 'nullable|boolean',
+            'acceso_panel' => 'nullable|boolean',
         ]);
         $datos['requiere_cuenta'] = $request->boolean('requiere_cuenta');
+        $datos['acceso_panel'] = $request->boolean('acceso_panel');
 
         Funcion::create($datos);
 
@@ -61,8 +63,10 @@ class FuncionController extends Controller
             'nombre' => ['required', 'string', 'max:100', Rule::unique('funciones', 'nombre')->ignore($funcion->id)],
             'descripcion' => 'nullable|string|max:255',
             'requiere_cuenta' => 'nullable|boolean',
+            'acceso_panel' => 'nullable|boolean',
         ]);
         $datos['requiere_cuenta'] = $request->boolean('requiere_cuenta');
+        $datos['acceso_panel'] = $request->boolean('acceso_panel');
 
         $funcion->update($datos);
 

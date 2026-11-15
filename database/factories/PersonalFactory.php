@@ -22,7 +22,7 @@ class PersonalFactory extends Factory
         return $this->state(['activo' => true])
             ->for(
                 Funcion::factory()
-                    ->state(['requiere_cuenta' => true, 'acceso_app' => false])
+                    ->state(['requiere_cuenta' => true, 'acceso_app' => false, 'acceso_panel' => true])
                     ->afterCreating(function (Funcion $funcion) {
                         Permiso::asegurarCatalogo();
                         $funcion->permisos()->sync(Permiso::all());

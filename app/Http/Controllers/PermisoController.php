@@ -58,7 +58,7 @@ class PermisoController extends Controller
                 'personal_count' => $funcion->personal_count,
                 'permisos_count' => $funcion->permisos_count,
                 'total_permisos' => count(Permiso::MODULOS) * count(Permiso::ACCIONES),
-                'entra_al_panel' => $funcion->requiere_cuenta && ! $funcion->acceso_app,
+                'entra_al_panel' => $funcion->requiere_cuenta && $funcion->acceso_panel,
                 ...$this->fechasTabla($funcion),
                 'permisos_url' => route('panel.usuarios-roles.personal.permisos.edit', $funcion),
             ])]);

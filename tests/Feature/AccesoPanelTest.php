@@ -78,7 +78,7 @@ it('bloquea al personal desactivado aunque conserve su sesion', function () {
 
 it('bloquea al personal sin permiso web en el resto del panel', function () {
     $personal = Personal::factory()->conAccesoPanelWeb()->create();
-    $personal->funcion->update(['acceso_app' => true]);
+    $personal->funcion->update(['acceso_panel' => false]);
 
     $this->actingAs($personal, 'personal')->get(route('panel.personal.index'))->assertForbidden();
 });
