@@ -6,14 +6,17 @@
 
 @section('content')
 
-    {{-- Accesos rápidos --}}
-    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-end">
-        <a href="{{ route('panel.programaciones.index') }}" class="btn btn-outline-oscuro">
-            <i class="bi bi-calendar3 me-1"></i> Ir a Programaciones
-        </a>
-        <a href="{{ route('panel.cambios.historial.index') }}" class="btn btn-outline-verde">
-            <i class="bi bi-arrow-left-right me-1"></i> Gestión de Cambios
-        </a>
+    {{-- Resumen del día + accesos rápidos --}}
+    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+        <h2 class="h6 fw-semibold texto-suave text-uppercase mb-0" style="letter-spacing: .05em;">Resumen de hoy</h2>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('panel.programaciones.index') }}" class="btn btn-sm btn-outline-neutro">
+                <i class="bi bi-calendar3 me-1"></i> Programaciones
+            </a>
+            <a href="{{ route('panel.cambios.historial.index') }}" class="btn btn-sm btn-outline-verde">
+                <i class="bi bi-arrow-left-right me-1"></i> Gestión de Cambios
+            </a>
+        </div>
     </div>
 
     {{-- Contadores del día (componente compartido x-tarjeta-metrica) --}}
@@ -42,7 +45,7 @@
     </div>
 
     {{-- Filtros de Búsqueda --}}
-    <div class="tarjeta shadow-sm p-3 mb-4">
+    <div class="tarjeta p-3 mb-4">
         <form method="GET" action="{{ route('panel.dashboard') }}" class="row g-3 align-items-end">
             <div class="col-12 col-sm-6 col-md-4">
                 <label for="filtro-turno" class="form-label small fw-semibold mb-1">
@@ -81,8 +84,8 @@
     </div>
 
     {{-- Tarjetas de Programaciones que Requieren Atención --}}
-    <div class="tarjeta shadow-sm p-3 p-md-4">
-        <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="tarjeta p-3 p-md-4">
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
             <div>
                 <h5 class="fw-bold mb-0">
                     @if ($filtroEstado === 'atencion')
@@ -97,8 +100,8 @@
                     Una tarjeta por cada recorrido de hoy. Presentes según la asistencia marcada hoy.
                 </p>
             </div>
-            <span class="badge bg-light text-dark border">
-                Total: {{ $diasAtencion->count() }} recorridos
+            <span class="estado estado-inactivo flex-shrink-0">
+                {{ $diasAtencion->count() }} {{ $diasAtencion->count() === 1 ? 'recorrido' : 'recorridos' }}
             </span>
         </div>
 
@@ -118,59 +121,73 @@
                         $completo = $dia->faltantes === 0;
                     @endphp
                     <div class="col">
-                        <div class="card h-100 shadow-sm border-0">
-                            <div class="card-header text-white fw-semibold border-0 {{ $completo ? 'bg-success' : 'bg-danger' }}">
-                                <i class="bi bi-geo-alt-fill me-1"></i>{{ $prog->zona?->nombre ?? 'Zona #' . $prog->zona_id }}
-                                <span class="float-end small fw-normal opacity-75">#{{ $prog->id }}</span>
+                        <div class="tarjeta h-100 d-flex flex-column">
+                            {{-- Zona y si tiene todo el personal --}}
+                            <div class="d-flex justify-content-between align-items-start gap-2 p-3 border-bottom">
+                                <div class="overflow-hidden">
+                                    <div class="fw-semibold text-truncate" title="{{ $prog->zona?->nombre }}">
+                                        <i class="bi bi-geo-alt text-success me-1"></i>{{ $prog->zona?->nombre ?? 'Zona #'.$prog->zona_id }}
+                                    </div>
+                                    <div class="small texto-suave">
+                                        Programación #{{ $prog->id }}
+                                        @if ($dia->estado !== 'pendiente')
+                                            &middot; {{ ucfirst(str_replace('_', ' ', $dia->estado)) }}
+                                        @endif
+                                    </div>
+                                </div>
+                                <span class="estado {{ $completo ? 'estado-activo' : 'estado-alerta' }} flex-shrink-0">
+                                    {{ $completo ? 'Completo' : 'Incompleto' }}
+                                </span>
                             </div>
-                            <div class="card-body text-center">
-                                <div class="row g-2 mb-3">
-                                    <div class="col-4">
-                                        <i class="bi bi-clock-fill text-primary fs-5"></i>
-                                        <div class="small texto-suave">Turno</div>
-                                        <div class="fw-semibold">{{ $prog->turno?->nombre ?? '—' }}</div>
-                                    </div>
-                                    <div class="col-4">
-                                        <i class="bi bi-people-fill text-success fs-5"></i>
-                                        <div class="small texto-suave">Grupo</div>
-                                        <div class="fw-semibold text-truncate" title="{{ $prog->grupo?->nombre }}">{{ $prog->grupo?->nombre ?? 'Sin grupo' }}</div>
-                                    </div>
-                                    <div class="col-4">
-                                        <i class="bi bi-truck text-warning fs-5"></i>
-                                        <div class="small texto-suave">Vehículo</div>
-                                        <div class="fw-semibold">{{ $prog->vehiculo?->placa ?? '—' }}</div>
-                                    </div>
-                                </div>
 
-                                <div class="small texto-suave mb-2">
-                                    <i class="bi bi-person-badge me-1"></i>{{ $dia->conductor?->nombre_completo ?? 'Sin conductor' }}
-                                    &bull; {{ $dia->ayudantes->count() }} {{ $dia->ayudantes->count() === 1 ? 'ayudante' : 'ayudantes' }}
-                                    @if ($dia->estado !== 'pendiente') <span class="badge bg-secondary ms-1">{{ str_replace('_', ' ', $dia->estado) }}</span> @endif
-                                </div>
-
-                                @if ($completo)
-                                    <span class="badge bg-success fs-6 mb-3"><i class="bi bi-check-lg me-1"></i>Completo</span>
-                                @else
-                                    <span class="badge bg-danger fs-6 mb-3"><i class="bi bi-exclamation-lg me-1"></i>Incompleto</span>
-                                @endif
-
-                                <div class="row g-2 mb-3">
-                                    <div class="col-6">
-                                        <div class="rounded bg-success text-white py-2">
-                                            <div><i class="bi bi-person-check-fill me-1"></i>{{ $dia->cantidad_presentes }}</div>
-                                            <div class="small fw-semibold">Presentes</div>
+                            <div class="p-3 d-flex flex-column gap-3 flex-grow-1">
+                                <div class="row g-2">
+                                    <div class="col-4">
+                                        <div class="dato-recorrido">
+                                            <div class="etiqueta">Turno</div>
+                                            <div class="fw-semibold small text-truncate">{{ $prog->turno?->nombre ?? '—' }}</div>
                                         </div>
                                     </div>
-                                    <div class="col-6">
-                                        <div class="rounded bg-danger text-white py-2">
-                                            <div><i class="bi bi-person-x-fill me-1"></i>{{ $dia->faltantes }}</div>
-                                            <div class="small fw-semibold">Faltantes</div>
+                                    <div class="col-4">
+                                        <div class="dato-recorrido">
+                                            <div class="etiqueta">Grupo</div>
+                                            <div class="fw-semibold small text-truncate" title="{{ $prog->grupo?->nombre }}">{{ $prog->grupo?->nombre ?? 'Sin grupo' }}</div>
+                                        </div>
+                                    </div>
+                                    <div class="col-4">
+                                        <div class="dato-recorrido">
+                                            <div class="etiqueta">Vehículo</div>
+                                            <div class="fw-semibold small text-truncate">{{ $prog->vehiculo?->placa ?? '—' }}</div>
                                         </div>
                                     </div>
                                 </div>
 
-                                <button type="button" class="btn btn-primary w-100 btn-asignar-personal" data-id="{{ $dia->id }}">
-                                    <i class="bi bi-arrow-left-right me-1"></i> {{ $dia->estado === 'pendiente' ? 'Intercambiar Personal' : 'Ver Personal' }}
+                                <div class="d-flex align-items-center gap-2 small">
+                                    <span class="avatar-iniciales d-flex align-items-center justify-content-center" style="width: 30px; height: 30px; font-size: .9rem;">
+                                        <i class="bi bi-person-badge"></i>
+                                    </span>
+                                    <div class="overflow-hidden">
+                                        <div class="fw-semibold text-truncate">{{ $dia->conductor?->nombre_completo ?? 'Sin conductor' }}</div>
+                                        <div class="texto-suave">Conductor &middot; {{ $dia->ayudantes->count() }} {{ $dia->ayudantes->count() === 1 ? 'ayudante' : 'ayudantes' }}</div>
+                                    </div>
+                                </div>
+
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <div class="conteo-personal {{ $dia->cantidad_presentes > 0 ? 'conteo-presentes' : 'conteo-cero' }}">
+                                            <i class="bi bi-person-check"></i>{{ $dia->cantidad_presentes }} presentes
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <div class="conteo-personal {{ $dia->faltantes > 0 ? 'conteo-faltantes' : 'conteo-cero' }}">
+                                            <i class="bi bi-person-x"></i>{{ $dia->faltantes }} {{ $dia->faltantes === 1 ? 'falta' : 'faltan' }}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button type="button" class="btn btn-sm {{ $dia->estado === 'pendiente' ? 'btn-verde' : 'btn-outline-neutro' }} w-100 mt-auto btn-asignar-personal" data-id="{{ $dia->id }}">
+                                    <i class="bi {{ $dia->estado === 'pendiente' ? 'bi-arrow-left-right' : 'bi-eye' }} me-1"></i>
+                                    {{ $dia->estado === 'pendiente' ? 'Intercambiar personal' : 'Ver personal' }}
                                 </button>
                             </div>
                         </div>

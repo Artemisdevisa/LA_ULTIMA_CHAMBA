@@ -100,10 +100,15 @@
         /* =====================================================================
            2. BASE
            ===================================================================== */
-        /* Reserva siempre el espacio de la barra de scroll: evita que el contenido
-           salte de lado al pasar a una página corta (por ejemplo la última). */
+        /* Barras de scroll delgadas y del color del borde en todo el panel (página, tablas, modales),
+           en vez de la barra gris gruesa del sistema. scrollbar-gutter reserva su espacio para que
+           el contenido no salte de lado al pasar a una página corta. */
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: #CBD5E1 transparent;
+        }
+
         html {
-            overflow-y: scroll;
             scrollbar-gutter: stable;
         }
 
@@ -144,6 +149,17 @@
             color: #CBD5E1;
         }
 
+        /* El menú sigue pudiendo bajar (rueda o dedo) si la pantalla es baja, pero sin mostrar barra */
+        .sidebar,
+        .sidebar .offcanvas-body {
+            scrollbar-width: none;
+        }
+
+        .sidebar::-webkit-scrollbar,
+        .sidebar .offcanvas-body::-webkit-scrollbar {
+            display: none;
+        }
+
         .sidebar .btn-close {
             filter: invert(1);
         }
@@ -176,7 +192,7 @@
         }
 
         .titulo-menu {
-            margin: 1.25rem 0 .5rem;
+            margin: 1rem 0 .5rem;
             color: #64748B;
             font-size: .68rem;
             font-weight: 600;
@@ -204,7 +220,7 @@
         .modulo-card {
             display: block;
             height: 100%;
-            padding: .8rem .25rem;
+            padding: .6rem .25rem;
             text-align: center;
             font-size: .76rem;
             font-weight: 500;
@@ -406,6 +422,80 @@
             color: var(--color-primary);
         }
 
+        /* ---------- Tarjeta de métrica (componente x-tarjeta-metrica) ---------- */
+        .metrica-oscuro { --metrica-color: var(--color-dark);  --metrica-suave: #F1F5F9; }
+        .metrica-verde  { --metrica-color: var(--color-primary); --metrica-suave: var(--color-primary-soft); }
+        .metrica-ambar  { --metrica-color: #D97706;            --metrica-suave: var(--color-warning-soft); }
+        .metrica-rojo   { --metrica-color: var(--color-danger); --metrica-suave: #FEE2E2; }
+        .metrica-azul   { --metrica-color: var(--color-info);   --metrica-suave: #DBEAFE; }
+
+        .metrica-titulo {
+            color: var(--color-muted);
+            font-size: .75rem;
+            font-weight: 600;
+            letter-spacing: .05em;
+            text-transform: uppercase;
+        }
+
+        .metrica-icono {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 40px;
+            height: 40px;
+            flex-shrink: 0;
+            border-radius: .65rem;
+            background-color: var(--metrica-suave);
+            color: var(--metrica-color);
+            font-size: 1.2rem;
+        }
+
+        .metrica-valor {
+            margin: .35rem 0 .4rem;
+            color: var(--metrica-color);
+            font-size: 2rem;
+            font-weight: 700;
+            line-height: 1;
+            letter-spacing: -.02em;
+        }
+
+        .metrica-detalle {
+            color: var(--color-muted);
+            font-size: .8rem;
+        }
+
+        /* ---------- Tarjeta de recorrido del dashboard ---------- */
+        .dato-recorrido {
+            padding: .55rem .35rem;
+            border-radius: .6rem;
+            background-color: var(--color-light-bg);
+            text-align: center;
+            min-width: 0;
+        }
+
+        .dato-recorrido .etiqueta {
+            color: var(--color-muted);
+            font-size: .7rem;
+            font-weight: 600;
+            letter-spacing: .04em;
+            text-transform: uppercase;
+        }
+
+        .conteo-personal {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: .4rem;
+            padding: .5rem;
+            border-radius: .6rem;
+            font-size: .85rem;
+            font-weight: 600;
+        }
+
+        .conteo-presentes { background-color: #F0FDF4; color: #15803D; }
+        .conteo-faltantes { background-color: #FEF2F2; color: #B91C1C; }
+        .conteo-cero      { background-color: var(--color-light-bg); color: var(--color-muted); }
+
         /* ---------- Barras de progreso ---------- */
         .progress {
             height: 8px;
@@ -560,6 +650,16 @@
             background-color: #94A3B8;
         }
 
+        .estado-alerta {
+            background-color: #FEF2F2;
+            border-color: #FECACA;
+            color: #B91C1C;
+        }
+
+        .estado-alerta::before {
+            background-color: var(--color-danger);
+        }
+
         /* Avisos de SweetAlert2 (los colores de sus botones se fijan en el script del final) */
         .swal2-popup { border-radius: .85rem; font-family: var(--bs-body-font-family); }
     </style>
@@ -630,7 +730,7 @@
                 </span>
             </a>
 
-            <nav class="mt-4" aria-label="Módulos">
+            <nav class="mt-3" aria-label="Módulos">
                 {{-- Dashboard: muestra datos de Programaciones, así que depende de ese permiso --}}
                 @if ($usuario?->tienePermiso('programaciones', 'ver'))
                     <a href="{{ route('panel.dashboard') }}"
@@ -655,7 +755,7 @@
             </nav>
 
             {{-- Quién inició sesión y cerrar sesión --}}
-            <div class="mt-auto pt-4">
+            <div class="mt-auto pt-3">
                 <div class="tarjeta-usuario">
                     <div class="avatar-iniciales d-flex align-items-center justify-content-center">{{ $iniciales }}</div>
                     <div class="flex-grow-1 overflow-hidden">
