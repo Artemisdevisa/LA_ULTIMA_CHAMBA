@@ -20,7 +20,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $creado_en
  * @property Carbon|null $actualizado_en
  * @property-read Distrito|null $distrito
- * @property-read Collection<int, ZonaCoordenada> $coordenadas
+ * @property-read Collection<int, CoordenadasZona> $coordenadas
  */
 class Zona extends Model
 {
@@ -63,6 +63,22 @@ class Zona extends Model
     public function coordenadas(): HasMany
     {
         return $this->hasMany(CoordenadasZona::class, 'zona_id');
+    }
+
+    public function grupos(): HasMany
+    {
+        return $this->hasMany(GrupoPersonal::class);
+    }
+
+    public function programaciones(): HasMany
+    {
+        return $this->hasMany(Programacion::class);
+    }
+
+    /** Ciudadanos de la app que eligieron esta zona como la suya. */
+    public function ciudadanos(): HasMany
+    {
+        return $this->hasMany(User::class);
     }
 
     /**

@@ -5,7 +5,6 @@
 @section('role', 'Gestión de zonas de servicio')
 
 @push('estilos')
-    @include('panel.zonas._estilos')
     <link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
     <style>
         .mapa-zona {
@@ -720,8 +719,8 @@
                     detArea.textContent = `${Number(zonaActual.area).toFixed(2)} km²`;
                     detResiduos.textContent = zonaActual.residuos_promedio_kg !== '—' ? `${zonaActual.residuos_promedio_kg} kg` : 'No especificado';
                     detEstado.innerHTML = zonaActual.estado
-                        ? '<span class="badge bg-success">Activa</span>'
-                        : '<span class="badge bg-secondary">Inactiva</span>';
+                        ? '<span class="estado estado-activo">Activa</span>'
+                        : '<span class="estado estado-inactivo">Inactiva</span>';
                     detCantidadPuntos.textContent = `${zonaActual.puntos.length} puntos registrados`;
                     detDescripcion.textContent = zonaActual.descripcion || 'Sin descripción';
 

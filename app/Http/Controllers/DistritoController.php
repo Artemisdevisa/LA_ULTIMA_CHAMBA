@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Departamento;
 use App\Models\Distrito;
 use App\Models\Provincia;
@@ -14,23 +13,33 @@ use Illuminate\View\View;
 
 class DistritoController extends Controller
 {
-    use RespondeTabla;
-
     /**
-     * Listado para DataTables: la página carga vacía y la tabla pide los datos en JSON.
+     * La vista carga los distritos por AJAX y DataTables los pagina en el navegador.
      */
     public function index(Request $request): View|JsonResponse
     {
         if ($request->expectsJson()) {
-            return response()->json(['data' => Distrito::with(['departamento', 'provincia'])->orderBy('nombre')->get()->map(fn (Distrito $distrito): array => [
-                ...$distrito->only(['id', 'nombre', 'codigo', 'departamento_id', 'provincia_id']),
-                'provincia' => $distrito->provincia->nombre,
-                'departamento' => $distrito->departamento->nombre,
-                'creado' => $distrito->created_at->format('d/m/Y'),
-                'actualizado' => $distrito->updated_at->format('d/m/Y'),
-                'actualizar_url' => route('panel.zonas.distritos.update', $distrito),
-                'eliminar_url' => route('panel.zonas.distritos.destroy', $distrito),
-            ])]);
+            return response()->json([
+                'data' => Distrito::with(['departamento', 'provincia'])->orderBy('nombre')->get()->map(fn (Distrito $distrito): array => [
+                    'id' => $distrito->id,
+                    'nombre' => $distrito->nombre,
+                    'codigo' => $distrito->codigo,
+                    'departamento_id' => $distrito->departamento_id,
+                    'provincia_id' => $distrito->provincia_id,
+                    'departamento' => $distrito->departamento->nombre,
+                    'provincia' => $distrito->provincia->nombre,
+                    'creacion' => [
+                        'mostrar' => $distrito->created_at?->format('d/m/Y H:i') ?? '',
+                        'ordenar' => $distrito->created_at?->getTimestamp() ?? 0,
+                    ],
+                    'actualizacion' => [
+                        'mostrar' => $distrito->updated_at?->format('d/m/Y H:i') ?? '',
+                        'ordenar' => $distrito->updated_at?->getTimestamp() ?? 0,
+                    ],
+                    'actualizar_url' => route('panel.zonas.distritos.update', $distrito),
+                    'eliminar_url' => route('panel.zonas.distritos.destroy', $distrito),
+                ]),
+            ]);
         }
 
         return view('panel.zonas.distritos.Index', [
@@ -40,52 +49,87 @@ class DistritoController extends Controller
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Registra un distrito nuevo.
      */
     public function store(Request $request): RedirectResponse|JsonResponse
     {
-        $datos = $request->validate($this->reglas($request));
+        Distrito::create($this->datosValidados($request));
 
-        Distrito::create($datos);
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Distrito registrado correctamente.'], 201);
+        }
 
-        return $this->responderPanel($request, 'Distrito registrado correctamente.', 'panel.zonas.distritos.index', 201);
+        return redirect()
+            ->route('panel.zonas.distritos.index')
+            ->with('exito', 'Distrito registrado correctamente.');
     }
 
     /**
-     * Update the specified resource in storage.
+     * Actualiza el distrito indicado.
      */
     public function update(Request $request, Distrito $distrito): RedirectResponse|JsonResponse
     {
-        $distrito->update($request->validate($this->reglas($request, $distrito)));
+        $distrito->update($this->datosValidados($request, $distrito));
 
-        return $this->responderPanel($request, 'Distrito actualizado correctamente.', 'panel.zonas.distritos.index');
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Distrito actualizado correctamente.']);
+        }
+
+        return redirect()
+            ->route('panel.zonas.distritos.index')
+            ->with('exito', 'Distrito actualizado correctamente.');
     }
 
     /**
-     * Remove the specified resource from storage.
+     * Elimina el distrito indicado, solo si no tiene zonas de servicio
+     * (si se borrara, la base de datos borraría también sus zonas).
      */
     public function destroy(Request $request, Distrito $distrito): RedirectResponse|JsonResponse
     {
+        if ($distrito->zonas()->exists()) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'No se puede eliminar: el distrito tiene zonas de servicio registradas.'], 422);
+            }
+
+            return redirect()
+                ->route('panel.zonas.distritos.index')
+                ->with('error', 'No se puede eliminar: el distrito tiene zonas de servicio registradas.');
+        }
+
         $distrito->delete();
 
-        return $this->responderPanel($request, 'Distrito eliminado correctamente.', 'panel.zonas.distritos.index');
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Distrito eliminado correctamente.']);
+        }
+
+        return redirect()
+            ->route('panel.zonas.distritos.index')
+            ->with('exito', 'Distrito eliminado correctamente.');
     }
 
     /**
-     * La provincia seleccionada debe pertenecer al departamento seleccionado.
+     * Reglas compartidas por el registro y la edición. La provincia debe ser del departamento elegido
+     * y el nombre no se repite dentro de la misma provincia.
      *
-     * @return array<string, array<int, mixed>>
+     * @return array<string, mixed>
      */
-    private function reglas(Request $request, ?Distrito $distrito = null): array
+    private function datosValidados(Request $request, ?Distrito $distrito = null): array
     {
-        return [
+        $codigoUnico = 'unique:distritos,codigo'.($distrito ? ','.$distrito->id : '');
+
+        return $request->validate([
             'departamento_id' => ['required', 'exists:departamentos,id'],
             'provincia_id' => [
                 'required',
                 Rule::exists('provincias', 'id')->where('departamento_id', $request->input('departamento_id')),
             ],
-            'nombre' => ['required', 'string', 'max:100'],
-            'codigo' => ['required', 'string', 'max:10', Rule::unique('distritos', 'codigo')->ignore($distrito?->id)],
-        ];
+            'nombre' => [
+                'required', 'string', 'max:100',
+                Rule::unique('distritos', 'nombre')->where('provincia_id', $request->input('provincia_id'))->ignore($distrito?->id),
+            ],
+            'codigo' => ['required', 'string', 'max:10', $codigoUnico],
+        ], [
+            'nombre.unique' => 'Ya existe un distrito con ese nombre en la provincia.',
+        ]);
     }
 }

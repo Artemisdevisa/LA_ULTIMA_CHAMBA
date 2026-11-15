@@ -1251,6 +1251,13 @@ class ProgramacionController extends Controller
                 $validador->errors()->add('grupo_personal_id', 'El grupo seleccionado está inactivo.');
             }
 
+            // Igual con la zona: una inactiva no se usa para programar (salvo que la programación ya fuera de ella)
+            $zona = Zona::find($request->input('zona_id'));
+
+            if ($zona && ! $zona->estado && $programacion?->zona_id !== $zona->id) {
+                $validador->errors()->add('zona_id', 'La zona seleccionada está inactiva.');
+            }
+
             $turnoId = $request->input('turno_id');
             $fechaInicio = $request->input('fecha_inicio');
             $fechaTermino = $request->input('fecha_termino');

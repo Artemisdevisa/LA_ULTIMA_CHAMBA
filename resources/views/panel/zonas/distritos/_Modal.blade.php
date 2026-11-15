@@ -18,7 +18,8 @@
                 <div class="mb-3">
                     <label for="distrito_departamento_id" class="form-label">Departamento</label>
                     <select class="form-select @error('departamento_id') is-invalid @enderror"
-                            id="distrito_departamento_id" name="departamento_id" required>
+                            id="distrito_departamento_id" name="departamento_id" required
+                            onchange="filtrarProvincias(document.getElementById('distrito_provincia_id'), this.value)">
                         <option value="">Seleccione...</option>
                         @foreach ($departamentos as $departamento)
                             <option value="{{ $departamento->id }}" @selected((string) old('departamento_id') === (string) $departamento->id)>

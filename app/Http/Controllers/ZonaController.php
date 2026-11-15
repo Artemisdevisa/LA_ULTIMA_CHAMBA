@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Departamento;
 use App\Models\Distrito;
 use App\Models\Provincia;
@@ -19,8 +18,6 @@ use Illuminate\View\View;
 
 class ZonaController extends Controller
 {
-    use RespondeTabla;
-
     /** Límites geográficos del Perú: [mínimo, máximo]. */
     private const LATITUD_PERU = [-18.5, 0.1];
 
@@ -40,9 +37,14 @@ class ZonaController extends Controller
                 ->orderBy('nombre')
                 ->get();
 
+            // "perimetros": las demás zonas que el mapa del modal pinta en gris como referencia
             return response()->json([
                 'data' => $zonas->map(fn (Zona $zona): array => $this->filaParaTabla($zona)),
-                'perimetros' => $this->perimetrosExistentes(),
+                'perimetros' => $zonas->map(fn (Zona $zona): array => [
+                    'id' => $zona->id,
+                    'nombre' => $zona->nombre,
+                    'puntos' => $zona->coordenadas->map(fn ($punto) => [(float) $punto->latitud, (float) $punto->longitud])->all(),
+                ]),
             ]);
         }
 
@@ -89,18 +91,6 @@ class ZonaController extends Controller
     }
 
     /**
-     * Igual que responderPanel, pero el JSON trae también "mensaje" (clave que usaba esta pantalla antes).
-     *
-     * @param  array<string, mixed>  $extra
-     */
-    private function responderZona(Request $request, string $mensaje, ?string $ruta = null, int $estado = 200, array $extra = []): RedirectResponse|JsonResponse
-    {
-        return $request->expectsJson()
-            ? response()->json(['message' => $mensaje, 'mensaje' => $mensaje, ...$extra], $estado)
-            : $this->responderPanel($request, $mensaje, $ruta, $estado);
-    }
-
-    /**
      * Avisa, apenas se termina de dibujar un perímetro, si se superpone con otras zonas.
      */
     public function verificarPerimetro(Request $request): JsonResponse
@@ -134,7 +124,7 @@ class ZonaController extends Controller
         // Al abrir el mapa se muestra José Leonardo Ortiz; "Limpiar Filtros" deja ver todas las zonas
         $sinFiltros = ! $request->wantsJson() && ! $request->hasAny(['departamento_id', 'provincia_id', 'distrito_id']);
         /** @var Distrito|null $jlo */
-        $jlo = $sinFiltros ? Distrito::with('provincia')->where('nombre', 'Jose Leonardo Ortiz')->first() : null;
+        $jlo = $sinFiltros ? Distrito::with('provincia')->find($this->distritoPredeterminado()) : null;
 
         if ($jlo && $jlo->provincia) {
             $departamentoId = (int) $jlo->provincia->departamento_id;
@@ -243,11 +233,15 @@ class ZonaController extends Controller
             ]);
 
             $zona->coordenadas()->createMany($this->puntosDesde($datos['coordenadas']));
-
-            return $zona;
         });
 
-        return $this->responderZona($request, 'Zona registrada correctamente.', 'panel.zonas.zonas-servicio.index', 201);
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Zona registrada correctamente.'], 201);
+        }
+
+        return redirect()
+            ->route('panel.zonas.zonas-servicio.index')
+            ->with('exito', 'Zona registrada correctamente.');
     }
 
     /**
@@ -275,7 +269,13 @@ class ZonaController extends Controller
             $zona->coordenadas()->createMany($this->puntosDesde($datos['coordenadas']));
         });
 
-        return $this->responderZona($request, 'Zona actualizada correctamente.', 'panel.zonas.zonas-servicio.index');
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Zona actualizada correctamente.']);
+        }
+
+        return redirect()
+            ->route('panel.zonas.zonas-servicio.index')
+            ->with('exito', 'Zona actualizada correctamente.');
     }
 
     /**
@@ -285,46 +285,42 @@ class ZonaController extends Controller
     {
         $zona->update(['estado' => ! $zona->estado]);
 
-        return $this->responderZona($request, 'Estado actualizado correctamente.', null, 200, [
-            'estado' => (bool) $zona->estado,
-            // El componente <x-badge-estado> lee esta clave para repintar la etiqueta
-            'activo' => (bool) $zona->estado,
-        ]);
+        if ($request->expectsJson()) {
+            // "activo" es la clave que lee el componente <x-badge-estado> para repintar la etiqueta
+            return response()->json(['message' => 'Estado actualizado correctamente.', 'estado' => $zona->estado, 'activo' => $zona->estado]);
+        }
+
+        return back()->with('exito', 'Estado actualizado correctamente.');
     }
 
     /**
-     * Remove the specified resource from storage.
+     * Elimina la zona, solo si nadie la usa: los grupos y las programaciones trabajan en ella,
+     * y los ciudadanos de la app la tienen como su zona. Si ya no se usa, se puede desactivar.
+     * Sus coordenadas se borran solas (cascadeOnDelete en la migración).
      */
     public function destroy(Request $request, Zona $zona): RedirectResponse|JsonResponse
     {
-        // Las coordenadas se eliminan en cascada a nivel de base de datos
-        // (foreignId('zona_id')->cascadeOnDelete() en la migración).
+        if ($zona->grupos()->exists() || $zona->programaciones()->exists() || $zona->ciudadanos()->exists()) {
+            $mensaje = 'No se puede eliminar: la zona está asignada a grupos, programaciones o ciudadanos. Puedes desactivarla.';
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $mensaje], 422);
+            }
+
+            return redirect()
+                ->route('panel.zonas.zonas-servicio.index')
+                ->with('error', $mensaje);
+        }
+
         $zona->delete();
 
-        return $this->responderZona($request, 'Zona eliminada correctamente.', 'panel.zonas.zonas-servicio.index');
-    }
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Zona eliminada correctamente.']);
+        }
 
-    /**
-     * Perímetros de todas las zonas (sin paginar ni filtrar) para pintarlos
-     * como referencia en el mapa del modal y en el mapa general.
-     *
-     * @return array<int, array{id: int, nombre: string, distrito: ?string, area: float, estado: bool, puntos: array<int, array{float, float}>}>
-     */
-    private function perimetrosExistentes(): array
-    {
-        return Zona::with(['distrito', 'coordenadas' => fn ($query) => $query->orderBy('orden_punto')])
-            ->get()
-            ->map(fn (Zona $zona) => [
-                'id' => $zona->id,
-                'nombre' => $zona->nombre,
-                'distrito' => $zona->distrito?->nombre,
-                'area' => (float) $zona->area,
-                'estado' => (bool) $zona->estado,
-                'puntos' => $zona->coordenadas
-                    ->map(fn ($punto) => [(float) $punto->latitud, (float) $punto->longitud])
-                    ->all(),
-            ])
-            ->all();
+        return redirect()
+            ->route('panel.zonas.zonas-servicio.index')
+            ->with('exito', 'Zona eliminada correctamente.');
     }
 
     /**

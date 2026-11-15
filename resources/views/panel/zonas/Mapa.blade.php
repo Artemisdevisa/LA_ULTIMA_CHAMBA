@@ -5,7 +5,6 @@
 @section('role', 'Mapa de Zonas y cobertura del servicio · ' . count($perimetros) . ' ' . (count($perimetros) === 1 ? 'zona registrada' : 'zonas registradas'))
 
 @push('estilos')
-    @include('panel.zonas._estilos')
     <link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
     <style>
         .mapa-zona {

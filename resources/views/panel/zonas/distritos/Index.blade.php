@@ -4,42 +4,34 @@
 @section('greeting', 'Distritos')
 @section('role', 'Gestión de distritos')
 
-@push('estilos')
-    @include('panel.zonas._estilos')
-@endpush
-
+{{-- Tabla con DataTables: la lógica común (cargar, crear, editar, eliminar) está en panel._datatables --}}
 @include('panel._datatables')
 
 @section('content')
-    <div class="tarjeta shadow-sm p-3 mb-4">
-        <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
-            <div class="d-flex flex-wrap gap-2">
-                <select class="form-select w-auto" id="filtroDepartamento" aria-label="Filtrar por departamento">
-                    <option value="">Todos los departamentos</option>
-                    @foreach ($departamentos as $departamento)
-                        <option value="{{ $departamento->id }}">{{ $departamento->nombre }}</option>
-                    @endforeach
-                </select>
-
-                <select class="form-select w-auto" id="filtroProvincia" aria-label="Filtrar por provincia">
-                    <option value="">Todas las provincias</option>
-                    @foreach ($provincias as $provincia)
-                        <option value="{{ $provincia->id }}" data-departamento="{{ $provincia->departamento_id }}">{{ $provincia->nombre }}</option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div class="d-flex gap-2">
-                <a href="{{ route('panel.zonas.index') }}" class="btn btn-outline-neutro"><i class="bi bi-arrow-left me-1"></i> Volver</a>
-                <button type="button" class="btn btn-verde" id="btnNuevoDistrito" @disabled($provincias->isEmpty())><i class="bi bi-plus-lg me-1"></i> Nuevo Distrito</button>
-            </div>
+    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
+        <a href="{{ route('panel.zonas.index') }}" class="btn btn-outline-neutro">
+            <i class="bi bi-arrow-left me-1"></i> Volver
+        </a>
+        <div class="d-flex flex-wrap gap-2">
+            {{-- Filtros en el navegador: al elegir un departamento, el de provincia solo muestra las suyas --}}
+            <select class="form-select w-auto" id="filtroDepartamento" aria-label="Filtrar por departamento"
+                    onchange="filtrarProvincias(document.getElementById('filtroProvincia'), this.value); window.tablaDistritos.draw()">
+                <option value="">Todos los departamentos</option>
+                @foreach ($departamentos as $departamento)
+                    <option value="{{ $departamento->id }}">{{ $departamento->nombre }}</option>
+                @endforeach
+            </select>
+            <select class="form-select w-auto" id="filtroProvincia" aria-label="Filtrar por provincia"
+                    onchange="window.tablaDistritos.draw()">
+                <option value="">Todas las provincias</option>
+                @foreach ($provincias as $provincia)
+                    <option value="{{ $provincia->id }}" data-departamento="{{ $provincia->departamento_id }}">{{ $provincia->nombre }}</option>
+                @endforeach
+            </select>
+            <button type="button" class="btn btn-verde" id="btnNuevoDistrito">
+                <i class="bi bi-plus-lg me-1"></i> Nuevo Distrito
+            </button>
         </div>
-
-        @if ($provincias->isEmpty())
-            <p class="small texto-suave mb-0 mt-2">
-                Registra primero una <a href="{{ route('panel.zonas.provincias.index') }}">provincia</a> para poder crear distritos.
-            </p>
-        @endif
     </div>
 
     <div class="tarjeta shadow-sm p-3 p-md-4">
@@ -51,6 +43,8 @@
                         <th scope="col">Código</th>
                         <th scope="col">Provincia</th>
                         <th scope="col">Departamento</th>
+                        <th scope="col">Creación</th>
+                        <th scope="col">Actualización</th>
                         <th scope="col">Acciones</th>
                     </tr>
                 </thead>
@@ -60,41 +54,32 @@
     </div>
 
     @include('panel.zonas.distritos._Modal')
-
-    <x-modal-detalle id="modalDistritoVer" titulo="Detalle del distrito">
-        <div class="row g-3">
-            <x-detalle-campo etiqueta="Nombre" campo="nombre" />
-            <x-detalle-campo etiqueta="Código" campo="codigo" />
-            <x-detalle-campo etiqueta="Provincia" campo="provincia" />
-            <x-detalle-campo etiqueta="Departamento" campo="departamento" />
-            <x-detalle-campo etiqueta="Creado el" campo="creado" />
-            <x-detalle-campo etiqueta="Actualizado el" campo="actualizado" />
-        </div>
-    </x-modal-detalle>
 @endsection
 
 @push('scripts')
     <script>
+        /**
+         * Deja visibles solo las provincias del departamento elegido (en el filtro y en el modal).
+         * Si la provincia que estaba elegida ya no es de ese departamento, se limpia.
+         */
+        function filtrarProvincias(select, departamentoId) {
+            for (const opcion of select.options) {
+                if (opcion.value === '') continue;
+                opcion.hidden = Boolean(departamentoId) && opcion.dataset.departamento !== departamentoId;
+            }
+            if (select.selectedOptions[0]?.hidden) select.value = '';
+        }
+
         (() => {
             const T = TablasPanel;
-            const selectDepartamento = document.getElementById('distrito_departamento_id');
-            const selectProvincia = document.getElementById('distrito_provincia_id');
             const filtroDepartamento = document.getElementById('filtroDepartamento');
             const filtroProvincia = document.getElementById('filtroProvincia');
+            const provinciaDelModal = () => filtrarProvincias(
+                document.getElementById('distrito_provincia_id'),
+                document.getElementById('distrito_departamento_id').value,
+            );
 
-            /** Muestra solo las provincias del departamento elegido (en el modal y en el filtro). */
-            function filtrarProvincias(select, departamentoId, conservar = true) {
-                let valorSigueVisible = false;
-                for (const opcion of select.options) {
-                    if (opcion.value === '') continue;
-                    opcion.hidden = Boolean(departamentoId) && departamentoId !== opcion.dataset.departamento;
-                    opcion.disabled = opcion.hidden;
-                    if (opcion.value === select.value && !opcion.hidden) valorSigueVisible = true;
-                }
-                if (!conservar || !valorSigueVisible) select.value = '';
-            }
-
-            const ui = T.iniciar({
+            const { tabla } = T.iniciar({
                 tabla: '#tablaDistritos', formulario: '#formularioDistrito', modal: '#modalDistrito',
                 botonNuevo: '#btnNuevoDistrito', campoId: 'distrito_id', modulo: 'zonas-ubigeo',
                 ruta: @json(route('panel.zonas.distritos.index')),
@@ -103,34 +88,21 @@
                 orden: [[0, 'asc']],
                 columnas: [
                     { data: 'nombre', render: DataTable.render.text(), className: 'fw-bold' },
-                    { data: 'codigo', render: (valor, tipo) => tipo === 'display'
-                        ? `<span class="etiqueta etiqueta-azul">${DataTable.render.text().display(valor)}</span>` : valor },
+                    { data: 'codigo', render: DataTable.render.text() },
                     { data: 'provincia', render: DataTable.render.text() },
                     { data: 'departamento', render: DataTable.render.text() },
-                    { data: null, render: T.acciones(false, true, 'zonas-ubigeo'), orderable: false, searchable: false },
+                    { data: 'creacion', render: T.fecha, className: 'text-nowrap' },
+                    { data: 'actualizacion', render: T.fecha, className: 'text-nowrap' },
+                    { data: null, render: T.acciones(false, false, 'zonas-ubigeo'), orderable: false, searchable: false },
                 ],
-                // Al abrir, el departamento ya trae su valor: las provincias se filtran dejando la elegida
-                alAbrir: () => filtrarProvincias(selectProvincia, selectDepartamento.value),
-                alRestaurar: () => filtrarProvincias(selectProvincia, selectDepartamento.value),
-                alAccion: (accion, fila) => {
-                    if (accion !== 'ver') return;
-                    const ventana = document.getElementById('modalDistritoVer');
-                    llenarCampos(ventana, fila);
-                    bootstrap.Modal.getOrCreateInstance(ventana).show();
-                },
+                alAbrir: provinciaDelModal,
+                alRestaurar: provinciaDelModal,
             });
 
-            selectDepartamento.addEventListener('change', () => filtrarProvincias(selectProvincia, selectDepartamento.value));
-
-            ui.tabla.search.fixed('geografia', (_texto, fila) =>
+            tabla.search.fixed('ubicacion', (_texto, fila) =>
                 (!filtroDepartamento.value || String(fila.departamento_id) === filtroDepartamento.value)
                 && (!filtroProvincia.value || String(fila.provincia_id) === filtroProvincia.value));
-            filtroDepartamento.addEventListener('change', () => {
-                filtrarProvincias(filtroProvincia, filtroDepartamento.value, false);
-                ui.tabla.draw();
-            });
-            filtroProvincia.addEventListener('change', () => ui.tabla.draw());
-            ui.tabla.draw();
+            window.tablaDistritos = tabla;
         })();
     </script>
 @endpush

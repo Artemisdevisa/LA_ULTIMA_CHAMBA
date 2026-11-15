@@ -4,16 +4,17 @@
 @section('greeting', 'Departamentos')
 @section('role', 'Gestión de departamentos')
 
-@push('estilos')
-    @include('panel.zonas._estilos')
-@endpush
-
+{{-- Tabla con DataTables: la lógica común (cargar, crear, editar, eliminar) está en panel._datatables --}}
 @include('panel._datatables')
 
 @section('content')
     <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
-        <a href="{{ route('panel.zonas.index') }}" class="btn btn-outline-neutro"><i class="bi bi-arrow-left me-1"></i> Volver</a>
-        <button type="button" class="btn btn-verde" id="btnNuevoDepartamento"><i class="bi bi-plus-lg me-1"></i> Nuevo Departamento</button>
+        <a href="{{ route('panel.zonas.index') }}" class="btn btn-outline-neutro">
+            <i class="bi bi-arrow-left me-1"></i> Volver
+        </a>
+        <button type="button" class="btn btn-verde" id="btnNuevoDepartamento">
+            <i class="bi bi-plus-lg me-1"></i> Nuevo Departamento
+        </button>
     </div>
 
     <div class="tarjeta shadow-sm p-3 p-md-4">
@@ -24,6 +25,8 @@
                         <th scope="col">Nombre</th>
                         <th scope="col">Código</th>
                         <th scope="col">Provincias</th>
+                        <th scope="col">Creación</th>
+                        <th scope="col">Actualización</th>
                         <th scope="col">Acciones</th>
                     </tr>
                 </thead>
@@ -33,16 +36,6 @@
     </div>
 
     @include('panel.zonas.departamentos._Modal')
-
-    <x-modal-detalle id="modalDepartamentoVer" titulo="Detalle del departamento">
-        <div class="row g-3">
-            <x-detalle-campo etiqueta="Nombre" campo="nombre" />
-            <x-detalle-campo etiqueta="Código" campo="codigo" />
-            <x-detalle-campo etiqueta="Provincias" campo="provincias" />
-            <x-detalle-campo etiqueta="Creado el" campo="creado" />
-            <x-detalle-campo etiqueta="Actualizado el" campo="actualizado" />
-        </div>
-    </x-modal-detalle>
 @endsection
 
 @push('scripts')
@@ -59,17 +52,12 @@
                 orden: [[0, 'asc']],
                 columnas: [
                     { data: 'nombre', render: DataTable.render.text(), className: 'fw-bold' },
-                    { data: 'codigo', render: (valor, tipo) => tipo === 'display'
-                        ? `<span class="etiqueta etiqueta-azul">${DataTable.render.text().display(valor)}</span>` : valor },
+                    { data: 'codigo', render: DataTable.render.text() },
                     { data: 'provincias_count' },
-                    { data: null, render: T.acciones(false, true, 'zonas-ubigeo'), orderable: false, searchable: false },
+                    { data: 'creacion', render: T.fecha, className: 'text-nowrap' },
+                    { data: 'actualizacion', render: T.fecha, className: 'text-nowrap' },
+                    { data: null, render: T.acciones(false, false, 'zonas-ubigeo'), orderable: false, searchable: false },
                 ],
-                alAccion: (accion, fila) => {
-                    if (accion !== 'ver') return;
-                    const ventana = document.getElementById('modalDepartamentoVer');
-                    llenarCampos(ventana, fila);
-                    bootstrap.Modal.getOrCreateInstance(ventana).show();
-                },
             });
         })();
     </script>
