@@ -16,15 +16,7 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        if (! $guard->attempt($credenciales, $request->boolean('remember'))) {
-            return back()->withErrors(['email' => 'Correo o contraseña incorrectos.'])->onlyInput('email');
-        }
-
-        if (! $guard->user()->activo) {
-            $guard->logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-
+        if (! $guard->attempt([...$credenciales, 'activo' => true], $request->boolean('remember'))) {
             return back()->withErrors(['email' => 'Correo o contraseña incorrectos.'])->onlyInput('email');
         }
 
