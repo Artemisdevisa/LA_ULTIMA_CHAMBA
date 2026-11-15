@@ -577,6 +577,27 @@
             padding: .3rem .65rem;
         }
 
+        /* Los selects (Mostrar N registros, Estado) dejan a la derecha el lugar de la flecha;
+           sin esto la flecha de Bootstrap queda encima del número. */
+        .dt-container .dt-length select,
+        .dt-container .filtro-estado select {
+            min-width: 4.5rem;
+            padding-right: 2rem;
+            background-position: right .6rem center;
+            cursor: pointer;
+        }
+
+        .dt-container .dt-length label,
+        .dt-container .filtro-estado label {
+            display: inline-flex;
+            align-items: center;
+            gap: .5rem;
+            color: var(--color-muted);
+            font-size: .875rem;
+        }
+
+        .dt-container .dt-length select:focus,
+        .dt-container .filtro-estado select:focus,
         .dt-container .dt-search input:focus {
             outline: none;
             border-color: var(--color-primary);

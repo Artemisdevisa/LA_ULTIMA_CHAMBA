@@ -1,1 +1,0 @@
-@include('panel.zonas.Mapa')
