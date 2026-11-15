@@ -128,21 +128,18 @@
                             </span>
                             <span class="badge bg-light text-dark border small" id="zonaContadorPuntos">0 puntos</span>
                         </div>
-                        <div class="table-responsive border rounded" style="max-height: 200px; overflow-y: auto;">
-                            <table class="table table-sm table-hover align-middle mb-0 text-center" style="font-size: .8rem;">
-                                <thead class="table-light sticky-top">
+                        {{-- DataTable (5 puntos por página): la llena el JS del listado cada vez que cambian los puntos --}}
+                        <div class="table-responsive border rounded p-2">
+                            <table id="zonaTablaCoordenadas" class="table table-sm table-hover align-middle mb-0 text-center w-100" style="font-size: .8rem;">
+                                <thead>
                                     <tr>
-                                        <th style="width: 45px;">#</th>
+                                        <th>#</th>
                                         <th>Latitud</th>
                                         <th>Longitud</th>
-                                        <th style="width: 55px;">Quitar</th>
+                                        <th>Quitar</th>
                                     </tr>
                                 </thead>
-                                <tbody id="zonaTablaPuntos">
-                                    <tr>
-                                        <td colspan="4" class="text-muted py-2 small">Aún no hay puntos trazados.</td>
-                                    </tr>
-                                </tbody>
+                                <tbody></tbody>
                             </table>
                         </div>
                         <div class="form-text small">Puedes quitar puntos específicos de la lista antes de guardar la zona.</div>

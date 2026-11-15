@@ -169,8 +169,8 @@
 
                             <div class="border rounded p-2">
                                 <h6 class="small fw-bold text-dark mb-2">Vértices del Polígono</h6>
-                                <div class="table-responsive" style="max-height: 180px; overflow-y: auto;">
-                                    <table class="table table-sm table-striped mb-0 text-center" style="font-size: .75rem;">
+                                <div class="table-responsive">
+                                    <table id="detZonaTablaVertices" class="table table-sm table-striped mb-0 text-center w-100" style="font-size: .75rem;">
                                         <thead>
                                             <tr>
                                                 <th>#</th>
@@ -178,7 +178,7 @@
                                                 <th>Longitud</th>
                                             </tr>
                                         </thead>
-                                        <tbody id="detZonaTablaPuntos"></tbody>
+                                        <tbody></tbody>
                                     </table>
                                 </div>
                             </div>
@@ -218,7 +218,6 @@
                 const botonAgregar = document.getElementById('zonaBtnAgregar');
                 const botonDeshacer = document.getElementById('zonaBtnDeshacer');
                 const botonLimpiar = document.getElementById('zonaBtnLimpiar');
-                const tablaPuntosTbody = document.getElementById('zonaTablaPuntos');
                 const contadorPuntos = document.getElementById('zonaContadorPuntos');
 
                 const CENTRO_JLO = [-6.7600, -79.8360];
@@ -266,61 +265,46 @@
                     aviso.classList.toggle('d-none', !texto);
                 }
 
+                /** Tabla de coordenadas del perímetro (DataTable): cada fila es un punto [lat, lng]. */
+                const tablaCoordenadas = new DataTable('#zonaTablaCoordenadas', {
+                    data: [],
+                    pageLength: 5,
+                    pagingType: 'numbers',
+                    lengthChange: false,
+                    searching: false,
+                    ordering: false,
+                    autoWidth: false,
+                    language: { ...TablasPanel.idioma, emptyTable: 'Aún no hay puntos trazados.' },
+                    columns: [
+                        { data: null, type: 'string', className: 'fw-bold', render: (_valor, _tipo, _fila, meta) => meta.row + 1 },
+                        { data: 0, type: 'string', className: 'text-center', render: (valor) => Number(valor).toFixed(6) },
+                        { data: 1, type: 'string', className: 'text-center', render: (valor) => Number(valor).toFixed(6) },
+                        { data: null, className: 'text-center', render: () => '<button type="button" class="btn btn-outline-danger btn-sm py-0 px-1" data-quitar title="Quitar este punto"><i class="bi bi-trash"></i></button>' },
+                    ],
+                });
+
+                /** Vuelve a llenar la tabla con los puntos actuales, sin cambiar de página. */
                 function actualizarTablaCoordenadas() {
-                    if (!tablaPuntosTbody || !contadorPuntos) {
-                        return;
-                    }
-
                     contadorPuntos.textContent = `${puntos.length} ${puntos.length === 1 ? 'punto' : 'puntos'}`;
-                    tablaPuntosTbody.replaceChildren();
-
-                    if (puntos.length === 0) {
-                        const filaVacia = document.createElement('tr');
-                        filaVacia.innerHTML = '<td colspan="4" class="text-muted py-2 small">Aún no hay puntos trazados.</td>';
-                        tablaPuntosTbody.appendChild(filaVacia);
-                        return;
-                    }
-
-                    puntos.forEach(([lat, lng], indice) => {
-                        const fila = document.createElement('tr');
-
-                        const celdaNum = document.createElement('td');
-                        celdaNum.className = 'fw-bold text-dark';
-                        celdaNum.textContent = indice + 1;
-
-                        const celdaLat = document.createElement('td');
-                        celdaLat.textContent = Number(lat).toFixed(6);
-
-                        const celdaLng = document.createElement('td');
-                        celdaLng.textContent = Number(lng).toFixed(6);
-
-                        const celdaAccion = document.createElement('td');
-                        const btnQuitar = document.createElement('button');
-                        btnQuitar.type = 'button';
-                        btnQuitar.className = 'btn btn-outline-danger btn-sm py-0 px-1';
-                        btnQuitar.title = 'Quitar este punto';
-                        btnQuitar.innerHTML = '<i class="bi bi-trash"></i>';
-                        btnQuitar.addEventListener('click', () => {
-                            puntos.splice(indice, 1);
-                            puntosGuardados = puntos.map((p) => [...p]);
-                            dibujar();
-                            escribirCoordenadas();
-                            mostrarArea();
-                            actualizarControles();
-                            actualizarTablaCoordenadas();
-
-                            if (puntos.length < MINIMO_PUNTOS && puntos.length > 0) {
-                                mostrarAviso(`Marca al menos ${MINIMO_PUNTOS} puntos para formar un perímetro.`);
-                            } else {
-                                mostrarAviso('');
-                            }
-                        });
-                        celdaAccion.appendChild(btnQuitar);
-
-                        fila.append(celdaNum, celdaLat, celdaLng, celdaAccion);
-                        tablaPuntosTbody.appendChild(fila);
-                    });
+                    tablaCoordenadas.clear().rows.add(puntos).draw(false);
                 }
+
+                // Quitar un punto desde la tabla: el número de fila es su posición en "puntos"
+                document.getElementById('zonaTablaCoordenadas').addEventListener('click', (evento) => {
+                    const boton = evento.target.closest('[data-quitar]');
+                    if (!boton) return;
+
+                    puntos.splice(tablaCoordenadas.row(boton.closest('tr')).index(), 1);
+                    puntosGuardados = puntos.map((p) => [...p]);
+                    dibujar();
+                    escribirCoordenadas();
+                    mostrarArea();
+                    actualizarControles();
+                    actualizarTablaCoordenadas();
+                    mostrarAviso(puntos.length > 0 && puntos.length < MINIMO_PUNTOS
+                        ? `Marca al menos ${MINIMO_PUNTOS} puntos para formar un perímetro.`
+                        : '');
+                });
 
                 /** Figura (polígono o línea) que se está dibujando: se actualiza en vivo al arrastrar un punto. */
                 let figuraPerimetro = null;
@@ -691,13 +675,29 @@
                 const detEstado = document.getElementById('detZonaEstado');
                 const detCantidadPuntos = document.getElementById('detZonaCantidadPuntos');
                 const detDescripcion = document.getElementById('detZonaDescripcion');
-                const tablaPuntos = document.getElementById('detZonaTablaPuntos');
                 const tituloModal = document.getElementById('detalleZonaTitulo');
 
                 const CENTRO_JLO = [-6.7600, -79.8360];
                 let mapa = null;
                 let capaPoligono = null;
                 let zonaActual = null;
+
+                /** Vértices del polígono (DataTable de solo lectura): cada fila es un punto [lat, lng]. */
+                const tablaVertices = new DataTable('#detZonaTablaVertices', {
+                    data: [],
+                    pageLength: 5,
+                    pagingType: 'numbers',
+                    lengthChange: false,
+                    searching: false,
+                    ordering: false,
+                    autoWidth: false,
+                    language: { ...TablasPanel.idioma, emptyTable: 'Sin coordenadas.' },
+                    columns: [
+                        { data: null, type: 'string', className: 'fw-bold', render: (_valor, _tipo, _fila, meta) => meta.row + 1 },
+                        { data: 0, type: 'string', className: 'text-center', render: (valor) => Number(valor).toFixed(6) },
+                        { data: 1, type: 'string', className: 'text-center', render: (valor) => Number(valor).toFixed(6) },
+                    ],
+                });
 
                 function iniciarMapa() {
                     if (mapa) return;
@@ -724,19 +724,7 @@
                     detCantidadPuntos.textContent = `${zonaActual.puntos.length} puntos registrados`;
                     detDescripcion.textContent = zonaActual.descripcion || 'Sin descripción';
 
-                    // Llenar tabla de vértices
-                    tablaPuntos.replaceChildren();
-                    if (zonaActual.puntos.length === 0) {
-                        const tr = document.createElement('tr');
-                        tr.innerHTML = '<td colspan="3" class="text-muted py-2">Sin coordenadas</td>';
-                        tablaPuntos.appendChild(tr);
-                    } else {
-                        zonaActual.puntos.forEach((p, idx) => {
-                            const tr = document.createElement('tr');
-                            tr.innerHTML = `<td class="fw-bold">${idx + 1}</td><td>${Number(p[0]).toFixed(6)}</td><td>${Number(p[1]).toFixed(6)}</td>`;
-                            tablaPuntos.appendChild(tr);
-                        });
-                    }
+                    tablaVertices.clear().rows.add(zonaActual.puntos).draw();
 
                     bootstrap.Modal.getOrCreateInstance(modalDetalle).show();
                 };
