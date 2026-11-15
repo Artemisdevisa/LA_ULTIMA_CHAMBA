@@ -623,7 +623,7 @@
                         { data: null, render: T.acciones(false, true, 'zonas-servicio'), orderable: false, searchable: false },
                     ],
                     alCargar: (datos) => {
-                        perimetrosExistentes = datos.perimetros ?? [];
+                        perimetrosExistentes = datos.data;
                         totalZonas.textContent = `${datos.data.length} ${datos.data.length === 1 ? 'zona registrada' : 'zonas registradas'}`;
                     },
                     // El componente rellena los campos; el mapa y la ubicación se arman al mostrarse el modal

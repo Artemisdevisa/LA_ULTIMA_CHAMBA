@@ -27,24 +27,21 @@ class ZonaController extends Controller
 
     /**
      * Listado para DataTables: la página carga vacía y la tabla pide los datos en JSON
-     * (con los perímetros de todas las zonas, que el mapa del modal pinta como referencia).
+     * (cada fila trae sus "puntos", que el mapa del modal también usa para pintar las demás zonas).
      */
     public function index(Request $request): View|JsonResponse
     {
         if ($request->expectsJson()) {
-            $zonas = Zona::with(['distrito.provincia.departamento', 'coordenadas' => fn ($query) => $query->orderBy('orden_punto')])
+            $zonas = Zona::with([
+                'distrito.provincia.departamento',
+                'coordenadas' => fn ($query) => $query->orderBy('orden_punto'),
+            ])
                 ->withCount('coordenadas')
                 ->orderBy('nombre')
                 ->get();
 
-            // "perimetros": las demás zonas que el mapa del modal pinta en gris como referencia
             return response()->json([
                 'data' => $zonas->map(fn (Zona $zona): array => $this->filaParaTabla($zona)),
-                'perimetros' => $zonas->map(fn (Zona $zona): array => [
-                    'id' => $zona->id,
-                    'nombre' => $zona->nombre,
-                    'puntos' => $zona->coordenadas->map(fn ($punto) => [(float) $punto->latitud, (float) $punto->longitud])->all(),
-                ]),
             ]);
         }
 

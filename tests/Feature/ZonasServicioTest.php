@@ -180,8 +180,8 @@ it('la tabla de zonas pide sus filas en JSON, con la ubicación, el perímetro y
         ->assertJsonPath('data.0.nombre', 'Sector Tabla')
         ->assertJsonPath('data.0.coordenadas_count', 1)
         ->assertJsonPath('data.0.distrito_id', $zona->distrito_id)
-        ->assertJsonStructure(['data' => [['departamento_id', 'provincia_id', 'puntos', 'coordenadas' => [['latitud', 'longitud']], 'creado' => ['mostrar', 'ordenar'], 'actualizar_url', 'eliminar_url', 'estado_url']], 'perimetros'])
-        ->assertJsonCount(1, 'perimetros');
+        ->assertJsonStructure(['data' => [['departamento_id', 'provincia_id', 'puntos', 'coordenadas' => [['latitud', 'longitud']], 'creado' => ['mostrar', 'ordenar'], 'actualizar_url', 'eliminar_url', 'estado_url']]])
+        ->assertJsonMissingPath('perimetros');
 });
 
 it('guarda, actualiza y elimina zonas por JSON, y devuelve los errores del perímetro como JSON', function () {
