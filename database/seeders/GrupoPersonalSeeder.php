@@ -30,7 +30,8 @@ class GrupoPersonalSeeder extends Seeder
             [
                 'nombre' => 'Grupo Prueba 2',
                 'turno' => 'Tarde',
-                'zona' => 'Zona Prueba 2',
+                // Otra zona: cada zona la atiende un solo grupo por turno en un mismo día
+                'zona' => 'Zona Prueba 1',
                 'placa' => 'ABC-123',
                 'conductor' => '70000002',
                 'ayudantes' => ['70000005', '70000006'],
