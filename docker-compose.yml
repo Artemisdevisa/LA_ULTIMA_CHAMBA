@@ -1,0 +1,36 @@
+services:
+    db:
+        image: mysql:8.4
+        environment:
+            MYSQL_DATABASE: laravel
+            MYSQL_USER: laravel
+            MYSQL_PASSWORD: laravel
+            MYSQL_ROOT_PASSWORD: root
+        volumes:
+            - db_data:/var/lib/mysql
+
+    app:
+        image: jsus72dev/chamba-app:latest
+        build:
+            context: .
+            target: app
+        environment:
+            DB_CONNECTION: mysql
+            DB_HOST: db
+            DB_PORT: 3306
+            DB_DATABASE: laravel
+            DB_USERNAME: laravel
+            DB_PASSWORD: laravel
+
+    web:
+        image: jsus72dev/chamba-web:latest
+        build:
+            context: .
+            target: web
+        ports:
+            - "8000:80"
+        depends_on:
+            - app
+
+volumes:
+    db_data:
