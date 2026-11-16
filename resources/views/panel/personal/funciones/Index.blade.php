@@ -63,7 +63,6 @@
         (() => {
             const T = TablasPanel;
             const puedeEditar = T.tienePermiso('personal-funciones', 'editar');
-            const puedeEliminar = T.tienePermiso('personal-funciones', 'eliminar');
 
             /** "Panel web, App móvil", "Cuenta sin acceso" o "Sin cuenta". */
             function textoDeAccesos(fila) {
@@ -78,16 +77,6 @@
                 const clase = `estado ${valor ? 'estado-activo' : 'estado-inactivo'}`;
                 if (!puedeEditar || (fila.es_predefinida && valor)) return `<span class="${clase}">${valor ? 'Activo' : 'Inactivo'}</span>`;
                 return `<button type="button" data-accion="cambiar-estado" title="Cambiar estado" class="${clase}">${valor ? 'Activo' : 'Inactivo'}</button>`;
-            }
-
-            /** Eliminar solo aparece si se puede: no es predefinida y nadie tiene la función. */
-            function acciones(_valor, tipo, fila) {
-                if (tipo !== 'display') return '';
-                return `<div class="d-flex gap-2 justify-content-end">
-                    ${T.botonAccion('ver', 'bi-eye', 'Ver detalle', 'btn-outline-oscuro', true)}
-                    ${T.botonAccion('editar', 'bi-pencil', 'Editar', 'btn-outline-neutro', puedeEditar)}
-                    ${T.botonAccion('eliminar', 'bi-trash', 'Eliminar', 'btn-outline-rojo', puedeEliminar && !fila.es_predefinida && fila.personal_count === 0)}
-                </div>`;
             }
 
             /** Al desactivar se pide confirmación: quien tiene la función ya no podrá iniciar sesión. */
@@ -139,7 +128,7 @@
                     { data: 'creacion', render: T.fecha, className: 'text-nowrap' },
                     { data: 'actualizacion', render: T.fecha, className: 'text-nowrap' },
                     { data: 'estado', render: estado },
-                    { data: null, render: acciones, orderable: false, searchable: false },
+                    { data: null, render: T.acciones(false, true, 'personal-funciones'), orderable: false, searchable: false },
                 ],
                 alAbrir: (fila, formulario) => ajustarFormulario(formulario, Boolean(fila?.es_predefinida)),
                 alRestaurar: (formulario) => ajustarFormulario(formulario, false),
