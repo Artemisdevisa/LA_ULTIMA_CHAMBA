@@ -22,7 +22,7 @@ class Vacacion extends Model
 
     public const ESTADO_RECHAZADO = 'rechazado';
 
-    /** Una aprobada que al final no se tomó: devuelve los días al saldo y libera el periodo. */
+    /** Una aprobada que al final no se tomó (retornó el primer día o antes): devuelve los días y libera el periodo. */
     public const ESTADO_ANULADO = 'anulado';
 
     /** @var list<string> */

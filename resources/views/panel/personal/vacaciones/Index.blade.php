@@ -127,8 +127,78 @@
                         ${T.botonAccion('rechazar', 'bi-x-circle', 'Rechazar', 'btn-outline-oscuro', puedeEditar)}
                         ${T.botonAccion('editar', 'bi-pencil', 'Editar', 'btn-outline-neutro', puedeEditar)}
                         ${T.botonAccion('eliminar', 'bi-trash', 'Eliminar', 'btn-outline-rojo', puedeEliminar)}` : ''}
-                    ${fila.se_puede_anular ? T.botonAccion('anular', 'bi-arrow-counterclockwise', 'Anular (devolver los días)', 'btn-outline-neutro', puedeEditar) : ''}
+                    ${fila.se_puede_devolver ? T.botonAccion('devolver', 'bi-arrow-counterclockwise', 'Devolver días (retorna antes)', 'btn-outline-neutro', puedeEditar) : ''}
                 </div>`;
+            }
+
+            const HOY = @json(now()->toDateString());
+            const texto = (valor) => DataTable.render.text().display(String(valor ?? ''));
+            const diasEntre = (desde, hasta) => Math.round((Date.parse(`${hasta}T00:00:00Z`) - Date.parse(`${desde}T00:00:00Z`)) / 86400000);
+
+            /**
+             * La persona vuelve antes: se elige la fecha de retorno (de hoy al último día) y el motivo. Se devuelven
+             * los días desde el retorno hasta el fin; si vuelve el primer día o antes de empezar, se anulan completas.
+             */
+            async function devolverDias(fila) {
+                const porDefecto = fila.fecha_inicio > HOY ? fila.fecha_inicio : HOY;
+
+                const resultado = await Swal.fire({
+                    title: 'Devolver días de vacaciones',
+                    html: `<div class="text-start">
+                        <p class="small mb-3"><strong>${texto(fila.personal)}</strong><br>${texto(fila.periodo)} · ${fila.programados} días</p>
+                        <label class="form-label small mb-1" for="devolverRetorno">Fecha en que vuelve a trabajar</label>
+                        <input type="date" id="devolverRetorno" class="form-control mb-1" min="${HOY}" max="${fila.fecha_fin}" value="${porDefecto}">
+                        <div class="small fw-semibold mb-3" id="devolverResumen"></div>
+                        <label class="form-label small mb-1" for="devolverMotivo">Motivo</label>
+                        <input type="text" id="devolverMotivo" class="form-control" maxlength="200" placeholder="Ej.: lo llamaron por falta de personal">
+                    </div>`,
+                    icon: 'question', showCancelButton: true,
+                    confirmButtonText: 'Devolver días', cancelButtonText: 'Cancelar', confirmButtonColor: '#16A34A',
+                    didOpen: () => {
+                        const retorno = document.getElementById('devolverRetorno');
+                        const resumen = document.getElementById('devolverResumen');
+                        const actualizar = () => {
+                            if (!retorno.value || retorno.value < HOY || retorno.value > fila.fecha_fin) {
+                                resumen.textContent = `Elige una fecha entre hoy y el ${formatoFecha(fila.fecha_fin)}.`;
+                            } else if (retorno.value <= fila.fecha_inicio) {
+                                resumen.textContent = `No llega a tomarlas: se anulan completas y vuelven los ${fila.programados} días.`;
+                            } else {
+                                const devueltos = diasEntre(retorno.value, fila.fecha_fin) + 1;
+                                resumen.textContent = `Se devuelven ${devueltos} días · quedan ${fila.programados - devueltos} tomados (hasta el día anterior al retorno).`;
+                            }
+                        };
+                        retorno.addEventListener('input', actualizar);
+                        actualizar();
+                    },
+                    preConfirm: () => {
+                        const retorno = document.getElementById('devolverRetorno').value;
+                        const motivo = document.getElementById('devolverMotivo').value.trim();
+                        if (!retorno || retorno < HOY || retorno > fila.fecha_fin) {
+                            Swal.showValidationMessage(`La fecha de retorno debe estar entre hoy y el ${formatoFecha(fila.fecha_fin)}.`);
+                            return false;
+                        }
+                        if (motivo.length < 3) {
+                            Swal.showValidationMessage('Indica el motivo (al menos 3 caracteres).');
+                            return false;
+                        }
+                        return { retorno, motivo };
+                    },
+                });
+                if (!resultado.isConfirmed) return;
+
+                // PATCH con datos: se envía como POST con _method (PHP no lee el cuerpo de un PATCH con FormData)
+                const cuerpo = new FormData();
+                cuerpo.append('_method', 'PATCH');
+                cuerpo.append('fecha_retorno', resultado.value.retorno);
+                cuerpo.append('motivo', resultado.value.motivo);
+
+                try {
+                    const datos = await T.pedirJson(fila.devolver_url, { method: 'POST', body: cuerpo });
+                    ui.tabla.ajax.reload(null, false);
+                    Swal.fire({ icon: 'success', title: datos.message, timer: 3000, showConfirmButton: false });
+                } catch (error) {
+                    Swal.fire({ icon: 'error', title: 'No se pudieron devolver los días', text: error.errores ? Object.values(error.errores).flat().join(' ') : error.message });
+                }
             }
 
             const ui = T.iniciar({
@@ -186,12 +256,8 @@
                             text: `La solicitud de ${fila.personal} pasará a estado Rechazado sin descontar días.`,
                             icon: 'warning', confirmButtonText: 'Sí, rechazar', confirmButtonColor: '#DC2626',
                         },
-                        anular: {
-                            url: fila.anular_url, title: '¿Anular vacaciones aprobadas?',
-                            text: `Las vacaciones de ${fila.personal} (${fila.periodo}) pasarán a estado Anulado y sus ${fila.programados} días volverán al saldo del año.`,
-                            icon: 'warning', confirmButtonText: 'Sí, anular', confirmButtonColor: '#DC2626',
-                        },
                     };
+                    if (accion === 'devolver') return devolverDias(fila);
                     const { url, ...opciones } = confirmaciones[accion] ?? {};
                     if (!url) return;
 

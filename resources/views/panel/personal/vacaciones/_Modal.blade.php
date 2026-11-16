@@ -84,7 +84,7 @@
                                 <li>Empiezan desde hoy y terminan dentro del mismo año (máximo {{ \App\Models\Vacacion::MAXIMO_DIAS_POR_ANIO }} días aprobados por año).</li>
                                 <li>No se pueden solicitar vacaciones en fechas que coincidan con otras solicitudes aprobadas o pendientes.</li>
                                 <li>No se aprueban si la persona ya está programada en recorridos de esas fechas: primero hay que reasignarla.</li>
-                                <li>Las pendientes se pueden editar o eliminar; las aprobadas se pueden anular mientras no terminen.</li>
+                                <li>Las pendientes se pueden editar o eliminar. Si la persona vuelve antes de tiempo, a las aprobadas se les devuelven los días no tomados (desde hoy; lo ya disfrutado sigue contando).</li>
                             </ul>
                         </div>
                     </div>

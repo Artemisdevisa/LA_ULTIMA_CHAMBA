@@ -90,8 +90,9 @@ class VacacionController extends Controller
             'periodo' => $vacacion->fecha_inicio
                 ? $vacacion->fecha_inicio->format('d/m/Y').' - '.$vacacion->fecha_fin->format('d/m/Y')
                 : 'Sin fechas',
-            // Una aprobada se puede anular mientras no haya terminado
-            'se_puede_anular' => $vacacion->estado === Vacacion::ESTADO_APROBADO && $vacacion->fecha_fin?->gte(today()),
+            // A una aprobada se le pueden devolver días mientras no haya terminado
+            'se_puede_devolver' => $vacacion->estado === Vacacion::ESTADO_APROBADO && $vacacion->fecha_fin?->gte(today()),
+            'fecha_fin' => $vacacion->fecha_fin?->toDateString(),
             'solicitud' => [
                 'mostrar' => $vacacion->fecha_solicitud->format('d/m/Y'),
                 'ordenar' => $vacacion->fecha_solicitud->getTimestamp(),
@@ -101,7 +102,7 @@ class VacacionController extends Controller
             'eliminar_url' => route('panel.personal.vacaciones.destroy', $vacacion),
             'aprobar_url' => route('panel.personal.vacaciones.aprobar', $vacacion),
             'rechazar_url' => route('panel.personal.vacaciones.rechazar', $vacacion),
-            'anular_url' => route('panel.personal.vacaciones.anular', $vacacion),
+            'devolver_url' => route('panel.personal.vacaciones.devolver', $vacacion),
         ];
     }
 
@@ -196,20 +197,53 @@ class VacacionController extends Controller
     }
 
     /**
-     * Anula unas vacaciones aprobadas que al final no se tomarán: los días vuelven al saldo del año.
-     * Solo si todavía no terminaron.
+     * La persona vuelve a trabajar antes de terminar (o sin llegar a empezar) sus vacaciones aprobadas: se
+     * devuelven al saldo los días desde la fecha de retorno hasta el fin. Lo ya disfrutado sigue contando.
+     * - Retorno el primer día o antes de empezar: se anulan completas y el periodo queda libre.
+     * - Retorno a mitad: se acortan hasta el día anterior al retorno.
+     * La fecha de retorno va de hoy (un día pasado ya se tomó) al último día de vacaciones.
      */
-    public function anular(Request $request, Vacacion $vacacion): RedirectResponse|JsonResponse
+    public function devolverDias(Request $request, Vacacion $vacacion): RedirectResponse|JsonResponse
     {
         $this->exigirEstado($vacacion, Vacacion::ESTADO_APROBADO);
 
         if ($vacacion->fecha_fin->lt(today())) {
-            return $this->responderPanel($request, 'No se puede anular: estas vacaciones ya terminaron.', null, 422);
+            return $this->responderPanel($request, 'Estas vacaciones ya terminaron: no hay días que devolver.', null, 422);
         }
 
-        $vacacion->update(['estado' => Vacacion::ESTADO_ANULADO]);
+        $datos = $request->validate([
+            'fecha_retorno' => ['required', 'date', 'after_or_equal:today', 'before_or_equal:'.$vacacion->fecha_fin->toDateString()],
+            'motivo' => ['required', 'string', 'min:3', 'max:200'],
+        ], [
+            'fecha_retorno.required' => 'Indica la fecha en que vuelve a trabajar.',
+            'fecha_retorno.after_or_equal' => 'La fecha de retorno no puede ser anterior a hoy: los días que ya pasaron se tomaron.',
+            'fecha_retorno.before_or_equal' => 'La fecha de retorno debe ser como máximo el último día de vacaciones ('.$vacacion->fecha_fin->format('d/m/Y').').',
+            'motivo.required' => 'Indica el motivo.',
+            'motivo.min' => 'El motivo debe tener al menos 3 caracteres.',
+            'motivo.max' => 'El motivo no puede pasar de 200 caracteres.',
+        ]);
 
-        return $this->responderPanel($request, 'Vacaciones anuladas: los días vuelven al saldo del año.');
+        $retorno = Carbon::parse($datos['fecha_retorno'])->startOfDay();
+        $diasDevueltos = (int) $retorno->diffInDays($vacacion->fecha_fin) + 1;
+        $anularCompletas = $retorno->lte($vacacion->fecha_inicio);
+        $constancia = ($anularCompletas
+            ? 'Anuladas el '.today()->format('d/m/Y').' (no llegó a tomarlas): se devolvieron '.$vacacion->dias_programados
+            : 'Retornó el '.$retorno->format('d/m/Y').': se devolvieron '.$diasDevueltos).' días. Motivo: '.$datos['motivo'].'.';
+        $notas = trim(($vacacion->notas ? $vacacion->notas."\n" : '').$constancia);
+
+        if ($anularCompletas) {
+            $vacacion->update(['estado' => Vacacion::ESTADO_ANULADO, 'notas' => $notas]);
+
+            return $this->responderPanel($request, "Vacaciones anuladas: los {$vacacion->dias_programados} días vuelven al saldo del año.");
+        }
+
+        $vacacion->update([
+            'fecha_fin' => $retorno->copy()->subDay()->toDateString(),
+            'dias_programados' => $vacacion->dias_programados - $diasDevueltos,
+            'notas' => $notas,
+        ]);
+
+        return $this->responderPanel($request, "Se devolvieron {$diasDevueltos} días al saldo. Las vacaciones quedan del {$vacacion->fecha_inicio->format('d/m/Y')} al {$vacacion->fecha_fin->format('d/m/Y')}.");
     }
 
     public function destroy(Request $request, Vacacion $vacacion): RedirectResponse|JsonResponse
