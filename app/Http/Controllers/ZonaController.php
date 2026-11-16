@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Departamento;
 use App\Models\Distrito;
+use App\Models\Programacion;
 use App\Models\Provincia;
 use App\Models\Zona;
 use Illuminate\Database\Eloquent\Builder;
@@ -277,9 +278,36 @@ class ZonaController extends Controller
 
     /**
      * Invierte el estado de la zona: Activa pasa a Inactiva y viceversa.
+     * No se puede desactivar mientras se trabaje en ella: grupos activos o programaciones
+     * vigentes (no finalizadas y que aún no terminan). Activarla siempre se puede.
      */
     public function cambiarEstado(Request $request, Zona $zona): RedirectResponse|JsonResponse
     {
+        if ($zona->estado) {
+            $grupos = $zona->grupos()->where('activo', true)->pluck('nombre');
+
+            $programacionesVigentes = $zona->programaciones()
+                ->where('estado', '!=', Programacion::ESTADO_FINALIZADA)
+                ->whereDate('fecha_termino', '>=', now()->toDateString())
+                ->count();
+
+            $mensaje = null;
+
+            if ($programacionesVigentes > 0) {
+                $mensaje = "No se puede desactivar: la zona tiene {$programacionesVigentes} programación(es) vigente(s). Finalízalas primero.";
+            } elseif ($grupos->isNotEmpty()) {
+                $mensaje = 'No se puede desactivar: la usan los grupos activos '.$grupos->implode(', ').'. Cambia su zona o desactívalos primero.';
+            }
+
+            if ($mensaje) {
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => $mensaje], 422);
+                }
+
+                return back()->with('error', $mensaje);
+            }
+        }
+
         $zona->update(['estado' => ! $zona->estado]);
 
         if ($request->expectsJson()) {
