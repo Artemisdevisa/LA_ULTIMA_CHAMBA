@@ -540,10 +540,12 @@
                 // Sin orden de columna: queda el del servidor, del grupo más nuevo al más antiguo
                 orden: [],
                 columnas: [
-                    { data: 'nombre', render: texto2, className: 'fw-bold' },
-                    { data: 'turno', render: (valor, tipo, fila) => tipo === 'display'
-                        ? `<span class="etiqueta etiqueta-azul">${texto2.display(valor)} <small>(${fila.turno_horario})</small></span>` : valor },
-                    { data: 'zona', render: texto2 },
+                    { data: 'nombre', render: texto2, className: 'fw-bold text-nowrap' },
+                    // Etiqueta con el nombre del turno y, debajo, el horario: sin partirse en dos líneas
+                    { data: 'turno', className: 'text-nowrap', render: (valor, tipo, fila) => tipo === 'display'
+                        ? `<span class="etiqueta etiqueta-azul"><i class="bi bi-clock me-1"></i>${texto2.display(valor)}</span>
+                           <div class="small texto-suave mt-1">${texto2.display(fila.turno_horario.replace('-', ' - '))}</div>` : valor },
+                    { data: 'zona', render: texto2, className: 'text-nowrap' },
                     { data: 'vehiculo', render: texto2 },
                     { data: 'conductor', render: (valor, tipo) => tipo === 'display'
                         ? `<i class="bi bi-person-badge text-success me-1"></i>${texto2.display(valor)}` : valor },
