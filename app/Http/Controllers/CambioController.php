@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Feriado;
 use App\Models\HistorialProgramacion;
 use App\Models\MotivoCambio;
 use App\Models\Personal;
 use App\Models\Programacion;
+use App\Models\Recorrido;
 use App\Models\Turno;
+use App\Models\Vacacion;
 use App\Models\Vehiculo;
 use App\Models\Zona;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
@@ -225,7 +229,17 @@ class CambioController extends Controller
             $destinoTexto = Personal::find($recursoDestinoId)?->nombre_completo ?? ('Personal #'.$recursoDestinoId);
         }
 
-        $totalAfectadas = $query->count();
+        $programaciones = $query->with(['zona', 'turno'])->get();
+        $totalAfectadas = $programaciones->count();
+
+        if ($tipoCambio === 'conductor') {
+            $problemas = $this->problemasDelConductorNuevo($recursoDestinoId, $programaciones);
+
+            if ($problemas !== []) {
+                return response()->json(['success' => false, 'errores' => $problemas], 422);
+            }
+        }
+
         $zonaTexto = $zonaId ? (Zona::find($zonaId)?->nombre ?? 'Zona #'.$zonaId) : 'Todas las zonas';
 
         return response()->json([
@@ -299,6 +313,15 @@ class CambioController extends Controller
             ], 422);
         }
 
+        // Se repite aquí la revisión de la vista previa: entre una y otra pudo cambiar algo (p. ej. se aprobaron vacaciones)
+        if ($tipoCambio === 'conductor') {
+            $problemas = $this->problemasDelConductorNuevo($recursoDestinoId, $programaciones);
+
+            if ($problemas !== []) {
+                return response()->json(['success' => false, 'errores' => $problemas], 422);
+            }
+        }
+
         $totalModificadas = 0;
 
         DB::transaction(function () use ($programaciones, $tipoCambio, $recursoDestinoId, $motivo, $descripcion, &$totalModificadas) {
@@ -336,5 +359,85 @@ class CambioController extends Controller
             'afectadas' => $totalModificadas,
             'message' => "Cambio masivo ejecutado con éxito. Se actualizaron {$totalModificadas} programación(es).",
         ]);
+    }
+
+    /**
+     * Revisa que el conductor nuevo pueda quedarse con esas programaciones en los días que se van a rehacer
+     * (desde hoy hasta el fin de cada una, sin feriados): activo y con la función de Conductor, con contrato
+     * vigente, sin vacaciones aprobadas y sin otro recorrido en el mismo turno esos días.
+     *
+     * @param  Collection<int, Programacion>  $programaciones
+     * @return list<string>
+     */
+    private function problemasDelConductorNuevo(int $conductorId, Collection $programaciones): array
+    {
+        $conductor = Personal::with(['funcion', 'vacaciones' => fn ($consulta) => $consulta->aprobadas()])->find($conductorId);
+
+        if (! $conductor || ! $conductor->activo || $conductor->funcion?->nombre !== 'Conductor') {
+            return ['El nuevo conductor debe estar activo y tener la función de Conductor.'];
+        }
+
+        $problemas = [];
+        $hoy = today()->toDateString();
+
+        foreach ($programaciones as $programacion) {
+            $desde = max($hoy, $programacion->fecha_inicio->toDateString());
+            $hasta = $programacion->fecha_termino->toDateString();
+
+            if ($desde > $hasta) {
+                continue;
+            }
+
+            $feriados = Feriado::activosEntre($desde, $hasta)->map(fn (Feriado $feriado) => $feriado->fecha->toDateString())->all();
+            $fechas = array_values(array_diff(Programacion::fechasDeRecoleccion($desde, $hasta, (array) $programacion->dias_semana), $feriados));
+
+            if ($fechas === []) {
+                continue;
+            }
+
+            $cual = 'la programación de '.($programacion->zona?->nombre ?? 'zona #'.$programacion->zona_id).' ('.($programacion->turno?->nombre ?? 'turno').')';
+
+            $enVacaciones = array_filter($fechas, fn (string $fecha) => $conductor->vacaciones->contains(
+                fn (Vacacion $vacacion) => $vacacion->fecha_inicio->toDateString() <= $fecha && $vacacion->fecha_fin->toDateString() >= $fecha
+            ));
+
+            if ($enVacaciones !== []) {
+                $problemas[] = "{$conductor->nombre_legible} tiene vacaciones aprobadas en días de {$cual}: {$this->textoDeFechas($enVacaciones)}.";
+            }
+
+            if (! Personal::whereKey($conductorId)->conContratoVigente($fechas[0], end($fechas))->exists()) {
+                $problemas[] = "{$conductor->nombre_legible} no tiene un contrato vigente que cubra {$cual} ({$this->textoDeFechas([$fechas[0], end($fechas)])}).";
+            }
+
+            $ocupado = Recorrido::where('estado', 'pendiente')
+                ->whereIn('fecha_ejecucion', $fechas)
+                ->where('programacion_id', '!=', $programacion->id)
+                ->whereHas('programacion', fn ($consulta) => $consulta->where('turno_id', $programacion->turno_id))
+                ->where(fn ($consulta) => $consulta->where('conductor_id', $conductorId)
+                    ->orWhereHas('ayudantes', fn ($ayudantes) => $ayudantes->whereKey($conductorId)))
+                ->orderBy('fecha_ejecucion')
+                ->get()
+                ->map(fn (Recorrido $recorrido) => $recorrido->fecha_ejecucion->toDateString())
+                ->all();
+
+            if ($ocupado !== []) {
+                $problemas[] = "{$conductor->nombre_legible} ya está en otro recorrido del mismo turno que {$cual}: {$this->textoDeFechas($ocupado)}.";
+            }
+        }
+
+        return array_values(array_unique($problemas));
+    }
+
+    /**
+     * Hasta 5 fechas en d/m/Y y "…" si hay más.
+     *
+     * @param  array<int, string>  $fechas
+     */
+    private function textoDeFechas(array $fechas): string
+    {
+        $fechas = array_values($fechas);
+        $texto = collect($fechas)->take(5)->map(fn (string $fecha) => date('d/m/Y', strtotime($fecha)))->implode(', ');
+
+        return count($fechas) > 5 ? $texto.'…' : $texto;
     }
 }
