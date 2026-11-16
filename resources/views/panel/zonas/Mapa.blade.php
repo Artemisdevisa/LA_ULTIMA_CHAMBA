@@ -2,7 +2,7 @@
 
 @section('title', 'Explorador de Zonas Geográficas - Mapa de Zonas - RECOLECTA')
 @section('greeting', 'Explorador de Zonas Geográficas')
-@section('role', 'Mapa de Zonas y cobertura del servicio · ' . count($perimetros) . ' ' . (count($perimetros) === 1 ? 'zona registrada' : 'zonas registradas'))
+@section('role', 'Mapa de Zonas y cobertura del servicio · ' . $totalZonas . ' ' . ($totalZonas === 1 ? 'zona registrada' : 'zonas registradas'))
 
 @push('estilos')
     <link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
@@ -11,6 +11,11 @@
             height: 72vh;
             min-height: 480px;
             z-index: 0;
+        }
+
+        /* Sin el recuadro negro que Chrome dibuja al hacer clic en un polígono */
+        .mapa-zona .leaflet-interactive:focus {
+            outline: none;
         }
     </style>
 @endpush
@@ -207,6 +212,10 @@
                         .bindPopup(crearPopup(zona))
                         .addTo(limites);
 
+                    // Con el popup abierto el tooltip sobra: dice lo mismo y lo tapa
+                    poligono.on('popupopen', () => poligono.getTooltip().setOpacity(0));
+                    poligono.on('popupclose', () => poligono.getTooltip().setOpacity(0.9));
+
                     const item = document.createElement('button');
                     item.type = 'button';
                     item.className = 'list-group-item list-group-item-action d-flex align-items-center gap-2 py-1 px-2';
@@ -260,7 +269,7 @@
                     renderizarPoligonos(data.perimetros);
                     actualizarEstadisticas(data);
                 } catch (err) {
-                    console.error('Error cargando zonas:', err);
+                    Swal.fire({ icon: 'error', title: 'No se pudo completar la operación', text: 'No se pudieron cargar las zonas. Inténtalo de nuevo.' });
                 }
             }
 

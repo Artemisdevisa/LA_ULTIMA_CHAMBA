@@ -168,6 +168,7 @@ class ZonaController extends Controller
 
         return view('panel.zonas.Mapa', [
             'perimetros' => $perimetros,
+            'totalZonas' => Zona::count(),
             'departamentos' => Departamento::orderBy('nombre')->get(['id', 'nombre']),
             'provincias' => Provincia::orderBy('nombre')->get(['id', 'nombre', 'departamento_id']),
             'distritos' => Distrito::orderBy('nombre')->get(['id', 'nombre', 'provincia_id']),
