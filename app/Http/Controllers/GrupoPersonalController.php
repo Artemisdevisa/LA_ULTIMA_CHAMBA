@@ -67,6 +67,13 @@ class GrupoPersonalController extends Controller
             'conductor' => $this->nombreConAviso($grupo->conductor),
             'ayudantes_nombres' => $grupo->ayudantes->map(fn (Personal $ayudante) => $this->nombreConAviso($ayudante))->all(),
             'dias_texto' => implode(' ', (array) $grupo->dias_semana),
+            // Para el detalle del botón "ojo"
+            'turno_texto' => $grupo->turno->nombre.' ('.substr($grupo->turno->hora_inicio, 0, 5).' - '.substr($grupo->turno->hora_fin, 0, 5).')',
+            'dias_detalle' => implode(', ', (array) $grupo->dias_semana),
+            'estado_texto' => $grupo->activo ? 'Activo' : 'Inactivo',
+            'creado_texto' => $grupo->created_at?->format('d/m/Y H:i') ?? '—',
+            'ayudantes_lista' => $grupo->ayudantes->map(fn (Personal $ayudante) => ['nombre' => $this->nombreConAviso($ayudante), 'dni' => $ayudante->dni])->all(),
+            'conductor_dni' => $grupo->conductor->dni,
             'estado' => (bool) $grupo->activo,
             'creado' => [
                 'mostrar' => ($grupo->created_at?->format('d/m/Y') ?? '—').' '.($grupo->created_at?->format('H:i') ?? ''),

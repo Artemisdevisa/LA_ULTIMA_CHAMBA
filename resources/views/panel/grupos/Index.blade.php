@@ -36,11 +36,9 @@
                         <th scope="col">Turno</th>
                         <th scope="col">Zona</th>
                         <th scope="col">Vehículo</th>
-                        <th scope="col">Días</th>
                         <th scope="col">Conductor</th>
                         <th scope="col">Ayudantes</th>
                         <th scope="col">Estado</th>
-                        <th scope="col">Creado</th>
                         <th scope="col">Acciones</th>
                     </tr>
                 </thead>
@@ -50,6 +48,30 @@
     </div>
 
     @include('panel.grupos._Modal')
+
+    {{-- ============ MODAL VER DETALLE (botón del ojo) ============ --}}
+    <x-modal-detalle id="modalGrupoVer" titulo="Detalle del grupo de personal" tamano="modal-lg">
+        <div class="row g-3">
+            <x-detalle-campo etiqueta="Grupo" campo="nombre" />
+            <x-detalle-campo etiqueta="Estado" campo="estado_texto" />
+            <x-detalle-campo etiqueta="Turno" campo="turno_texto" />
+            <x-detalle-campo etiqueta="Días de trabajo" campo="dias_detalle" />
+            <x-detalle-campo etiqueta="Zona" campo="zona" />
+            <x-detalle-campo etiqueta="Vehículo" campo="vehiculo" />
+            <x-detalle-campo etiqueta="Conductor" campo="conductor" />
+            <x-detalle-campo etiqueta="DNI del conductor" campo="conductor_dni" />
+            <div class="col-12">
+                <div class="text-uppercase texto-suave fw-semibold mb-1" style="font-size: .7rem; letter-spacing: .04em;">Ayudantes</div>
+                <ul class="list-unstyled mb-0" data-lista="ayudantes_lista">
+                    <template>
+                        <li class="fw-semibold"><i class="bi bi-person me-1"></i><span data-campo="nombre"></span> <span class="texto-suave fw-normal small">· DNI <span data-campo="dni"></span></span></li>
+                    </template>
+                </ul>
+                <div class="texto-suave small d-none" data-vacio="ayudantes_lista">Sin ayudantes.</div>
+            </div>
+            <x-detalle-campo etiqueta="Creado" campo="creado_texto" />
+        </div>
+    </x-modal-detalle>
 
     {{-- ============ MODAL HISTORIAL DE CAMBIOS ============ --}}
     <div class="modal fade" id="modalHistorial" tabindex="-1" aria-hidden="true">
@@ -503,6 +525,7 @@
             const T = TablasPanel;
             const texto2 = DataTable.render.text();
             const acciones = (_valor, tipo) => tipo === 'display' ? `<div class="d-flex gap-2 justify-content-end">
+                ${T.botonAccion('ver', 'bi-eye', 'Ver detalle', 'btn-outline-oscuro', true)}
                 <button type="button" data-accion="historial" class="btn btn-sm btn-outline-oscuro" title="Ver historial de cambios" aria-label="Ver historial"><i class="bi bi-clock-history"></i></button>
                 ${T.botonAccion('editar', 'bi-pencil', 'Editar', 'btn-outline-neutro', T.tienePermiso('grupos-personal', 'editar'))}
                 ${T.botonAccion('eliminar', 'bi-trash', 'Eliminar', 'btn-outline-rojo', T.tienePermiso('grupos-personal', 'eliminar'))}
@@ -514,29 +537,32 @@
                 ruta: @json(route('panel.grupos-personal.index')),
                 tituloNuevo: 'Nuevo Grupo de Personal', tituloEditar: 'Editar Grupo de Personal', tituloEliminar: '¿Eliminar grupo?',
                 erroresIniciales: @json($errors->all()),
-                orden: [[8, 'desc']],
+                // Sin orden de columna: queda el del servidor, del grupo más nuevo al más antiguo
+                orden: [],
                 columnas: [
                     { data: 'nombre', render: texto2, className: 'fw-bold' },
                     { data: 'turno', render: (valor, tipo, fila) => tipo === 'display'
                         ? `<span class="etiqueta etiqueta-azul">${texto2.display(valor)} <small>(${fila.turno_horario})</small></span>` : valor },
                     { data: 'zona', render: texto2 },
                     { data: 'vehiculo', render: texto2 },
-                    { data: 'dias_semana', render: (valor, tipo, fila) => tipo === 'display'
-                        ? valor.map((dia) => `<span class="badge bg-light text-dark border">${dia.slice(0, 3)}</span>`).join(' ') : fila.dias_texto },
                     { data: 'conductor', render: (valor, tipo) => tipo === 'display'
-                        ? `<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle fs-6 fw-semibold text-start text-wrap"><i class="bi bi-person-badge me-1"></i>${texto2.display(valor)}</span>` : valor },
-                    { data: 'ayudantes_nombres', render: (valor, tipo) => {
-                        if (tipo !== 'display') return valor.join(' ');
-                        const detalle = valor.map((nombre) => `<span class="badge bg-light text-dark border fw-normal text-start text-wrap"><i class="bi bi-person me-1"></i>${texto2.display(nombre)}</span>`).join('');
-                        return `<div class="small texto-suave mb-1">${valor.length} ${valor.length === 1 ? 'ayudante' : 'ayudantes'}</div><div class="d-flex flex-column align-items-start gap-1">${detalle}</div>`;
-                    } },
+                        ? `<i class="bi bi-person-badge text-success me-1"></i>${texto2.display(valor)}` : valor },
+                    // Solo cuántos son; los nombres, al pasar el mouse o en el detalle (ojo)
+                    { data: 'ayudantes_nombres', render: (valor, tipo) => tipo === 'display'
+                        ? `<span class="badge bg-light text-dark border fw-normal" title="${texto2.display(valor.join(', '))}"><i class="bi bi-people me-1"></i>${valor.length} ${valor.length === 1 ? 'ayudante' : 'ayudantes'}</span>`
+                        : valor.join(' ') },
                     { data: 'estado', render: T.estado },
-                    { data: 'creado', render: T.fecha, className: 'small text-nowrap' },
                     { data: null, render: acciones, orderable: false, searchable: false },
                 ],
                 alAbrir: (fila) => alAbrirGrupo(fila),
                 alRestaurar: () => mostrarSeccionMotivo(),
                 alAccion: (accion, fila) => {
+                    if (accion === 'ver') {
+                        const ventana = document.getElementById('modalGrupoVer');
+                        llenarCampos(ventana, fila);
+                        llenarListas(ventana, fila);
+                        bootstrap.Modal.getOrCreateInstance(ventana).show();
+                    }
                     if (accion === 'historial') window.mostrarHistorialGrupo(fila);
                 },
             });
