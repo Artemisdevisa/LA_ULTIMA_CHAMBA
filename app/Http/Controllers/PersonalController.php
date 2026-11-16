@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\ValidaCampos;
 use App\Models\Funcion;
 use App\Models\GrupoPersonal;
 use App\Models\Personal;
+use App\Models\Recorrido;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -115,16 +116,26 @@ class PersonalController extends Controller
 
     public function destroy(Request $request, Personal $personal): RedirectResponse|JsonResponse
     {
+        // No se elimina mientras tenga días de recolección sin completar (hoy o después, o uno en curso)
+        $diasSinCompletar = Recorrido::whereIn('estado', ['pendiente', 'en_curso'])
+            ->where(fn ($consulta) => $consulta->where('estado', 'en_curso')->orWhereDate('fecha_ejecucion', '>=', today()))
+            ->where(fn ($consulta) => $consulta
+                ->where('conductor_id', $personal->id)
+                ->orWhereHas('ayudantes', fn ($ayudantes) => $ayudantes->whereKey($personal->id)))
+            ->count();
+
+        if ($diasSinCompletar > 0) {
+            return $this->responderPanel($request, "No se puede eliminar: {$personal->nombre_legible} tiene {$diasSinCompletar} día(s) de recolección sin completar. Reemplázalo en Cambios o espera a que se completen.", 'panel.personal.listado.index', 422);
+        }
+
+        if ($aviso = $this->avisoDeGrupos($personal)) {
+            return $this->responderPanel($request, "No se puede eliminar: {$aviso}", 'panel.personal.listado.index', 422);
+        }
+
         // Es un borrado lógico: se puede restaurar, así que conserva la foto.
         $personal->delete();
 
-        $aviso = $this->avisoDeGrupos($personal);
-
-        if ($request->expectsJson()) {
-            return response()->json(['message' => 'Personal eliminado correctamente.', 'aviso' => $aviso]);
-        }
-
-        return $this->responderPanel($request, trim('Personal eliminado correctamente. '.$aviso), 'panel.personal.listado.index');
+        return $this->responderPanel($request, 'Personal eliminado correctamente.', 'panel.personal.listado.index');
     }
 
     public function cambiarEstado(Request $request, Personal $personal): RedirectResponse|JsonResponse
