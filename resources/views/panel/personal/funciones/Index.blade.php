@@ -8,12 +8,17 @@
     @include('panel.personal._estilos')
 @endpush
 
+{{-- Tabla con DataTables: la lógica común (cargar, crear, editar, eliminar) está en panel._datatables --}}
 @include('panel._datatables')
 
 @section('content')
     <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
-        <a href="{{ route('panel.personal.index') }}" class="btn btn-outline-neutro"><i class="bi bi-arrow-left me-1"></i> Volver</a>
-        <button type="button" class="btn btn-verde" id="btnNuevaFuncion"><i class="bi bi-plus-lg me-1"></i> Nueva Función</button>
+        <a href="{{ route('panel.personal.index') }}" class="btn btn-outline-neutro">
+            <i class="bi bi-arrow-left me-1"></i> Volver
+        </a>
+        <button type="button" class="btn btn-verde" id="btnNuevaFuncion">
+            <i class="bi bi-plus-lg me-1"></i> Nueva Función
+        </button>
     </div>
 
     <div class="tarjeta shadow-sm p-3 p-md-4">
@@ -24,6 +29,7 @@
                         <th scope="col">Nombre</th>
                         <th scope="col">Descripción</th>
                         <th scope="col">Tipo</th>
+                        <th scope="col">Accesos</th>
                         <th scope="col">Personal</th>
                         <th scope="col">Creación</th>
                         <th scope="col">Actualización</th>
@@ -43,9 +49,11 @@
             <x-detalle-campo etiqueta="Nombre" campo="nombre" />
             <x-detalle-campo etiqueta="Tipo" campo="tipo" />
             <x-detalle-campo etiqueta="Descripción" campo="descripcion" ancho="col-12" />
+            <x-detalle-campo etiqueta="Accesos" campo="accesos" />
+            <x-detalle-campo etiqueta="Estado" campo="estado" />
             <x-detalle-campo etiqueta="Personal asignado" campo="personal_count" />
-            <x-detalle-campo etiqueta="Creada el" campo="creada" />
-            <x-detalle-campo etiqueta="Actualizada el" campo="actualizada" ancho="col-12" />
+            <x-detalle-campo etiqueta="Creada el" campo="creacion" />
+            <x-detalle-campo etiqueta="Actualizada el" campo="actualizacion" />
         </div>
     </x-modal-detalle>
 @endsection
@@ -54,15 +62,56 @@
     <script>
         (() => {
             const T = TablasPanel;
-            const nombre = document.getElementById('nombre');
-            const aviso = document.getElementById('aviso_predefinida');
+            const puedeEditar = T.tienePermiso('personal-funciones', 'editar');
 
-            function ajustarPredefinida(esPredefinida) {
-                nombre.readOnly = esPredefinida;
-                aviso.classList.toggle('d-none', !esPredefinida);
+            /** "Panel web, App móvil", "Cuenta sin acceso" o "Sin cuenta". */
+            function textoDeAccesos(fila) {
+                if (!fila.requiere_cuenta) return 'Sin cuenta';
+                const accesos = [fila.acceso_panel ? 'Panel web' : '', fila.acceso_app ? 'App móvil' : ''].filter(Boolean);
+                return accesos.length ? accesos.join(', ') : 'Cuenta sin acceso';
             }
 
-            T.iniciar({
+            /** Estado: solo es botón si se puede cambiar (con permiso y sin ser una predefinida activa). */
+            function estado(valor, tipo, fila) {
+                if (tipo !== 'display') return valor ? 'Activo' : 'Inactivo';
+                const clase = `estado ${valor ? 'estado-activo' : 'estado-inactivo'}`;
+                if (!puedeEditar || (fila.es_predefinida && valor)) return `<span class="${clase}">${valor ? 'Activo' : 'Inactivo'}</span>`;
+                return `<button type="button" data-accion="cambiar-estado" title="Cambiar estado" class="${clase}">${valor ? 'Activo' : 'Inactivo'}</button>`;
+            }
+
+            /** Al desactivar se pide confirmación: quien tiene la función ya no podrá iniciar sesión. */
+            async function cambiarEstado(fila) {
+                if (fila.estado) {
+                    const confirmar = await Swal.fire({
+                        title: '¿Desactivar función?',
+                        text: fila.personal_count > 0
+                            ? `${fila.personal_count} persona(s) tienen la función «${fila.nombre}»: no podrán iniciar sesión y no se podrá asignar a personal nuevo.`
+                            : `No se podrá asignar «${fila.nombre}» a personal nuevo.`,
+                        icon: 'warning', showCancelButton: true, confirmButtonText: 'Sí, desactivar', cancelButtonText: 'Cancelar',
+                    });
+                    if (!confirmar.isConfirmed) return;
+                }
+                try {
+                    const datos = await T.pedirJson(fila.estado_url, { method: 'PATCH' });
+                    pantalla.tabla.ajax.reload(null, false);
+                    T.exito(datos.message);
+                } catch (error) {
+                    T.avisarError(error);
+                }
+            }
+
+            /** Predefinida: nombre y accesos bloqueados. Si no, los accesos siguen al interruptor de cuenta. */
+            function ajustarFormulario(formulario, predefinida) {
+                formulario.elements.nombre.readOnly = predefinida;
+                document.getElementById('aviso_predefinida').classList.toggle('d-none', !predefinida);
+                formulario.elements.requiere_cuenta.disabled = false;
+                formulario.elements.requiere_cuenta.dispatchEvent(new Event('change'));
+                if (predefinida) {
+                    formulario.querySelectorAll('.form-check-input').forEach((interruptor) => { interruptor.disabled = true; });
+                }
+            }
+
+            const pantalla = T.iniciar({
                 tabla: '#tablaFunciones', formulario: '#formularioFuncion', modal: '#modalFuncion',
                 botonNuevo: '#btnNuevaFuncion', campoId: 'funcion_id', modulo: 'personal-funciones',
                 ruta: @json(route('panel.personal.funciones.index')),
@@ -72,27 +121,35 @@
                 columnas: [
                     { data: 'nombre', render: DataTable.render.text(), className: 'fw-bold' },
                     { data: 'descripcion', render: (valor, tipo) => tipo === 'display' ? (valor ? DataTable.render.text().display(valor) : '—') : valor ?? '' },
-                    { data: 'tipo', render: (valor, tipo) => tipo === 'display'
-                        ? `<span class="estado ${valor === 'Predefinida' ? 'estado-azul' : 'estado-gris'}">${valor}</span>` : valor },
+                    { data: 'es_predefinida', render: (valor, tipo) => tipo === 'display'
+                        ? `<span class="estado ${valor ? 'estado-azul' : 'estado-gris'}">${valor ? 'Predefinida' : 'Personalizada'}</span>` : (valor ? 'Predefinida' : 'Personalizada') },
+                    { data: null, render: (_valor, _tipo, fila) => textoDeAccesos(fila), className: 'text-nowrap' },
                     { data: 'personal_count' },
                     { data: 'creacion', render: T.fecha, className: 'text-nowrap' },
                     { data: 'actualizacion', render: T.fecha, className: 'text-nowrap' },
-                    { data: 'estado', render: T.estado },
+                    { data: 'estado', render: estado },
                     { data: null, render: T.acciones(false, true, 'personal-funciones'), orderable: false, searchable: false },
                 ],
-                alAbrir: (fila, formulario) => {
-                    formulario.elements.requiere_cuenta.checked = Boolean(fila?.requiere_cuenta);
-                    formulario.elements.acceso_panel.checked = Boolean(fila?.acceso_panel);
-                    formulario.elements.es_predefinida.value = fila?.es_predefinida ? 1 : 0;
-                    ajustarPredefinida(Boolean(fila?.es_predefinida));
-                },
+                alAbrir: (fila, formulario) => ajustarFormulario(formulario, Boolean(fila?.es_predefinida)),
+                alRestaurar: (formulario) => ajustarFormulario(formulario, false),
                 alAccion: (accion, fila) => {
+                    if (accion === 'cambiar-estado') return cambiarEstado(fila);
                     if (accion !== 'ver') return;
                     const ventana = document.getElementById('modalFuncionVer');
-                    llenarCampos(ventana, { ...fila, descripcion: fila.descripcion || '—' });
+                    llenarCampos(ventana, {
+                        ...fila,
+                        descripcion: fila.descripcion || '—',
+                        tipo: fila.es_predefinida ? 'Predefinida' : 'Personalizada',
+                        accesos: textoDeAccesos(fila),
+                        estado: fila.estado ? 'Activa' : 'Inactiva',
+                        creacion: fila.creacion.mostrar,
+                        actualizacion: fila.actualizacion.mostrar,
+                    });
                     bootstrap.Modal.getOrCreateInstance(ventana).show();
                 },
             });
+
+            T.agregarFiltroEstado(pantalla.tabla, 'estado');
         })();
     </script>
 @endpush

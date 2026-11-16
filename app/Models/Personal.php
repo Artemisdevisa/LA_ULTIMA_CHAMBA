@@ -79,11 +79,11 @@ class Personal extends Authenticatable
 
     /**
      * Todos tienen contraseña (para marcar asistencia), pero solo inician sesión en el panel
-     * las funciones que requieren cuenta y tienen acceso al panel (independiente de la app).
+     * las funciones activas que requieren cuenta y tienen acceso al panel (independiente de la app).
      */
     public function puedeEntrarAlPanelWeb(): bool
     {
-        return $this->funcion->requiere_cuenta && $this->funcion->acceso_panel;
+        return $this->funcion->activo && $this->funcion->requiere_cuenta && $this->funcion->acceso_panel;
     }
 
     /**

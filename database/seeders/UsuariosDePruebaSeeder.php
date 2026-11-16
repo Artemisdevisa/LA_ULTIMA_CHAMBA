@@ -28,7 +28,7 @@ class UsuariosDePruebaSeeder extends Seeder
     {
         $funcion = Funcion::firstOrCreate(
             ['nombre' => 'Administrador'],
-            ['descripcion' => 'Administra el sistema y sus módulos.', 'requiere_cuenta' => true, 'acceso_panel' => true],
+            ['descripcion' => 'Administra el sistema y sus módulos.', 'es_predefinida' => true, 'requiere_cuenta' => true, 'acceso_panel' => true, 'acceso_app' => true],
         );
 
         Personal::updateOrCreate(['dni' => '00000000'], [

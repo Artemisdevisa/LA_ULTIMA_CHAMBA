@@ -62,6 +62,11 @@ class GrupoPersonal extends Model
         return $this->belongsTo(Personal::class, 'conductor_id')->withTrashed();
     }
 
+    /**
+     * Aquí está la relación con la tabla intermedia ayudante_grupo_personal: guarda los ayudantes del grupo
+     * (grupo_personal_id + personal_id). No tiene modelo propio; se maneja desde esta relación, por ejemplo
+     * con $grupo->ayudantes()->sync($ids).
+     */
     public function ayudantes(): BelongsToMany
     {
         return $this->belongsToMany(Personal::class, 'ayudante_grupo_personal', 'grupo_personal_id', 'personal_id')->withTrashed();

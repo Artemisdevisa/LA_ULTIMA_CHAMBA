@@ -231,7 +231,13 @@ class PersonalController extends Controller
             'telefono' => 'nullable|digits:9',
             'direccion' => 'required|string|min:10|max:255',
             'fecha_nacimiento' => 'required|date|before_or_equal:'.now()->subYears(18)->toDateString(),
-            'funcion_id' => 'required|exists:funciones,id',
+            // Solo funciones activas; al editar se acepta la que la persona ya tenía aunque se haya desactivado
+            'funcion_id' => [
+                'required',
+                $personal && (int) ($valores['funcion_id'] ?? 0) === $personal->funcion_id
+                    ? Rule::exists('funciones', 'id')
+                    : Rule::exists('funciones', 'id')->where('activo', true)->whereNull('deleted_at'),
+            ],
             // Opcional: el formulario ya no lo trae (se cambia con el botón de estado de la fila)
             'activo' => 'sometimes|boolean',
             'password' => [Rule::requiredIf($requiereCuenta && $personal?->password === null), 'nullable', 'string', 'min:6'],
@@ -282,7 +288,7 @@ class PersonalController extends Controller
             'fecha_nacimiento.required' => 'Indica la fecha de nacimiento.',
             'fecha_nacimiento.before_or_equal' => 'La persona debe ser mayor de 18 años.',
             'funcion_id.required' => 'Elige la función.',
-            'funcion_id.exists' => 'Elige una función válida.',
+            'funcion_id.exists' => 'Elige una función válida y activa.',
             'password.required' => 'Escribe una contraseña.',
             'password.min' => 'La contraseña debe tener al menos 6 caracteres.',
             'licencia.required' => 'Los conductores necesitan número de licencia.',

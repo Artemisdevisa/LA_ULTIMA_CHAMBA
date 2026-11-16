@@ -32,7 +32,11 @@ class AuthConductorController extends Controller
             return response()->json(['mensaje' => 'Tu cuenta está desactivada. Comunícate con el administrador.'], 403);
         }
 
-        if (! $personal->funcion?->acceso_app) {
+        if (! $personal->funcion?->activo) {
+            return response()->json(['mensaje' => 'Tu función está desactivada. Comunícate con el administrador.'], 403);
+        }
+
+        if (! $personal->funcion->acceso_app) {
             return response()->json(['mensaje' => 'Tu función no tiene acceso a la aplicación móvil.'], 403);
         }
 
