@@ -23,7 +23,8 @@ class CuentaMovil
         $usuario = $request->user();
 
         $permitido = match ($tipo) {
-            'conductor' => $usuario instanceof Personal,
+            // Si después de iniciar sesión se desactiva a la persona o a su función, el token deja de servir
+            'conductor' => $usuario instanceof Personal && $usuario->activo && $usuario->funcion?->activo && $usuario->funcion->acceso_app,
             'ciudadano' => $usuario instanceof User && $usuario->activo,
             default => false,
         };

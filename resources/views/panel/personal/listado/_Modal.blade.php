@@ -89,7 +89,7 @@
                                         @if ($funcion->nombre === 'Conductor') data-conductor @endif
                                         @if ($funcion->requiere_cuenta) data-requiere-cuenta @endif
                                         @selected((string) old('funcion_id') === (string) $funcion->id)>
-                                    {{ $funcion->nombre }}
+                                    {{ $funcion->nombre }}{{ $funcion->activo ? '' : ' (inactiva)' }}
                                 </option>
                             @endforeach
                         </select>
