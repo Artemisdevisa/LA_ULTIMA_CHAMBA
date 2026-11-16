@@ -8,6 +8,7 @@ use App\Models\MotivoCambio;
 use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Turno;
+use App\Models\Vacacion;
 use App\Models\Vehiculo;
 use App\Models\Zona;
 use Illuminate\Http\JsonResponse;
@@ -102,8 +103,9 @@ class GrupoPersonalController extends Controller
     /**
      * Conductores y ayudantes que se pueden elegir para un turno y unos días: activos, con contrato vigente
      * y que no estén ya en otro grupo del mismo turno con algún día en común. Al editar, a los que ya son del
-     * grupo no se les vuelve a exigir el contrato, pero sí estar activos. También dice qué vehículos ya usa
-     * otro grupo en ese turno y esos días, para marcarlos en el formulario.
+     * grupo no se les vuelve a exigir el contrato, pero sí estar activos. Quien está de vacaciones hoy aparece
+     * bloqueado (salvo que ya sea del grupo), y a cada persona se le adjunta el aviso de sus próximas vacaciones
+     * aprobadas. También dice qué vehículos ya usa otro grupo en ese turno y esos días, para marcarlos.
      */
     public function disponibles(Request $request): JsonResponse
     {
@@ -117,11 +119,13 @@ class GrupoPersonalController extends Controller
         $grupo = isset($datos['grupo_id']) ? GrupoPersonal::with('ayudantes:id')->find($datos['grupo_id']) : null;
         $ocupados = $this->ocupadosEnOtrosGrupos((int) $datos['turno_id'], $datos['dias'], $grupo?->id);
         $actuales = $grupo ? [$grupo->conductor_id, ...$grupo->ayudantes->pluck('id')->all()] : [];
+        $vacaciones = $this->proximasVacaciones();
+        $hoy = today()->toDateString();
 
         $listar = fn (string $funcion) => Personal::whereHas('funcion', fn ($consulta) => $consulta->where('nombre', $funcion))
             ->where('activo', true)
             ->where(fn ($consulta) => $consulta
-                ->conContratoVigente(now()->toDateString())
+                ->conContratoVigente($hoy)
                 ->orWhereIn('id', $actuales))
             ->ordenado()
             ->get()
@@ -130,6 +134,9 @@ class GrupoPersonalController extends Controller
                 'id' => $persona->id,
                 'nombre' => $persona->nombre_legible,
                 'dni' => $persona->dni,
+                'vacaciones' => $this->textoDeVacaciones($vacaciones->get($persona->id)),
+                // Se muestra en la lista pero no se puede elegir (salvo que ya sea del grupo)
+                'bloqueado' => $this->estaDeVacacionesHoy($vacaciones->get($persona->id)) && ! in_array($persona->id, $actuales, true),
             ])
             ->values();
 
@@ -389,14 +396,19 @@ class GrupoPersonalController extends Controller
             // (a quienes ya son del grupo no se les vuelve a exigir el contrato)
             $ocupados = $this->ocupadosEnOtrosGrupos((int) $request->input('turno_id'), (array) $request->input('dias_semana'), $grupo?->id);
             $actuales = $grupo ? [$grupo->conductor_id, ...$grupo->ayudantes->pluck('id')->all()] : [];
+            $vacaciones = $this->proximasVacaciones();
 
             foreach (([$conductorId => 'conductor_id'] + array_fill_keys($ayudantes, 'ayudantes')) as $personalId => $campo) {
                 $persona = Personal::find($personalId);
+                $esNuevo = ! in_array($personalId, $actuales, true);
 
                 if (isset($ocupados[$personalId])) {
                     $validador->errors()->add($campo, "{$persona->nombre_legible} ya está en el grupo «{$ocupados[$personalId]}» (mismo turno y algún día en común).");
-                } elseif (! in_array($personalId, $actuales, true) && ! Personal::conContratoVigente(now()->toDateString())->whereKey($personalId)->exists()) {
+                } elseif ($esNuevo && ! Personal::conContratoVigente(now()->toDateString())->whereKey($personalId)->exists()) {
                     $validador->errors()->add($campo, "{$persona->nombre_legible} no tiene contrato vigente.");
+                } elseif ($esNuevo && $this->estaDeVacacionesHoy($vacaciones->get($personalId))) {
+                    // A quien ya era del grupo no se le bloquea: el reemplazo de esos días se hace en la programación
+                    $validador->errors()->add($campo, "{$persona->nombre_legible} está de vacaciones hasta el {$vacaciones->get($personalId)->fecha_fin->format('d/m/Y')}: no se puede agregar al grupo.");
                 }
             }
 
@@ -434,6 +446,40 @@ class GrupoPersonalController extends Controller
         });
 
         return $validador->validate();
+    }
+
+    /**
+     * Las próximas vacaciones aprobadas de cada persona (las que están en curso o aún no empiezan): id de persona => vacación.
+     *
+     * @return Collection<int, Vacacion>
+     */
+    private function proximasVacaciones(): Collection
+    {
+        return Vacacion::aprobadas()
+            ->where('fecha_fin', '>=', today()->toDateString())
+            ->orderBy('fecha_inicio')
+            ->get()
+            ->groupBy('personal_id')
+            ->map(fn (Collection $deLaPersona) => $deLaPersona->first());
+    }
+
+    private function estaDeVacacionesHoy(?Vacacion $vacacion): bool
+    {
+        return $vacacion !== null && $vacacion->fecha_inicio->lte(today());
+    }
+
+    /**
+     * "De vacaciones hasta el 11/12/2026" o "Vacaciones aprobadas del 07/12/2026 al 11/12/2026", o null si no tiene.
+     */
+    private function textoDeVacaciones(?Vacacion $vacacion): ?string
+    {
+        if (! $vacacion) {
+            return null;
+        }
+
+        return $this->estaDeVacacionesHoy($vacacion)
+            ? 'De vacaciones hasta el '.$vacacion->fecha_fin->format('d/m/Y')
+            : 'Vacaciones aprobadas del '.$vacacion->fecha_inicio->format('d/m/Y').' al '.$vacacion->fecha_fin->format('d/m/Y');
     }
 
     /**

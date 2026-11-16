@@ -188,10 +188,17 @@
                     coincidencias.forEach((opcion) => {
                         const boton = document.createElement('button');
                         boton.type = 'button';
-                        boton.textContent = `${opcion.nombre} (DNI ${opcion.dni})`;
+                        boton.textContent = `${opcion.nombre} (DNI ${opcion.dni})${opcion.vacaciones ? ` · ⚠ ${opcion.vacaciones}` : ''}`;
+                        // De vacaciones hoy: se ve en la lista, pero no se puede elegir
+                        if (opcion.bloqueado) {
+                            boton.disabled = true;
+                            boton.classList.add('text-muted');
+                            boton.style.cursor = 'not-allowed';
+                            boton.title = 'Está de vacaciones: no se puede agregar al grupo hasta que vuelva.';
+                        }
                         boton.addEventListener('mousedown', (evento) => {
                             evento.preventDefault();
-                            poner(opcion);
+                            if (!opcion.bloqueado) poner(opcion);
                         });
                         lista.appendChild(boton);
                     });
@@ -220,9 +227,12 @@
                         const detalle = document.createElement('div');
                         detalle.className = 'small';
                         detalle.textContent = `DNI: ${opcion.dni} | ${rol}`;
+                        // Con vacaciones aprobadas se avisa: esos días habrá que reemplazarlo en la programación
                         const disponible = document.createElement('div');
-                        disponible.className = 'small';
-                        disponible.textContent = '✓ Disponible para los días seleccionados';
+                        disponible.className = opcion.vacaciones ? 'small fw-semibold text-warning-emphasis' : 'small';
+                        disponible.textContent = opcion.vacaciones
+                            ? `⚠ ${opcion.vacaciones}: esos días no podrá programarse.`
+                            : '✓ Disponible para los días seleccionados';
                         datos.append(nombre, detalle, disponible);
 
                         const quitar = document.createElement('button');
@@ -395,16 +405,16 @@
                 marcarOcupados();
                 selectorConductor.bloquear(false);
 
-                const conductor = datos.conductores.find((c) => c.id === conductorAnterior) ?? null;
+                const conductor = datos.conductores.find((c) => c.id === conductorAnterior && !c.bloqueado) ?? null;
                 selectorConductor.poner(conductor);
 
-                const vigentes = ayudantesAnteriores.map((id) => datos.ayudantes.find((a) => a.id === id)).filter(Boolean);
+                const vigentes = ayudantesAnteriores.map((id) => datos.ayudantes.find((a) => a.id === id && !a.bloqueado)).filter(Boolean);
                 const sobrantes = reconstruirCamposDeAyudantes(vigentes);
 
                 // Quienes estaban elegidos y ya no pueden quedar se avisan, no se quitan en silencio
                 const quitados = [];
                 if (conductorAnterior && !conductor) quitados.push(nombres.get(conductorAnterior) ?? 'el conductor');
-                ayudantesAnteriores.filter((id) => !datos.ayudantes.some((a) => a.id === id)).forEach((id) => quitados.push(nombres.get(id) ?? 'un ayudante'));
+                ayudantesAnteriores.filter((id) => !datos.ayudantes.some((a) => a.id === id && !a.bloqueado)).forEach((id) => quitados.push(nombres.get(id) ?? 'un ayudante'));
 
                 seleccion = { conductor: null, ayudantes: [] };
 
