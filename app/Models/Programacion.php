@@ -111,7 +111,7 @@ class Programacion extends Model
 
     public function ayudantes(): BelongsToMany
     {
-        return $this->belongsToMany(Personal::class, 'ayudante_programacion', 'programacion_id', 'personal_id');
+        return $this->belongsToMany(Personal::class, 'ayudante_programacion', 'programacion_id', 'personal_id')->withTrashed();
     }
 
     public function getAyudanteAttribute(): ?Personal
