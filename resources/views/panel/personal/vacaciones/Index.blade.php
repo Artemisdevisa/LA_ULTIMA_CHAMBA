@@ -46,7 +46,8 @@
             <x-detalle-campo etiqueta="Fecha de solicitud" campo="solicitud_texto" />
             <x-detalle-campo etiqueta="Periodo" campo="periodo" />
             <x-detalle-campo etiqueta="Días solicitados" campo="programados" />
-            <x-detalle-campo etiqueta="Saldo del año tras esta solicitud" campo="pendientes" />
+            <x-detalle-campo etiqueta="Días disponibles del año (ya descontadas las aprobadas)" campo="saldo_anio" />
+            <x-detalle-campo etiqueta="Notas" campo="notas_texto" ancho="col-12" />
         </div>
     </x-modal-detalle>
 @endsection
@@ -67,12 +68,18 @@
             const resumenDias = document.getElementById('resumen_dias');
             const textoInicial = resumenDias.textContent;
 
-            const clasesEstado = { pendiente: 'estado-ambar', aprobado: 'estado-activo', rechazado: 'estado-rojo' };
+            const clasesEstado = { pendiente: 'estado-ambar', aprobado: 'estado-activo', rechazado: 'estado-rojo', anulado: 'estado-gris' };
 
-            /** Solo aplica al crear: al editar no sabemos cuántos de esos días ya aprobados son del propio registro. */
+            /** 2026-11-25 → 25/11/2026, el mismo formato que la tabla. */
+            const formatoFecha = (iso) => iso.split('-').reverse().join('/');
+
+            /**
+             * Días ya aprobados de esa persona ese año. Sirve también al editar: solo se editan solicitudes
+             * pendientes, y esas todavía no cuentan en lo aprobado.
+             */
             function diasYaUsados() {
-                if (campoId.value !== '' || !campoPersonal.value || !inputAnio.value) return null;
-                return (usoAnual[campoPersonal.value] ?? {})[inputAnio.value] ?? 0;
+                if (!campoPersonal.value || !inputAnio.value) return null;
+                return Number((usoAnual[campoPersonal.value] ?? {})[inputAnio.value] ?? 0);
             }
 
             function calcularResumenDeDias() {
@@ -84,18 +91,22 @@
                     return;
                 }
 
-                const fin = new Date(`${inputInicio.value}T00:00:00`);
-                fin.setDate(fin.getDate() + dias - 1);
+                // Se calcula en UTC para que la zona horaria del navegador no corra la fecha un día
+                const fin = new Date(`${inputInicio.value}T00:00:00Z`);
+                fin.setUTCDate(fin.getUTCDate() + dias - 1);
                 inputFin.value = fin.toISOString().slice(0, 10);
 
                 const usados = diasYaUsados();
+                const terminaTexto = `Termina el ${formatoFecha(inputFin.value)}`;
 
-                if (usados !== null && usados + dias > MAXIMO_DIAS) {
+                if (inputAnio.value && !inputFin.value.startsWith(inputAnio.value)) {
+                    resumenDias.textContent = `${terminaTexto}: se pasa de ${inputAnio.value}. Deben terminar dentro del mismo año.`;
+                } else if (usados !== null && usados + dias > MAXIMO_DIAS) {
                     resumenDias.textContent = `Esta persona ya tiene ${usados} de ${MAXIMO_DIAS} días aprobados ese año; esta solicitud de ${dias} días se pasaría del máximo.`;
                 } else if (usados === null) {
-                    resumenDias.textContent = `Termina el ${inputFin.value}.`;
+                    resumenDias.textContent = `${terminaTexto}.`;
                 } else {
-                    resumenDias.textContent = `Termina el ${inputFin.value} · Quedarían ${MAXIMO_DIAS - usados - dias} días si se aprueba.`;
+                    resumenDias.textContent = `${terminaTexto} · Quedarían ${MAXIMO_DIAS - usados - dias} días si se aprueba.`;
                 }
             }
 
@@ -108,13 +119,15 @@
                 const pendiente = fila.estado === 'pendiente';
                 const puedeEditar = T.tienePermiso('personal-vacaciones', 'editar');
                 const puedeEliminar = T.tienePermiso('personal-vacaciones', 'eliminar');
+                // Rechazar (oscuro, con círculo) y Eliminar (rojo, papelera) se distinguen a simple vista
                 return `<div class="d-flex gap-2 justify-content-end align-items-center">
                     <button type="button" data-accion="ver" class="btn btn-sm btn-outline-oscuro" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>
                     ${pendiente ? `
                         ${T.botonAccion('aprobar', 'bi-check-lg', 'Aprobar', 'btn-outline-verde', puedeEditar)}
-                        ${T.botonAccion('rechazar', 'bi-x-lg', 'Rechazar', 'btn-outline-rojo', puedeEditar)}
+                        ${T.botonAccion('rechazar', 'bi-x-circle', 'Rechazar', 'btn-outline-oscuro', puedeEditar)}
                         ${T.botonAccion('editar', 'bi-pencil', 'Editar', 'btn-outline-neutro', puedeEditar)}
                         ${T.botonAccion('eliminar', 'bi-trash', 'Eliminar', 'btn-outline-rojo', puedeEliminar)}` : ''}
+                    ${fila.se_puede_anular ? T.botonAccion('anular', 'bi-arrow-counterclockwise', 'Anular (devolver los días)', 'btn-outline-neutro', puedeEditar) : ''}
                 </div>`;
             }
 
@@ -162,22 +175,31 @@
                         return;
                     }
 
-                    const aprobar = accion === 'aprobar';
-                    const confirmar = await Swal.fire(aprobar ? {
-                        title: '¿Aprobar vacaciones?',
-                        text: `Se aprobará la solicitud de ${fila.programados} días para ${fila.personal} y se descontarán de su saldo disponible.`,
-                        icon: 'question', confirmButtonText: 'Sí, aprobar', confirmButtonColor: '#16A34A',
-                        showCancelButton: true, cancelButtonText: 'Cancelar',
-                    } : {
-                        title: '¿Rechazar vacaciones?',
-                        text: `La solicitud de ${fila.personal} pasará a estado Rechazada sin descontar días.`,
-                        icon: 'warning', confirmButtonText: 'Sí, rechazar', confirmButtonColor: '#DC2626',
-                        showCancelButton: true, cancelButtonText: 'Cancelar',
-                    });
+                    const confirmaciones = {
+                        aprobar: {
+                            url: fila.aprobar_url, title: '¿Aprobar vacaciones?',
+                            text: `Se aprobará la solicitud de ${fila.programados} días para ${fila.personal} y se descontarán de su saldo disponible.`,
+                            icon: 'question', confirmButtonText: 'Sí, aprobar', confirmButtonColor: '#16A34A',
+                        },
+                        rechazar: {
+                            url: fila.rechazar_url, title: '¿Rechazar vacaciones?',
+                            text: `La solicitud de ${fila.personal} pasará a estado Rechazado sin descontar días.`,
+                            icon: 'warning', confirmButtonText: 'Sí, rechazar', confirmButtonColor: '#DC2626',
+                        },
+                        anular: {
+                            url: fila.anular_url, title: '¿Anular vacaciones aprobadas?',
+                            text: `Las vacaciones de ${fila.personal} (${fila.periodo}) pasarán a estado Anulado y sus ${fila.programados} días volverán al saldo del año.`,
+                            icon: 'warning', confirmButtonText: 'Sí, anular', confirmButtonColor: '#DC2626',
+                        },
+                    };
+                    const { url, ...opciones } = confirmaciones[accion] ?? {};
+                    if (!url) return;
+
+                    const confirmar = await Swal.fire({ ...opciones, showCancelButton: true, cancelButtonText: 'Cancelar' });
                     if (!confirmar.isConfirmed) return;
 
                     try {
-                        const datos = await T.pedirJson(aprobar ? fila.aprobar_url : fila.rechazar_url, { method: 'PATCH' });
+                        const datos = await T.pedirJson(url, { method: 'PATCH' });
                         ui.tabla.ajax.reload(null, false);
                         Swal.fire({ icon: 'success', title: datos.message, timer: 2200, showConfirmButton: false });
                     } catch (error) {
@@ -185,6 +207,24 @@
                     }
                 },
             });
+
+            // Filtro "Estado" junto a "Mostrar N registros", para ver de una vez las pendientes
+            const filtroEstado = document.createElement('div');
+            filtroEstado.className = 'd-inline-flex align-items-center gap-2 ms-3';
+            filtroEstado.innerHTML = `
+                <label class="mb-0" for="filtroEstadoVacacion">Estado:</label>
+                <select id="filtroEstadoVacacion" class="form-select form-select-sm w-auto">
+                    <option value="">Todos</option>
+                    <option value="pendiente">Pendiente</option>
+                    <option value="aprobado">Aprobado</option>
+                    <option value="rechazado">Rechazado</option>
+                    <option value="anulado">Anulado</option>
+                </select>`;
+            ui.tabla.table().container().querySelector('.dt-length')?.after(filtroEstado);
+            const selectorEstado = filtroEstado.querySelector('select');
+            DataTable.ext.search.push((ajustes, _texto, _indice, fila) => ajustes.nTable !== ui.tabla.table().node()
+                || selectorEstado.value === '' || fila.estado === selectorEstado.value);
+            selectorEstado.addEventListener('change', () => ui.tabla.draw());
 
             calcularResumenDeDias();
         })();

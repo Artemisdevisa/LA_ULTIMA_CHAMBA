@@ -111,6 +111,7 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
             ->parameters(['vacaciones' => 'vacacion']);
         Route::patch('/vacaciones/{vacacion}/aprobar', [VacacionController::class, 'aprobar'])->name('vacaciones.aprobar');
         Route::patch('/vacaciones/{vacacion}/rechazar', [VacacionController::class, 'rechazar'])->name('vacaciones.rechazar');
+        Route::patch('/vacaciones/{vacacion}/anular', [VacacionController::class, 'anular'])->name('vacaciones.anular');
 
         Route::get('/asistencias/resumen', [AsistenciaController::class, 'resumen'])->name('asistencias.resumen');
         Route::resource('asistencias', AsistenciaController::class)

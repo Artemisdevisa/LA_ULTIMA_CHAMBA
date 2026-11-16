@@ -21,8 +21,11 @@ class Vacacion extends Model
 
     public const ESTADO_RECHAZADO = 'rechazado';
 
+    /** Una aprobada que al final no se tomó: devuelve los días al saldo y libera el periodo. */
+    public const ESTADO_ANULADO = 'anulado';
+
     /** @var list<string> */
-    public const ESTADOS = [self::ESTADO_PENDIENTE, self::ESTADO_APROBADO, self::ESTADO_RECHAZADO];
+    public const ESTADOS = [self::ESTADO_PENDIENTE, self::ESTADO_APROBADO, self::ESTADO_RECHAZADO, self::ESTADO_ANULADO];
 
     protected $table = 'vacaciones';
 

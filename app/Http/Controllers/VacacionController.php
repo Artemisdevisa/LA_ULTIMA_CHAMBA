@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Contrato;
 use App\Models\Personal;
+use App\Models\Recorrido;
 use App\Models\Vacacion;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -25,17 +26,20 @@ class VacacionController extends Controller
     public function index(Request $request): View|JsonResponse
     {
         if ($request->expectsJson()) {
+            $usoAnual = $this->usoAnual();
+
             return response()->json([
                 'data' => Vacacion::with('personal')->orderByDesc('anio')->orderByDesc('id')->get()
-                    ->map(fn (Vacacion $vacacion): array => $this->filaParaTabla($vacacion)),
-                'usoAnual' => $this->usoAnual(),
+                    ->map(fn (Vacacion $vacacion): array => $this->filaParaTabla($vacacion, $usoAnual)),
+                'usoAnual' => $usoAnual,
             ]);
         }
 
-        // Al crear solo se ofrece personal con derecho a vacaciones; al editar, la persona de cada fila
-        // debe seguir apareciendo aunque su contrato haya cambiado.
+        // Al crear solo se ofrece personal activo con derecho a vacaciones; al editar, la persona de cada
+        // fila debe seguir apareciendo aunque su contrato o su estado hayan cambiado.
         $personal = Personal::where(function ($consulta) {
-            $consulta->conDerechoAVacaciones()->orWhereIn('id', Vacacion::select('personal_id'));
+            $consulta->where(fn ($conDerecho) => $conDerecho->conDerechoAVacaciones()->where('activo', true))
+                ->orWhereIn('id', Vacacion::select('personal_id'));
         })->ordenado()->get();
 
         return view('panel.personal.vacaciones.Index', [
@@ -60,13 +64,14 @@ class VacacionController extends Controller
     }
 
     /**
+     * El saldo se calcula al mostrarlo (30 menos lo aprobado ese año), así siempre está al día.
+     *
+     * @param  Collection<int|string, Collection<int|string, mixed>>  $usoAnual
      * @return array<string, mixed>
      */
-    private function filaParaTabla(Vacacion $vacacion): array
+    private function filaParaTabla(Vacacion $vacacion, Collection $usoAnual): array
     {
-        $periodo = $vacacion->fecha_inicio
-            ? $vacacion->fecha_inicio->format('d/m/Y').' - '.$vacacion->fecha_fin->format('d/m/Y')
-            : 'Sin fechas';
+        $aprobadosDelAnio = (int) ($usoAnual->get($vacacion->personal_id)?->get($vacacion->anio) ?? 0);
 
         return [
             'id' => $vacacion->id,
@@ -77,12 +82,16 @@ class VacacionController extends Controller
             'fecha_inicio' => $vacacion->fecha_inicio?->toDateString(),
             'dias_solicitados' => $vacacion->dias_programados,
             'programados' => $vacacion->dias_programados,
-            'pendientes' => $vacacion->dias_pendientes,
+            'saldo_anio' => max(Vacacion::MAXIMO_DIAS_POR_ANIO - $aprobadosDelAnio, 0).' de '.Vacacion::MAXIMO_DIAS_POR_ANIO,
             'estado' => $vacacion->estado,
             'estado_texto' => ucfirst($vacacion->estado),
             'notas' => $vacacion->notas,
             'notas_texto' => $vacacion->notas ?? '—',
-            'periodo' => $periodo,
+            'periodo' => $vacacion->fecha_inicio
+                ? $vacacion->fecha_inicio->format('d/m/Y').' - '.$vacacion->fecha_fin->format('d/m/Y')
+                : 'Sin fechas',
+            // Una aprobada se puede anular mientras no haya terminado
+            'se_puede_anular' => $vacacion->estado === Vacacion::ESTADO_APROBADO && $vacacion->fecha_fin?->gte(today()),
             'solicitud' => [
                 'mostrar' => $vacacion->fecha_solicitud->format('d/m/Y'),
                 'ordenar' => $vacacion->fecha_solicitud->getTimestamp(),
@@ -92,22 +101,27 @@ class VacacionController extends Controller
             'eliminar_url' => route('panel.personal.vacaciones.destroy', $vacacion),
             'aprobar_url' => route('panel.personal.vacaciones.aprobar', $vacacion),
             'rechazar_url' => route('panel.personal.vacaciones.rechazar', $vacacion),
+            'anular_url' => route('panel.personal.vacaciones.anular', $vacacion),
         ];
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Registra la solicitud: queda pendiente de aprobación.
      */
     public function store(Request $request): RedirectResponse|JsonResponse
     {
-        $reglas = $this->reglas($request, $request->input('personal_id')) + [
+        $reglas = [
             'personal_id' => [
                 'required',
+                Rule::exists('personal', 'id')->where('activo', true)->whereNull('deleted_at'),
                 Rule::exists('contratos', 'personal_id')->whereIn('tipo', Contrato::TIPOS_CON_VACACIONES),
             ],
-        ];
+        ] + $this->reglas($request, $request->input('personal_id'));
 
-        $datos = $request->validate($reglas);
+        $datos = $request->validate($reglas, [
+            'personal_id.required' => 'Elige a la persona.',
+            'personal_id.exists' => 'La persona debe estar activa y ser personal nombrado o permanente.',
+        ] + $this->mensajes());
         $datos['estado'] = Vacacion::ESTADO_PENDIENTE;
         $datos['fecha_solicitud'] = now()->toDateString();
 
@@ -117,16 +131,13 @@ class VacacionController extends Controller
     }
 
     /**
-     * Update the specified resource in storage. Solo mientras esté pendiente: una vez resuelta,
-     * la solicitud queda como constancia de lo que se decidió.
+     * Solo mientras esté pendiente: una vez resuelta, la solicitud queda como constancia de lo que se decidió.
      */
     public function update(Request $request, Vacacion $vacacion): RedirectResponse|JsonResponse
     {
-        $this->exigirPendiente($vacacion);
+        $this->exigirEstado($vacacion, Vacacion::ESTADO_PENDIENTE);
 
-        $reglas = $this->reglas($request, $vacacion->personal_id, $vacacion);
-
-        $datos = $request->validate($reglas);
+        $datos = $request->validate($this->reglas($request, $vacacion->personal_id, $vacacion), $this->mensajes());
 
         $vacacion->update($this->conDias($datos, $vacacion->personal_id, $vacacion->id));
 
@@ -134,23 +145,34 @@ class VacacionController extends Controller
     }
 
     /**
-     * Aprueba la solicitud: recién aquí se resta del saldo anual.
+     * Aprueba la solicitud: recién aquí se resta del saldo anual. Antes se vuelve a revisar todo lo que pudo
+     * cambiar desde que se pidió: la persona, su contrato, el saldo y si ya la programaron esos días.
      */
     public function aprobar(Request $request, Vacacion $vacacion): RedirectResponse|JsonResponse
     {
-        $this->exigirPendiente($vacacion);
+        $this->exigirEstado($vacacion, Vacacion::ESTADO_PENDIENTE);
 
+        $inicio = $vacacion->fecha_inicio->toDateString();
+        $fin = $vacacion->fecha_fin->toDateString();
         $usados = $this->diasYaUsados($vacacion->personal_id, $vacacion->anio, $vacacion->id);
+        $recorridos = $this->recorridosProgramados($vacacion->personal_id, $inicio, $fin);
+        $mensaje = null;
 
-        if ($usados + $vacacion->dias_programados > Vacacion::MAXIMO_DIAS_POR_ANIO) {
+        if (! $vacacion->personal->activo || $vacacion->personal->trashed()) {
+            $mensaje = 'No se puede aprobar: la persona está inactiva o eliminada.';
+        } elseif (! Personal::whereKey($vacacion->personal_id)->conContratoVigente($inicio, $fin, Contrato::TIPOS_CON_VACACIONES)->exists()) {
+            $mensaje = 'No se puede aprobar: el periodo ya no está dentro de un contrato nombrado o permanente vigente.';
+        } elseif ($usados + $vacacion->dias_programados > Vacacion::MAXIMO_DIAS_POR_ANIO) {
             $disponibles = max(Vacacion::MAXIMO_DIAS_POR_ANIO - $usados, 0);
             $mensaje = "Ya se aprobaron {$usados} de ".Vacacion::MAXIMO_DIAS_POR_ANIO." días de {$vacacion->anio} para esta persona (quedan {$disponibles}).";
+        } elseif ($recorridos->isNotEmpty()) {
+            $fechas = $recorridos->take(5)->map(fn (Recorrido $recorrido) => $recorrido->fecha_ejecucion->format('d/m/Y'))->implode(', ');
+            $mensaje = "No se puede aprobar: la persona está programada en {$recorridos->count()} recorrido(s) de esas fechas ({$fechas}"
+                .($recorridos->count() > 5 ? '…' : '').'). Reasígnala primero en Programación o Cambios.';
+        }
 
-            if ($request->expectsJson()) {
-                return response()->json(['message' => $mensaje], 422);
-            }
-
-            return back()->withErrors(['estado' => $mensaje]);
+        if ($mensaje) {
+            return $this->responderPanel($request, $mensaje, null, 422);
         }
 
         $vacacion->update([
@@ -166,7 +188,7 @@ class VacacionController extends Controller
      */
     public function rechazar(Request $request, Vacacion $vacacion): RedirectResponse|JsonResponse
     {
-        $this->exigirPendiente($vacacion);
+        $this->exigirEstado($vacacion, Vacacion::ESTADO_PENDIENTE);
 
         $vacacion->update(['estado' => Vacacion::ESTADO_RECHAZADO]);
 
@@ -174,22 +196,51 @@ class VacacionController extends Controller
     }
 
     /**
-     * Remove the specified resource from storage.
+     * Anula unas vacaciones aprobadas que al final no se tomarán: los días vuelven al saldo del año.
+     * Solo si todavía no terminaron.
      */
+    public function anular(Request $request, Vacacion $vacacion): RedirectResponse|JsonResponse
+    {
+        $this->exigirEstado($vacacion, Vacacion::ESTADO_APROBADO);
+
+        if ($vacacion->fecha_fin->lt(today())) {
+            return $this->responderPanel($request, 'No se puede anular: estas vacaciones ya terminaron.', null, 422);
+        }
+
+        $vacacion->update(['estado' => Vacacion::ESTADO_ANULADO]);
+
+        return $this->responderPanel($request, 'Vacaciones anuladas: los días vuelven al saldo del año.');
+    }
+
     public function destroy(Request $request, Vacacion $vacacion): RedirectResponse|JsonResponse
     {
-        $this->exigirPendiente($vacacion);
+        $this->exigirEstado($vacacion, Vacacion::ESTADO_PENDIENTE);
 
         $vacacion->delete();
 
         return $this->responderPanel($request, 'Vacaciones eliminadas correctamente.', 'panel.personal.vacaciones.index');
     }
 
-    private function exigirPendiente(Vacacion $vacacion): void
+    private function exigirEstado(Vacacion $vacacion, string $estado): void
     {
-        if ($vacacion->estado !== Vacacion::ESTADO_PENDIENTE) {
-            abort(409, 'Esta solicitud ya fue '.$vacacion->estado.' y no se puede modificar.');
+        if ($vacacion->estado !== $estado) {
+            abort(409, 'Esta solicitud está '.$vacacion->estado.' y no se puede hacer eso.');
         }
+    }
+
+    /**
+     * Días en que la persona ya está asignada (como conductor o ayudante) en un recorrido que aún no se hizo.
+     *
+     * @return Collection<int, Recorrido>
+     */
+    private function recorridosProgramados(int $personalId, string $inicio, string $fin): Collection
+    {
+        return Recorrido::where('estado', 'pendiente')
+            ->whereBetween('fecha_ejecucion', [$inicio, $fin])
+            ->where(fn ($consulta) => $consulta->where('conductor_id', $personalId)
+                ->orWhereHas('ayudantes', fn ($ayudantes) => $ayudantes->whereKey($personalId)))
+            ->orderBy('fecha_ejecucion')
+            ->get();
     }
 
     /**
@@ -201,11 +252,12 @@ class VacacionController extends Controller
     private function conDias(array $datos, mixed $personalId, ?int $ignorarId): array
     {
         $dias = $datos['dias_solicitados'];
-        unset($datos['dias_solicitados']);
+        unset($datos['dias_solicitados'], $datos['personal_id']);
 
         $usadosAntes = $this->diasYaUsados($personalId, $datos['anio'], $ignorarId);
 
         return $datos + [
+            'personal_id' => $personalId,
             'fecha_fin' => Carbon::parse($datos['fecha_inicio'])->addDays($dias - 1)->toDateString(),
             'dias_programados' => $dias,
             'dias_pendientes' => max(0, Vacacion::MAXIMO_DIAS_POR_ANIO - $usadosAntes - $dias),
@@ -214,7 +266,7 @@ class VacacionController extends Controller
 
     /**
      * Suma los días ya aprobados para esa persona en ese año, sin contar el periodo que se está editando.
-     * Las solicitudes pendientes o rechazadas no descuentan del saldo.
+     * Las solicitudes pendientes, rechazadas o anuladas no descuentan del saldo.
      */
     private function diasYaUsados(mixed $personalId, mixed $anio, ?int $ignorarId = null): int
     {
@@ -226,6 +278,10 @@ class VacacionController extends Controller
     }
 
     /**
+     * Reglas del año, las fechas, los días y las notas. Las vacaciones son de este año o del próximo,
+     * empiezan desde hoy y terminan dentro del mismo año (si cruzan a enero, la parte de enero es otra
+     * solicitud del año siguiente).
+     *
      * @return array<string, array<int, mixed>>
      */
     private function reglas(Request $request, mixed $personalId, ?Vacacion $vacacion = null): array
@@ -234,8 +290,8 @@ class VacacionController extends Controller
         $anio = (int) $request->input('anio');
 
         return [
-            'anio' => ['required', 'integer', 'min:2000', 'max:'.((int) now()->year + 1)],
-            'fecha_inicio' => ['required', 'date', "after_or_equal:{$anio}-01-01", "before_or_equal:{$anio}-12-31"],
+            'anio' => ['required', 'integer', 'min:'.now()->year, 'max:'.(now()->year + 1)],
+            'fecha_inicio' => ['required', 'date', 'after_or_equal:today', "after_or_equal:{$anio}-01-01", "before_or_equal:{$anio}-12-31"],
             'dias_solicitados' => [
                 'required',
                 'integer',
@@ -244,11 +300,19 @@ class VacacionController extends Controller
                 function (string $atributo, mixed $valor, Closure $fallar) use ($request, $personalId, $anio, $maximo, $vacacion) {
                     $inicio = $request->input('fecha_inicio');
 
-                    if (! strtotime((string) $inicio)) {
+                    // Sin persona válida o sin fecha ya hay otro error: no se repite aquí
+                    if (! strtotime((string) $inicio) || $inicio < today()->toDateString() || ! Personal::whereKey($personalId)->exists()) {
                         return;
                     }
 
                     $fin = Carbon::parse($inicio)->addDays(((int) $valor) - 1)->toDateString();
+
+                    if ($fin > "{$anio}-12-31") {
+                        $fallar('Las vacaciones terminarían el '.Carbon::parse($fin)->format('d/m/Y').": deben terminar dentro de {$anio}. Registra los días de enero como otra solicitud del año siguiente.");
+
+                        return;
+                    }
+
                     $usados = $this->diasYaUsados($personalId, $anio, $vacacion?->id);
 
                     if ($usados + $valor > $maximo) {
@@ -260,9 +324,9 @@ class VacacionController extends Controller
                         $fallar('Las vacaciones deben estar dentro del periodo de un contrato nombrado o permanente de la persona.');
                     }
 
-                    // Una solicitud rechazada libera el periodo; una pendiente o aprobada no se puede repetir.
+                    // Una rechazada o anulada libera el periodo; una pendiente o aprobada no se puede repetir.
                     $seCruza = Vacacion::where('personal_id', $personalId)
-                        ->where('estado', '!=', Vacacion::ESTADO_RECHAZADO)
+                        ->whereNotIn('estado', [Vacacion::ESTADO_RECHAZADO, Vacacion::ESTADO_ANULADO])
                         ->when($vacacion, fn ($consulta) => $consulta->where('id', '!=', $vacacion->id))
                         ->where('fecha_inicio', '<=', $fin)
                         ->where('fecha_fin', '>=', $inicio)
@@ -274,6 +338,27 @@ class VacacionController extends Controller
                 },
             ],
             'notas' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    /**
+     * Mensajes en español de las reglas de reglas().
+     *
+     * @return array<string, string>
+     */
+    private function mensajes(): array
+    {
+        return [
+            'anio.required' => 'Indica el año.',
+            'anio.min' => 'El año debe ser el actual o el siguiente.',
+            'anio.max' => 'El año debe ser el actual o el siguiente.',
+            'fecha_inicio.required' => 'Indica la fecha de inicio.',
+            'fecha_inicio.after_or_equal' => 'La fecha de inicio debe ser desde hoy y dentro del año elegido.',
+            'fecha_inicio.before_or_equal' => 'La fecha de inicio debe estar dentro del año elegido.',
+            'dias_solicitados.required' => 'Indica los días solicitados.',
+            'dias_solicitados.min' => 'Solicita al menos 1 día.',
+            'dias_solicitados.max' => 'No se pueden solicitar más de '.Vacacion::MAXIMO_DIAS_POR_ANIO.' días.',
+            'notas.max' => 'Las notas no pueden pasar de 500 caracteres.',
         ];
     }
 }

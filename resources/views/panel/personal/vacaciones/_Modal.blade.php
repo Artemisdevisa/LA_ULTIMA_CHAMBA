@@ -27,7 +27,8 @@
                     <div class="col-12 col-md-4">
                         <label for="vacacion_anio" class="form-label">Año <span class="text-danger">*</span></label>
                         <input type="number" class="form-control @error('anio') is-invalid @enderror"
-                               id="vacacion_anio" name="anio" value="{{ old('anio', now()->year) }}" required>
+                               id="vacacion_anio" name="anio" value="{{ old('anio', now()->year) }}"
+                               min="{{ now()->year }}" max="{{ now()->year + 1 }}" required>
                         @error('anio')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
@@ -46,7 +47,8 @@
                     <div class="col-12 col-md-6">
                         <label for="vacacion_fecha_inicio" class="form-label">Fecha de inicio <span class="text-danger">*</span></label>
                         <input type="date" class="form-control @error('fecha_inicio') is-invalid @enderror"
-                               id="vacacion_fecha_inicio" name="fecha_inicio" value="{{ old('fecha_inicio') }}" required>
+                               id="vacacion_fecha_inicio" name="fecha_inicio" value="{{ old('fecha_inicio') }}"
+                               min="{{ now()->toDateString() }}" required>
                         @error('fecha_inicio')
                             <div class="invalid-feedback">{{ $message }}</div>
                         @enderror
@@ -78,9 +80,11 @@
                         <div class="alert alert-warning py-2 mb-0">
                             <strong>Importante:</strong>
                             <ul class="mb-0 ps-3">
-                                <li>Solo personal <strong>nombrado</strong> y con <strong>contrato permanente</strong> puede solicitar vacaciones.</li>
+                                <li>Solo personal <strong>activo</strong>, <strong>nombrado</strong> o con <strong>contrato permanente</strong> puede solicitar vacaciones.</li>
+                                <li>Empiezan desde hoy y terminan dentro del mismo año (máximo {{ \App\Models\Vacacion::MAXIMO_DIAS_POR_ANIO }} días aprobados por año).</li>
                                 <li>No se pueden solicitar vacaciones en fechas que coincidan con otras solicitudes aprobadas o pendientes.</li>
-                                <li>Las solicitudes pendientes pueden ser editadas o eliminadas; las ya aprobadas o rechazadas quedan como constancia.</li>
+                                <li>No se aprueban si la persona ya está programada en recorridos de esas fechas: primero hay que reasignarla.</li>
+                                <li>Las pendientes se pueden editar o eliminar; las aprobadas se pueden anular mientras no terminen.</li>
                             </ul>
                         </div>
                     </div>
