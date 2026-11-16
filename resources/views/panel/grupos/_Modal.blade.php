@@ -51,6 +51,7 @@
                             </option>
                         @endforeach
                     </select>
+                    <div class="form-text text-danger" id="avisoZona"></div>
                     @error('zona_id')
                         <div class="invalid-feedback">{{ $message }}</div>
                     @enderror

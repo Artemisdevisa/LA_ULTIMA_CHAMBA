@@ -256,7 +256,12 @@
                     try {
                         const datos = await pedirJson(accion === 'estado' ? fila.estado_url : fila.eliminar_url, { method: accion === 'estado' ? 'PATCH' : 'DELETE' });
                         tabla.ajax.reload(null, false);
-                        exito(datos.message);
+                        // Si se hizo pero hay algo que revisar (p. ej. la persona está en un grupo), el aviso se queda hasta cerrarlo
+                        if (datos.aviso) {
+                            Swal.fire({ icon: 'warning', title: datos.message, text: datos.aviso });
+                        } else {
+                            exito(datos.message);
+                        }
                     } catch (error) {
                         avisarError(error);
                     } finally {

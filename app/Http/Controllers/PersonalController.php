@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Http\Controllers\Concerns\ValidaCampos;
 use App\Models\Funcion;
+use App\Models\GrupoPersonal;
 use App\Models\Personal;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -117,7 +118,13 @@ class PersonalController extends Controller
         // Es un borrado lógico: se puede restaurar, así que conserva la foto.
         $personal->delete();
 
-        return $this->responderPanel($request, 'Personal eliminado correctamente.', 'panel.personal.listado.index');
+        $aviso = $this->avisoDeGrupos($personal);
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Personal eliminado correctamente.', 'aviso' => $aviso]);
+        }
+
+        return $this->responderPanel($request, trim('Personal eliminado correctamente. '.$aviso), 'panel.personal.listado.index');
     }
 
     public function cambiarEstado(Request $request, Personal $personal): RedirectResponse|JsonResponse
@@ -125,10 +132,32 @@ class PersonalController extends Controller
         $personal->update(['activo' => ! $personal->activo]);
 
         $mensaje = $personal->activo ? 'Personal activado correctamente.' : 'Personal desactivado correctamente.';
+        $aviso = $personal->activo ? null : $this->avisoDeGrupos($personal);
 
         return $request->expectsJson()
-            ? response()->json(['message' => $mensaje, 'activo' => $personal->activo])
-            : $this->responderPanel($request, $mensaje);
+            ? response()->json(['message' => $mensaje, 'activo' => $personal->activo, 'aviso' => $aviso])
+            : $this->responderPanel($request, trim($mensaje.' '.$aviso));
+    }
+
+    /**
+     * Si la persona está en grupos de personal activos, el texto que avisa que hay que reemplazarla
+     * allí (con ella el grupo ya no puede generar programaciones). Null si no está en ninguno.
+     */
+    private function avisoDeGrupos(Personal $personal): ?string
+    {
+        $grupos = GrupoPersonal::where('activo', true)
+            ->where(fn ($consulta) => $consulta
+                ->where('conductor_id', $personal->id)
+                ->orWhereHas('ayudantes', fn ($ayudantes) => $ayudantes->whereKey($personal->id)))
+            ->pluck('nombre');
+
+        if ($grupos->isEmpty()) {
+            return null;
+        }
+
+        return "{$personal->nombre_legible} está en ".($grupos->count() === 1 ? 'el grupo ' : 'los grupos ')
+            .$grupos->map(fn ($nombre) => "«{$nombre}»")->implode(', ')
+            .'. Reemplázalo allí para que el grupo pueda seguir programando.';
     }
 
     /**

@@ -74,6 +74,8 @@
             const formulario = document.getElementById('formularioGrupo');
             const selectTurno = modal.querySelector('#turno_id');
             const selectVehiculo = modal.querySelector('#vehiculo_id');
+            const selectZona = modal.querySelector('#zona_id');
+            const avisoZona = modal.querySelector('#avisoZona');
             const zonaConductor = modal.querySelector('#zonaConductor');
             const zonaAyudantes = modal.querySelector('#zonaAyudantes');
             const aviso = modal.querySelector('#avisoPersonal');
@@ -92,7 +94,7 @@
                 ayudantes: @json(array_map('intval', (array) old('ayudantes', []))),
             };
             let disponibles = { conductores: [], ayudantes: [] };
-            let vehiculosOcupados = {};
+            let ocupados = { vehiculos: {}, zonas: {} };
             let selectorConductor;
             let selectoresAyudantes = [];
             let version = 0;
@@ -313,31 +315,40 @@
                 return elegidos.slice(cupo - 1);
             }
 
-            /**
-             * Deshabilita los vehículos que ya usa otro grupo del mismo turno con algún día en común y dice en cuál.
-             * Si el vehículo elegido quedó ocupado, se avisa (el servidor tampoco dejará guardarlo).
-             */
-            function marcarVehiculosOcupados(ocupados) {
-                [...selectVehiculo.options].forEach((opcion) => {
+            /** Deshabilita las opciones que ya usa otro grupo y dice en cuál (la elegida se deja, para poder avisar). */
+            function marcarOpciones(select, ocupadosPor) {
+                [...select.options].forEach((opcion) => {
                     if (!opcion.value) return;
                     opcion.dataset.texto ??= opcion.textContent.trim();
-                    const grupo = ocupados[opcion.value];
+                    const grupo = ocupadosPor[opcion.value];
                     opcion.disabled = Boolean(grupo) && !opcion.selected;
                     opcion.textContent = grupo ? `${opcion.dataset.texto} — en «${grupo}»` : opcion.dataset.texto;
                 });
+            }
 
-                const grupoDelElegido = ocupados[selectVehiculo.value];
-                capacidadVehiculo.classList.toggle('text-danger', Boolean(grupoDelElegido));
-                if (grupoDelElegido) {
-                    capacidadVehiculo.textContent = `Este vehículo ya está en el grupo «${grupoDelElegido}» en ese turno y esos días. Elige otro.`;
+            /**
+             * Vehículos y zonas que ya usa otro grupo del mismo turno con algún día en común. Si el elegido quedó
+             * ocupado, se avisa debajo del campo (el servidor tampoco dejará guardarlo).
+             */
+            function marcarOcupados() {
+                marcarOpciones(selectVehiculo, ocupados.vehiculos);
+                marcarOpciones(selectZona, ocupados.zonas);
+
+                const grupoDelVehiculo = ocupados.vehiculos[selectVehiculo.value];
+                capacidadVehiculo.classList.toggle('text-danger', Boolean(grupoDelVehiculo));
+                if (grupoDelVehiculo) {
+                    capacidadVehiculo.textContent = `Este vehículo ya está en el grupo «${grupoDelVehiculo}» en ese turno y esos días. Elige otro.`;
                 } else {
                     mostrarCapacidadDelVehiculo();
                 }
+
+                const grupoDeLaZona = ocupados.zonas[selectZona.value];
+                avisoZona.textContent = grupoDeLaZona ? `Esta zona ya la atiende el grupo «${grupoDeLaZona}» en ese turno y esos días. Elige otra.` : '';
             }
 
             function vaciarPersonal(mensaje) {
-                vehiculosOcupados = {};
-                marcarVehiculosOcupados({});
+                ocupados = { vehiculos: {}, zonas: {} };
+                marcarOcupados();
                 disponibles = { conductores: [], ayudantes: [] };
                 selectorConductor.poner(null);
                 selectorConductor.bloquear(true);
@@ -358,8 +369,8 @@
                 ]);
 
                 disponibles = datos;
-                vehiculosOcupados = datos.vehiculos_ocupados ?? {};
-                marcarVehiculosOcupados(vehiculosOcupados);
+                ocupados = { vehiculos: datos.vehiculos_ocupados ?? {}, zonas: datos.zonas_ocupadas ?? {} };
+                marcarOcupados();
                 selectorConductor.bloquear(false);
 
                 const conductor = datos.conductores.find((c) => c.id === conductorAnterior) ?? null;
@@ -430,12 +441,15 @@
                     actualizarResumen();
                 }
                 if (evento.target === selectVehiculo) {
-                    marcarVehiculosOcupados(vehiculosOcupados);
+                    marcarOcupados();
                     const sobrantes = reconstruirCamposDeAyudantes(ayudantesElegidos());
                     if (sobrantes.length > 0) {
                         texto(aviso, `Se quitó a ${sobrantes.map((a) => a.nombre).join(', ')} porque no caben en el vehículo.`, 'text-warning-emphasis');
                     }
                     actualizarResumen();
+                }
+                if (evento.target === selectZona) {
+                    marcarOcupados();
                 }
                 if (evento.target === selectTurno || evento.target.matches('.check-dia')) {
                     programarCarga();
@@ -449,8 +463,8 @@
                 selectorConductor.poner(null);
                 reconstruirCamposDeAyudantes([]);
                 seleccion = { conductor: registro.conductor_id ?? null, ayudantes: (registro.ayudantes ?? []).map(Number) };
-                vehiculosOcupados = {};
-                marcarVehiculosOcupados({});
+                ocupados = { vehiculos: {}, zonas: {} };
+                marcarOcupados();
                 mostrarSeccionMotivo();
                 cargarDisponibles();
             }

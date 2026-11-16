@@ -13,6 +13,7 @@ use App\Models\Zona;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -125,17 +126,13 @@ class GrupoPersonalController extends Controller
             ])
             ->values();
 
-        $vehiculosOcupados = GrupoPersonal::where('activo', true)
-            ->where('turno_id', $datos['turno_id'])
-            ->when($grupo, fn ($consulta) => $consulta->where('id', '!=', $grupo->id))
-            ->get()
-            ->filter(fn (GrupoPersonal $otro) => array_intersect((array) $otro->dias_semana, $datos['dias']) !== [])
-            ->mapWithKeys(fn (GrupoPersonal $otro) => [$otro->vehiculo_id => $otro->nombre]);
+        $cruzan = $this->gruposQueCruzan((int) $datos['turno_id'], $datos['dias'], $grupo?->id);
 
         return response()->json([
             'conductores' => $listar('Conductor'),
             'ayudantes' => $listar('Ayudante'),
-            'vehiculos_ocupados' => $vehiculosOcupados,
+            'vehiculos_ocupados' => $cruzan->mapWithKeys(fn (GrupoPersonal $otro) => [$otro->vehiculo_id => $otro->nombre]),
+            'zonas_ocupadas' => $cruzan->mapWithKeys(fn (GrupoPersonal $otro) => [$otro->zona_id => $otro->nombre]),
         ]);
     }
 
@@ -236,10 +233,18 @@ class GrupoPersonalController extends Controller
                 return $this->responderPanel($request, $mensaje, null, 422);
             }
 
-            $grupoDelVehiculo = $this->vehiculoEnOtroGrupo($grupoPersonal->vehiculo_id, $grupoPersonal->turno_id, (array) $grupoPersonal->dias_semana, $grupoPersonal->id);
+            $dias = (array) $grupoPersonal->dias_semana;
+            $grupoDelVehiculo = $this->otroGrupoQueUsa('vehiculo_id', $grupoPersonal->vehiculo_id, $grupoPersonal->turno_id, $dias, $grupoPersonal->id);
+            $grupoDeLaZona = $this->otroGrupoQueUsa('zona_id', $grupoPersonal->zona_id, $grupoPersonal->turno_id, $dias, $grupoPersonal->id);
 
             if ($grupoDelVehiculo) {
                 $mensaje = "No se puede activar: el vehículo {$grupoPersonal->vehiculo->placa} ya está en el grupo activo «{$grupoDelVehiculo}» del mismo turno con días en común.";
+
+                return $this->responderPanel($request, $mensaje, null, 422);
+            }
+
+            if ($grupoDeLaZona) {
+                $mensaje = "No se puede activar: la zona {$grupoPersonal->zona->nombre} ya la atiende el grupo activo «{$grupoDeLaZona}» en el mismo turno con días en común.";
 
                 return $this->responderPanel($request, $mensaje, null, 422);
             }
@@ -296,19 +301,31 @@ class GrupoPersonalController extends Controller
     }
 
     /**
-     * Nombre del otro grupo activo que ya usa el vehículo en el mismo turno con algún día en común, o null.
+     * Otros grupos activos del mismo turno que trabajan algún día en común con esos días.
      *
      * @param  array<int, string>  $dias
+     * @return Collection<int, GrupoPersonal>
      */
-    private function vehiculoEnOtroGrupo(int $vehiculoId, int $turnoId, array $dias, ?int $grupoId): ?string
+    private function gruposQueCruzan(int $turnoId, array $dias, ?int $grupoId): Collection
     {
         return GrupoPersonal::where('activo', true)
-            ->where('vehiculo_id', $vehiculoId)
             ->where('turno_id', $turnoId)
             ->when($grupoId, fn ($consulta) => $consulta->where('id', '!=', $grupoId))
             ->get()
-            ->first(fn (GrupoPersonal $otro) => array_intersect((array) $otro->dias_semana, $dias) !== [])
-            ?->nombre;
+            ->filter(fn (GrupoPersonal $otro) => array_intersect((array) $otro->dias_semana, $dias) !== [])
+            ->values();
+    }
+
+    /**
+     * Nombre del otro grupo que ya usa ese vehículo o esa zona ($campo: vehiculo_id o zona_id) en el mismo
+     * turno con algún día en común, o null. Un camión no puede estar en dos sitios, y cada zona lleva un
+     * solo equipo por turno.
+     *
+     * @param  array<int, string>  $dias
+     */
+    private function otroGrupoQueUsa(string $campo, int $id, int $turnoId, array $dias, ?int $grupoId): ?string
+    {
+        return $this->gruposQueCruzan($turnoId, $dias, $grupoId)->firstWhere($campo, $id)?->nombre;
     }
 
     /**
@@ -383,7 +400,7 @@ class GrupoPersonalController extends Controller
             }
 
             // Un camión no puede estar en dos grupos del mismo turno que trabajen algún día en común
-            $grupoDelVehiculo = $this->vehiculoEnOtroGrupo($vehiculo->id, (int) $request->input('turno_id'), (array) $request->input('dias_semana'), $grupo?->id);
+            $grupoDelVehiculo = $this->otroGrupoQueUsa('vehiculo_id', $vehiculo->id, (int) $request->input('turno_id'), (array) $request->input('dias_semana'), $grupo?->id);
 
             if ($grupoDelVehiculo) {
                 $validador->errors()->add('vehiculo_id', "El vehículo {$vehiculo->placa} ya está en el grupo «{$grupoDelVehiculo}» (mismo turno y algún día en común).");
@@ -399,6 +416,13 @@ class GrupoPersonalController extends Controller
 
             if (! $zona->estado && $grupo?->zona_id !== $zona->id) {
                 $validador->errors()->add('zona_id', 'La zona seleccionada está inactiva.');
+            }
+
+            // Cada zona la atiende un solo grupo por turno en un mismo día
+            $grupoDeLaZona = $this->otroGrupoQueUsa('zona_id', $zona->id, (int) $request->input('turno_id'), (array) $request->input('dias_semana'), $grupo?->id);
+
+            if ($grupoDeLaZona) {
+                $validador->errors()->add('zona_id', "La zona {$zona->nombre} ya la atiende el grupo «{$grupoDeLaZona}» (mismo turno y algún día en común).");
             }
         });
 
