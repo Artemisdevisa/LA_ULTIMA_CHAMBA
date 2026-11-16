@@ -414,14 +414,14 @@
                     <option value="">Seleccione un conductor</option>
                     @foreach ($conductores as $conductor)
                         <option value="{{ $conductor->id }}">
-                            {{ $conductor->nombre_completo }}
+                            {{ $conductor->nombre_completo }}@isset($avisosVacaciones[$conductor->id]) — ⚠ {{ $avisosVacaciones[$conductor->id] }}@endisset
                         </option>
                     @endforeach
                 </select>
                 @error('conductor_id')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
-                <div class="form-text small texto-suave">Solo personal con contrato vigente y sin vacaciones.</div>
+                <div class="form-text small texto-suave">Personal con contrato vigente. ⚠ = tiene vacaciones aprobadas: no se puede programar en esos días.</div>
             </div>
 
             {{-- Ayudantes Dinámicos --}}
@@ -442,7 +442,7 @@
                         <select name="ayudantes[]" class="form-select select-ayudante @error('ayudantes') is-invalid @enderror" required>
                             <option value="">Seleccione un ayudante</option>
                             @foreach ($ayudantes as $ayudante)
-                                <option value="{{ $ayudante->id }}">{{ $ayudante->nombre_completo }}</option>
+                                <option value="{{ $ayudante->id }}">{{ $ayudante->nombre_completo }}@isset($avisosVacaciones[$ayudante->id]) — ⚠ {{ $avisosVacaciones[$ayudante->id] }}@endisset</option>
                             @endforeach
                         </select>
                         <button type="button" class="btn btn-outline-danger btn-eliminar-ayudante" title="Quitar ayudante" disabled>
@@ -1040,7 +1040,7 @@
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         // Catálogo de opciones de ayudantes disponibles
-        const opcionesAyudantesHtml = `@foreach ($ayudantes as $ayudante)<option value="{{ $ayudante->id }}">{{ $ayudante->nombre_completo }}</option>@endforeach`;
+        const opcionesAyudantesHtml = `@foreach ($ayudantes as $ayudante)<option value="{{ $ayudante->id }}">{{ $ayudante->nombre_completo }}@isset($avisosVacaciones[$ayudante->id]) — ⚠ {{ $avisosVacaciones[$ayudante->id] }}@endisset</option>@endforeach`;
 
         const contenedorAyudantes = document.getElementById('contenedor-ayudantes');
         const btnAgregarAyudante = document.getElementById('btn-agregar-ayudante');
@@ -1174,7 +1174,7 @@
                             data.conductores.forEach(c => {
                                 const opt = document.createElement('option');
                                 opt.value = c.id;
-                                opt.textContent = c.nombre;
+                                opt.textContent = c.vacaciones ? `${c.nombre} — ⚠ ${c.vacaciones}` : c.nombre;
                                 if (String(c.id) === String(actualConductor)) opt.selected = true;
                                 selConductor.appendChild(opt);
                             });

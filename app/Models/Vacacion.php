@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Collection;
 
 class Vacacion extends Model
 {
@@ -46,6 +47,34 @@ class Vacacion extends Model
     public function scopeAprobadas(Builder $consulta): Builder
     {
         return $consulta->where('estado', self::ESTADO_APROBADO);
+    }
+
+    /**
+     * Aviso para las listas de personal: "De vacaciones hasta el 19/11/2026" o
+     * "Vacaciones aprobadas del 07/12/2026 al 11/12/2026".
+     */
+    public function textoAviso(): string
+    {
+        return $this->fecha_inicio->lte(today())
+            ? 'De vacaciones hasta el '.$this->fecha_fin->format('d/m/Y')
+            : 'Vacaciones aprobadas del '.$this->fecha_inicio->format('d/m/Y').' al '.$this->fecha_fin->format('d/m/Y');
+    }
+
+    /**
+     * El aviso de las primeras vacaciones aprobadas de cada persona que tocan el rango (sin $hasta: las que
+     * aún no terminan): id de persona => texto.
+     *
+     * @return Collection<int, string>
+     */
+    public static function avisosPorPersona(string $desde, ?string $hasta = null): Collection
+    {
+        return self::aprobadas()
+            ->where('fecha_fin', '>=', $desde)
+            ->when($hasta, fn (Builder $consulta) => $consulta->where('fecha_inicio', '<=', $hasta))
+            ->orderBy('fecha_inicio')
+            ->get()
+            ->groupBy('personal_id')
+            ->map(fn (Collection $deLaPersona) => $deLaPersona->first()->textoAviso());
     }
 
     public function personal(): BelongsTo

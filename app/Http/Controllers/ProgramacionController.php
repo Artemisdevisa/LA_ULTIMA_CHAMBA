@@ -82,16 +82,19 @@ class ProgramacionController extends Controller
             ->merge($programaciones->flatMap(fn ($p) => $p->ayudantes->pluck('id')))
             ->filter();
 
-        // Catálogos filtrados: solo personal con contrato vigente y sin vacaciones hoy
+        // Catálogos: personal con contrato vigente. Quien tiene vacaciones aprobadas no se oculta: se muestra con
+        // el aviso, y al guardar se valida día por día contra los días de recolección.
         /** @var Collection<int, Personal> $conductores */
         $conductores = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))
-            ->where(fn ($q) => $q->conContratoVigente($hoy, null, $tiposContratados)->sinVacacionesEn($hoy)->orWhereIn('id', $asignadosEnPantalla))
+            ->where(fn ($q) => $q->conContratoVigente($hoy, null, $tiposContratados)->orWhereIn('id', $asignadosEnPantalla))
             ->ordenado()->get();
 
         /** @var Collection<int, Personal> $ayudantes */
         $ayudantes = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Ayudante'))
-            ->where(fn ($q) => $q->conContratoVigente($hoy, null, $tiposContratados)->sinVacacionesEn($hoy)->orWhereIn('id', $asignadosEnPantalla))
+            ->where(fn ($q) => $q->conContratoVigente($hoy, null, $tiposContratados)->orWhereIn('id', $asignadosEnPantalla))
             ->ordenado()->get();
+
+        $avisosVacaciones = Vacacion::avisosPorPersona($hoy);
 
         /** @var Collection<int, Turno> $turnos */
         $turnos = Turno::orderBy('hora_inicio')->get();
@@ -129,6 +132,7 @@ class ProgramacionController extends Controller
             'vehiculos',
             'conductores',
             'ayudantes',
+            'avisosVacaciones',
             'todosConductores',
             'todosAyudantes',
             'turnos',
@@ -275,19 +279,18 @@ class ProgramacionController extends Controller
         $vehiculos = Vehiculo::where('estado', true)->with('modelo')->orderBy('placa')->get();
         $turnos = Turno::orderBy('hora_inicio')->get();
 
-        // Conductores contratados y sin vacaciones que se superpongan
+        // Conductores y ayudantes contratados. Si tienen vacaciones aprobadas en ese rango se muestran con el aviso
         $conductores = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))
             ->conContratoVigente($desde, $hasta, $tiposContratados)
-            ->sinVacacionesEn($desde, $hasta)
             ->ordenado()
             ->get();
 
-        // Ayudantes contratados y sin vacaciones que se superpongan
         $ayudantes = Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Ayudante'))
             ->conContratoVigente($desde, $hasta, $tiposContratados)
-            ->sinVacacionesEn($desde, $hasta)
             ->ordenado()
             ->get();
+
+        $avisos = Vacacion::avisosPorPersona($desde, $hasta);
 
         return response()->json([
             'zona' => $zona,
@@ -300,10 +303,12 @@ class ProgramacionController extends Controller
             'conductores' => $conductores->map(fn ($c) => [
                 'id' => $c->id,
                 'nombre' => $c->nombre_completo,
+                'vacaciones' => $avisos->get($c->id),
             ]),
             'ayudantes' => $ayudantes->map(fn ($a) => [
                 'id' => $a->id,
                 'nombre' => $a->nombre_completo,
+                'vacaciones' => $avisos->get($a->id),
             ]),
         ]);
     }

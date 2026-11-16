@@ -473,13 +473,7 @@ class GrupoPersonalController extends Controller
      */
     private function textoDeVacaciones(?Vacacion $vacacion): ?string
     {
-        if (! $vacacion) {
-            return null;
-        }
-
-        return $this->estaDeVacacionesHoy($vacacion)
-            ? 'De vacaciones hasta el '.$vacacion->fecha_fin->format('d/m/Y')
-            : 'Vacaciones aprobadas del '.$vacacion->fecha_inicio->format('d/m/Y').' al '.$vacacion->fecha_fin->format('d/m/Y');
+        return $vacacion?->textoAviso();
     }
 
     /**
