@@ -1270,6 +1270,11 @@ class ProgramacionController extends Controller
                 $validador->errors()->add('zona_id', 'La zona seleccionada está inactiva.');
             }
 
+            // Con grupo, la zona es la del grupo y no se cambia (al editar se respeta la que ya tenía la programación)
+            if ($grupo && $zona && $zona->id !== $grupo->zona_id && $programacion?->zona_id !== $zona->id) {
+                $validador->errors()->add('zona_id', "La zona debe ser la del grupo «{$grupo->nombre}». Para usar otra zona, programa sin grupo.");
+            }
+
             $turnoId = $request->input('turno_id');
             $fechaInicio = $request->input('fecha_inicio');
             $fechaTermino = $request->input('fecha_termino');

@@ -332,8 +332,13 @@
                 <select name="grupo_personal_id" id="grupo_personal_id"
                         class="form-select @error('grupo_personal_id') is-invalid @enderror">
                     <option value="">Sin grupo (programación individual)</option>
+                    {{-- Un grupo inactivo solo está para editar la programación que ya salió de él: al crear no se ofrece --}}
                     @foreach ($grupos as $grupo)
-                        <option value="{{ $grupo->id }}">{{ $grupo->nombre }}</option>
+                        @if ($grupo->activo)
+                            <option value="{{ $grupo->id }}">{{ $grupo->nombre }}</option>
+                        @else
+                            <option value="{{ $grupo->id }}" hidden disabled>{{ $grupo->nombre }} (inactivo)</option>
+                        @endif
                     @endforeach
                 </select>
                 @error('grupo_personal_id')
@@ -367,7 +372,7 @@
                 @error('zona_id')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
-                <div class="form-text small texto-suave">Al cambiar la zona se precargan los recursos operativos.</div>
+                <div class="form-text small texto-suave" id="ayudaZona">Al cambiar la zona se precargan los recursos operativos.</div>
             </div>
 
             {{-- Turno --}}
@@ -1358,6 +1363,22 @@
             escribir('vehiculo', textoDe('vehiculo_id'));
         }
 
+        /**
+         * Con un grupo elegido, la zona es la del grupo y no se puede cambiar. No se usa "disabled" porque un select
+         * deshabilitado no se envía: se bloquea el clic y el teclado, y se ve en gris.
+         */
+        const ayudaZona = document.getElementById('ayudaZona');
+        const textoAyudaZona = ayudaZona.textContent;
+
+        function bloquearZonaSiHayGrupo() {
+            const conGrupo = document.getElementById('grupo_personal_id').value !== '';
+            selectZona.style.pointerEvents = conGrupo ? 'none' : '';
+            selectZona.tabIndex = conGrupo ? -1 : 0;
+            selectZona.classList.toggle('bg-light', conGrupo);
+            selectZona.setAttribute('aria-readonly', conGrupo ? 'true' : 'false');
+            ayudaZona.textContent = conGrupo ? 'La zona viene del grupo y no se puede cambiar. Para otra zona, elige "Sin grupo".' : textoAyudaZona;
+        }
+
         btnValidar.addEventListener('click', async function () {
             btnValidar.disabled = true;
             reiniciarValidacion();
@@ -1408,7 +1429,9 @@
         formProg.addEventListener('input', invalidarValidacion);
         formProg.addEventListener('change', invalidarValidacion);
         formProg.addEventListener('change', actualizarResumenDelGrupo);
+        formProg.addEventListener('change', bloquearZonaSiHayGrupo);
         modalProg.addEventListener('show.bs.modal', reiniciarValidacion);
+        modalProg.addEventListener('show.bs.modal', bloquearZonaSiHayGrupo);
         contenedorAyudantes.addEventListener('click', evento => {
             if (evento.target.closest('.btn-eliminar-ayudante')) invalidarValidacion();
         });
