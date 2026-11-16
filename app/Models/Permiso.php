@@ -62,7 +62,7 @@ class Permiso extends Model
      */
     public const MODULOS_POR_TARJETA_SIDEBAR = [
         'vehiculos' => ['vehiculos-colores', 'vehiculos-marcas', 'vehiculos-modelos', 'vehiculos-tipos', 'vehiculos-listado'],
-        'personal' => ['personal-funciones', 'personal-listado', 'personal-contratos', 'personal-asistencias', 'personal-vacaciones'],
+        'personal' => ['personal-funciones', 'personal-listado', 'personal-contratos', 'personal-asistencias', 'personal-vacaciones', 'grupos-personal'],
         'zonas' => ['zonas-servicio', 'zonas-ubigeo'],
         'programaciones' => ['programaciones'],
         'cambios' => ['cambios-historial', 'cambios-motivos'],

@@ -12,9 +12,16 @@
 
 @section('content')
     <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
-        <a href="{{ route('panel.programaciones.index') }}" class="btn btn-outline-neutro">
-            <i class="bi bi-arrow-left me-1"></i> Volver a Programación
-        </a>
+        {{-- Se entra desde Programación o desde la tarjeta del módulo Personal: se vuelve a donde se vino --}}
+        @if (url()->previous() === route('panel.personal.index'))
+            <a href="{{ route('panel.personal.index') }}" class="btn btn-outline-neutro">
+                <i class="bi bi-arrow-left me-1"></i> Volver a Personal
+            </a>
+        @else
+            <a href="{{ route('panel.programaciones.index') }}" class="btn btn-outline-neutro">
+                <i class="bi bi-arrow-left me-1"></i> Volver a Programación
+            </a>
+        @endif
         <button type="button" class="btn btn-verde" id="btnNuevoGrupo">
             <i class="bi bi-plus-lg me-1"></i> Nuevo Grupo
         </button>

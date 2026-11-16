@@ -12,5 +12,6 @@
         ['ruta' => 'panel.personal.contratos.index', 'icono' => 'bi-file-earmark-text', 'titulo' => 'Contratos', 'descripcion' => 'Contratos del personal'],
         ['ruta' => 'panel.personal.vacaciones.index', 'icono' => 'bi-sun', 'titulo' => 'Vacaciones', 'descripcion' => 'Días programados y pendientes'],
         ['ruta' => 'panel.personal.asistencias.index', 'icono' => 'bi-calendar-check', 'titulo' => 'Asistencias', 'descripcion' => 'Asistencia diaria'],
+        ['ruta' => 'panel.grupos-personal.index', 'icono' => 'bi-people', 'titulo' => 'Grupos de Personal', 'descripcion' => 'Equipos para programar'],
     ]" />
 @endsection
