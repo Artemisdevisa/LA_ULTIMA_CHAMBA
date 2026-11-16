@@ -85,4 +85,9 @@ class Turno extends Model
     {
         return $this->hasMany(Programacion::class, 'turno_id');
     }
+
+    public function grupos(): HasMany
+    {
+        return $this->hasMany(GrupoPersonal::class, 'turno_id');
+    }
 }

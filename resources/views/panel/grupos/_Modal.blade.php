@@ -47,7 +47,7 @@
                         <option value="">Seleccione una zona</option>
                         @foreach ($zonas as $zona)
                             <option value="{{ $zona->id }}" @selected(old('zona_id') == $zona->id)>
-                                {{ $zona->nombre }}{{ $zona->estado ? '' : ' (inactiva)' }}
+                                {{ $zona->nombre }}@if ($zona->distrito) — {{ $zona->distrito->nombre }}@endif{{ $zona->estado ? '' : ' (inactiva)' }}
                             </option>
                         @endforeach
                     </select>

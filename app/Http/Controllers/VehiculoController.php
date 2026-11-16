@@ -105,6 +105,12 @@ class VehiculoController extends Controller
             return $this->responderPanel($request, 'No se puede eliminar: el vehículo tiene programaciones.', 'panel.vehiculos.listado', 422);
         }
 
+        if ($vehiculo->grupos()->exists()) {
+            $grupos = $vehiculo->grupos()->pluck('nombre')->implode(', ');
+
+            return $this->responderPanel($request, "No se puede eliminar: lo usa el grupo de personal {$grupos}. Puedes desactivarlo.", 'panel.vehiculos.listado', 422);
+        }
+
         Storage::disk('public')->delete($vehiculo->imagenes()->pluck('imagen')->all());
         $vehiculo->delete();
 

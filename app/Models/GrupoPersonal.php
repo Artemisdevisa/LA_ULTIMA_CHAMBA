@@ -67,6 +67,11 @@ class GrupoPersonal extends Model
         return $this->belongsToMany(Personal::class, 'ayudante_grupo_personal', 'grupo_personal_id', 'personal_id')->withTrashed();
     }
 
+    public function programaciones(): HasMany
+    {
+        return $this->hasMany(Programacion::class, 'grupo_personal_id');
+    }
+
     public function historial(): HasMany
     {
         return $this->hasMany(HistorialGrupoPersonal::class, 'grupo_personal_id')->latest('id');

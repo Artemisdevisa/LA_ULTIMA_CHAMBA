@@ -122,6 +122,12 @@ class TurnoController extends Controller
             ]);
         }
 
+        if ($turno->grupos()->exists()) {
+            $mensaje = 'No se puede eliminar: lo usa el grupo de personal '.$turno->grupos()->pluck('nombre')->implode(', ').'.';
+
+            return $this->responderTurno($request, $mensaje, null, 422, ['error' => $mensaje]);
+        }
+
         $turno->delete();
 
         return $this->responderTurno($request, 'Turno eliminado correctamente.', 'panel.turnos.index');

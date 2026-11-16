@@ -61,6 +61,11 @@ class Vehiculo extends Model
         return $this->hasMany(Programacion::class, 'vehiculo_id');
     }
 
+    public function grupos(): HasMany
+    {
+        return $this->hasMany(GrupoPersonal::class, 'vehiculo_id');
+    }
+
     public function imagenes(): HasMany
     {
         return $this->hasMany(ImagenVehiculo::class);

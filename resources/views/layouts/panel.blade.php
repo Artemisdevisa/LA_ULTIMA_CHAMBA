@@ -704,7 +704,7 @@
             ['ruta' => 'panel.vehiculos.index', 'icono' => 'bi-truck', 'texto' => 'Vehículos', 'activo' => 'panel.vehiculos.*', 'modulo' => 'vehiculos'],
             ['ruta' => 'panel.personal.index', 'icono' => 'bi-person', 'texto' => 'Personal', 'activo' => 'panel.personal.*', 'modulo' => 'personal'],
             ['ruta' => 'panel.zonas.index', 'icono' => 'bi-geo-alt', 'texto' => 'Zonas', 'activo' => 'panel.zonas.*', 'modulo' => 'zonas'],
-            ['ruta' => 'panel.programaciones.index', 'icono' => 'bi-calendar', 'texto' => 'Programación', 'activo' => 'panel.programaciones.*', 'modulo' => 'programaciones'],
+            ['ruta' => 'panel.programaciones.index', 'icono' => 'bi-calendar', 'texto' => 'Programación', 'activo' => ['panel.programaciones.*', 'panel.grupos-personal.*'], 'modulo' => 'programaciones'],
             ['ruta' => 'panel.cambios.index', 'icono' => 'bi-arrow-left-right', 'texto' => 'Cambios', 'activo' => 'panel.cambios.*', 'modulo' => 'cambios'],
             ['ruta' => 'panel.turnos.index', 'icono' => 'bi-clock', 'texto' => 'Turnos', 'activo' => 'panel.turnos.*', 'modulo' => 'turnos'],
             ['ruta' => 'panel.feriados.index', 'icono' => 'bi-calendar-event', 'texto' => 'Feriados', 'activo' => 'panel.feriados.*', 'modulo' => 'feriados'],
@@ -766,7 +766,7 @@
                     @foreach ($modulosSidebar as $modulo)
                         <div class="col">
                             <a href="{{ route($modulo['ruta']) }}"
-                               class="modulo-card {{ request()->routeIs($modulo['activo'] ?? $modulo['ruta']) ? 'modulo-activo' : '' }}">
+                               class="modulo-card {{ request()->routeIs(...(array) ($modulo['activo'] ?? $modulo['ruta'])) ? 'modulo-activo' : '' }}">
                                 <i class="bi {{ $modulo['icono'] }} d-block fs-5 mb-1"></i>
                                 {{ $modulo['texto'] }}
                             </a>

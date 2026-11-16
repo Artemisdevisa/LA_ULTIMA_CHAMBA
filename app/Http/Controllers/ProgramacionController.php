@@ -966,6 +966,18 @@ class ProgramacionController extends Controller
 
             [$conductorId, $ayudanteIds] = $this->personalDelGrupo($grupo, $gruposInput);
 
+            // Personal que eliminaron o desactivaron después de ponerlo en el grupo
+            $eliminados = [];
+
+            foreach (Personal::withTrashed()->whereIn('id', array_filter([$conductorId, ...$ayudanteIds]))->get() as $persona) {
+                if ($persona->trashed()) {
+                    $eliminados[] = $persona->id;
+                    $errores[] = "{$prefijo}: {$persona->nombre_legible} fue eliminado del personal. Cámbialo en el grupo.";
+                } elseif (! $persona->activo) {
+                    $errores[] = "{$prefijo}: {$persona->nombre_legible} está inactivo. Cámbialo en el grupo o actívalo.";
+                }
+            }
+
             if (count($ayudanteIds) !== count(array_unique($ayudanteIds))) {
                 $errores[] = "{$prefijo}: Un mismo ayudante está elegido más de una vez.";
             }
@@ -995,7 +1007,7 @@ class ProgramacionController extends Controller
             }
 
             if ($conductorId) {
-                if (! $this->tieneFuncion($conductorId, 'Conductor')) {
+                if (! in_array($conductorId, $eliminados) && ! $this->tieneFuncion($conductorId, 'Conductor')) {
                     $errores[] = "{$prefijo}: El conductor asignado no tiene la función de Conductor.";
                 }
             } else {
@@ -1007,7 +1019,7 @@ class ProgramacionController extends Controller
             }
 
             foreach ($ayudanteIds as $ayudanteId) {
-                if (! $this->tieneFuncion($ayudanteId, 'Ayudante')) {
+                if (! in_array($ayudanteId, $eliminados) && ! $this->tieneFuncion($ayudanteId, 'Ayudante')) {
                     $errores[] = "{$prefijo}: Uno o más ayudantes no tienen la función de Ayudante.";
                     break;
                 }

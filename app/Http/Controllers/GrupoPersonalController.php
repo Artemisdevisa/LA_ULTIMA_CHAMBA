@@ -38,7 +38,7 @@ class GrupoPersonalController extends Controller
         // desaparezca un recurso que se desactivó después.
         return view('panel.grupos.Index', [
             'turnos' => Turno::orderBy('hora_inicio')->get(),
-            'zonas' => Zona::where('estado', true)->orWhereIn('id', $grupos->pluck('zona_id'))->orderBy('nombre')->get(),
+            'zonas' => Zona::with('distrito')->where('estado', true)->orWhereIn('id', $grupos->pluck('zona_id'))->orderBy('nombre')->get(),
             'vehiculos' => Vehiculo::with('modelo')->where('estado', true)->orWhereIn('id', $grupos->pluck('vehiculo_id'))->orderBy('placa')->get(),
             'dias' => Programacion::DIAS_SEMANA,
             'motivos' => MotivoCambio::where('activo', true)->orderBy('nombre')->get(),
@@ -61,10 +61,10 @@ class GrupoPersonalController extends Controller
             'ayudantes' => $grupo->ayudantes->pluck('id')->all(),
             'turno' => $grupo->turno->nombre,
             'turno_horario' => substr($grupo->turno->hora_inicio, 0, 5).'-'.substr($grupo->turno->hora_fin, 0, 5),
-            'zona' => $grupo->zona->nombre,
-            'vehiculo' => $grupo->vehiculo->placa,
-            'conductor' => $grupo->conductor->nombre_legible,
-            'ayudantes_nombres' => $grupo->ayudantes->map(fn (Personal $ayudante) => $ayudante->nombre_legible)->all(),
+            'zona' => $grupo->zona->nombre.($grupo->zona->estado ? '' : ' (inactiva)'),
+            'vehiculo' => $grupo->vehiculo->placa.($grupo->vehiculo->estado ? '' : ' (inactivo)'),
+            'conductor' => $this->nombreConAviso($grupo->conductor),
+            'ayudantes_nombres' => $grupo->ayudantes->map(fn (Personal $ayudante) => $this->nombreConAviso($ayudante))->all(),
             'dias_texto' => implode(' ', (array) $grupo->dias_semana),
             'estado' => (bool) $grupo->activo,
             'creado' => [
@@ -79,9 +79,23 @@ class GrupoPersonalController extends Controller
     }
 
     /**
+     * Nombre de la persona, avisando si la eliminaron o desactivaron después de ponerla en el grupo:
+     * así se ve en el listado qué grupos hay que corregir antes de programar.
+     */
+    private function nombreConAviso(Personal $persona): string
+    {
+        if ($persona->trashed()) {
+            return $persona->nombre_legible.' (eliminado)';
+        }
+
+        return $persona->activo ? $persona->nombre_legible : $persona->nombre_legible.' (inactivo)';
+    }
+
+    /**
      * Conductores y ayudantes que se pueden elegir para un turno y unos días: activos, con contrato vigente
-     * y que no estén ya en otro grupo del mismo turno con algún día en común. Al editar, los que ya son del
-     * grupo siguen apareciendo.
+     * y que no estén ya en otro grupo del mismo turno con algún día en común. Al editar, a los que ya son del
+     * grupo no se les vuelve a exigir el contrato, pero sí estar activos. También dice qué vehículos ya usa
+     * otro grupo en ese turno y esos días, para marcarlos en el formulario.
      */
     public function disponibles(Request $request): JsonResponse
     {
@@ -97,8 +111,9 @@ class GrupoPersonalController extends Controller
         $actuales = $grupo ? [$grupo->conductor_id, ...$grupo->ayudantes->pluck('id')->all()] : [];
 
         $listar = fn (string $funcion) => Personal::whereHas('funcion', fn ($consulta) => $consulta->where('nombre', $funcion))
+            ->where('activo', true)
             ->where(fn ($consulta) => $consulta
-                ->where(fn ($disponible) => $disponible->where('activo', true)->conContratoVigente(now()->toDateString()))
+                ->conContratoVigente(now()->toDateString())
                 ->orWhereIn('id', $actuales))
             ->ordenado()
             ->get()
@@ -110,9 +125,17 @@ class GrupoPersonalController extends Controller
             ])
             ->values();
 
+        $vehiculosOcupados = GrupoPersonal::where('activo', true)
+            ->where('turno_id', $datos['turno_id'])
+            ->when($grupo, fn ($consulta) => $consulta->where('id', '!=', $grupo->id))
+            ->get()
+            ->filter(fn (GrupoPersonal $otro) => array_intersect((array) $otro->dias_semana, $datos['dias']) !== [])
+            ->mapWithKeys(fn (GrupoPersonal $otro) => [$otro->vehiculo_id => $otro->nombre]);
+
         return response()->json([
             'conductores' => $listar('Conductor'),
             'ayudantes' => $listar('Ayudante'),
+            'vehiculos_ocupados' => $vehiculosOcupados,
         ]);
     }
 
@@ -212,6 +235,14 @@ class GrupoPersonalController extends Controller
 
                 return $this->responderPanel($request, $mensaje, null, 422);
             }
+
+            $grupoDelVehiculo = $this->vehiculoEnOtroGrupo($grupoPersonal->vehiculo_id, $grupoPersonal->turno_id, (array) $grupoPersonal->dias_semana, $grupoPersonal->id);
+
+            if ($grupoDelVehiculo) {
+                $mensaje = "No se puede activar: el vehículo {$grupoPersonal->vehiculo->placa} ya está en el grupo activo «{$grupoDelVehiculo}» del mismo turno con días en común.";
+
+                return $this->responderPanel($request, $mensaje, null, 422);
+            }
         }
 
         $grupoPersonal->update(['activo' => ! $grupoPersonal->activo]);
@@ -224,8 +255,16 @@ class GrupoPersonalController extends Controller
             : $this->responderPanel($request, $mensaje);
     }
 
+    /**
+     * Elimina el grupo solo si nunca generó programaciones: si las tiene, borrarlo se llevaría su
+     * historial de cambios y las programaciones perderían de qué grupo salieron. Se puede desactivar.
+     */
     public function destroy(Request $request, GrupoPersonal $grupoPersonal): RedirectResponse|JsonResponse
     {
+        if ($grupoPersonal->programaciones()->exists()) {
+            return $this->responderPanel($request, 'No se puede eliminar: el grupo ya generó programaciones. Puedes desactivarlo.', 'panel.grupos-personal.index', 422);
+        }
+
         $grupoPersonal->delete();
 
         return $this->responderPanel($request, 'Grupo de personal eliminado correctamente.', 'panel.grupos-personal.index');
@@ -257,8 +296,25 @@ class GrupoPersonalController extends Controller
     }
 
     /**
+     * Nombre del otro grupo activo que ya usa el vehículo en el mismo turno con algún día en común, o null.
+     *
+     * @param  array<int, string>  $dias
+     */
+    private function vehiculoEnOtroGrupo(int $vehiculoId, int $turnoId, array $dias, ?int $grupoId): ?string
+    {
+        return GrupoPersonal::where('activo', true)
+            ->where('vehiculo_id', $vehiculoId)
+            ->where('turno_id', $turnoId)
+            ->when($grupoId, fn ($consulta) => $consulta->where('id', '!=', $grupoId))
+            ->get()
+            ->first(fn (GrupoPersonal $otro) => array_intersect((array) $otro->dias_semana, $dias) !== [])
+            ?->nombre;
+    }
+
+    /**
      * Reglas del grupo: datos obligatorios, función de cada persona, vehículo activo con capacidad
-     * suficiente y zona activa. Al editar se acepta lo que el grupo ya usaba aunque se haya desactivado.
+     * suficiente y zona activa. Al editar se acepta la zona o el vehículo que el grupo ya usaba aunque se
+     * hayan desactivado; el personal, en cambio, siempre debe estar activo.
      *
      * @return array<string, mixed>
      */
@@ -290,16 +346,12 @@ class GrupoPersonalController extends Controller
             $conductorId = (int) $request->input('conductor_id');
             $ayudantes = array_map('intval', (array) $request->input('ayudantes'));
 
-            $conductorActual = $grupo?->conductor_id;
-
-            if (! $this->personalActivoConFuncion($conductorId, 'Conductor', $conductorActual)) {
+            if (! $this->personalActivoConFuncion($conductorId, 'Conductor')) {
                 $validador->errors()->add('conductor_id', 'El conductor debe estar activo y tener la función de Conductor.');
             }
 
             foreach ($ayudantes as $ayudanteId) {
-                $tolerado = $grupo?->ayudantes->contains('id', $ayudanteId) ? $ayudanteId : null;
-
-                if (! $this->personalActivoConFuncion($ayudanteId, 'Ayudante', $tolerado)) {
+                if (! $this->personalActivoConFuncion($ayudanteId, 'Ayudante')) {
                     $validador->errors()->add('ayudantes', 'Todos los ayudantes deben estar activos y tener la función de Ayudante.');
                     break;
                 }
@@ -330,6 +382,13 @@ class GrupoPersonalController extends Controller
                 $validador->errors()->add('vehiculo_id', 'El vehículo seleccionado está inactivo.');
             }
 
+            // Un camión no puede estar en dos grupos del mismo turno que trabajen algún día en común
+            $grupoDelVehiculo = $this->vehiculoEnOtroGrupo($vehiculo->id, (int) $request->input('turno_id'), (array) $request->input('dias_semana'), $grupo?->id);
+
+            if ($grupoDelVehiculo) {
+                $validador->errors()->add('vehiculo_id', "El vehículo {$vehiculo->placa} ya está en el grupo «{$grupoDelVehiculo}» (mismo turno y algún día en común).");
+            }
+
             $personas = count($ayudantes) + 1;
 
             if ($personas > $vehiculo->capacidad_ocupantes) {
@@ -347,13 +406,13 @@ class GrupoPersonalController extends Controller
     }
 
     /**
-     * Si la persona tiene la función y está activa. Se tolera inactiva solo si es la que el grupo ya tenía.
+     * Si la persona tiene la función y está activa. Aunque ya fuera del grupo, si la desactivaron hay que cambiarla.
      */
-    private function personalActivoConFuncion(int $personalId, string $funcion, ?int $tolerarInactivoId): bool
+    private function personalActivoConFuncion(int $personalId, string $funcion): bool
     {
         return Personal::whereKey($personalId)
             ->whereHas('funcion', fn ($consulta) => $consulta->where('nombre', $funcion))
-            ->when($tolerarInactivoId !== $personalId, fn ($consulta) => $consulta->where('activo', true))
+            ->where('activo', true)
             ->exists();
     }
 }
