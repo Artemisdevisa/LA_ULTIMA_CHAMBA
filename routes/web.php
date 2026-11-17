@@ -162,6 +162,9 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
         ->name('programaciones.generacion-masiva');
     Route::post('/programaciones/{programacion}/modificar-cesta', [ProgramacionController::class, 'modificarCesta'])
         ->name('programaciones.modificar-cesta');
+    // Eliminar varios días marcados en la tabla
+    Route::delete('/programaciones/dias', [ProgramacionController::class, 'eliminarDias'])
+        ->name('programaciones.eliminar-dias');
     // Acciones de un solo día de la programación
     Route::patch('/programaciones/{programacion}/dias/{recorrido}/finalizar', [ProgramacionController::class, 'finalizarDia'])
         ->name('programaciones.finalizar-dia')

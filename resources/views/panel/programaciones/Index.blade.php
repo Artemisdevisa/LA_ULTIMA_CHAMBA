@@ -133,10 +133,23 @@
 
     {{-- ============ TABLA DE PROGRAMACIONES: UNA FILA POR CADA DÍA (LÍNEA DEL DETALLE) ============ --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
+        {{-- Eliminar varios días a la vez: se marcan con la casilla de cada fila --}}
+        <form method="POST" action="{{ route('panel.programaciones.eliminar-dias') }}" id="formEliminarDias" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            @csrf
+            @method('DELETE')
+            <button type="submit" class="btn btn-outline-rojo" id="btnEliminarDias" disabled>
+                <i class="bi bi-calendar-x me-1"></i> Eliminar días marcados (<span id="contadorDias">0</span>)
+            </button>
+            <button type="button" class="btn btn-outline-neutro d-none" id="btnDesmarcarDias">Desmarcar</button>
+        </form>
+
         <div class="table-responsive">
             <table id="tablaProgramaciones" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
+                        <th scope="col" class="text-center" style="width: 2.5rem;">
+                            <input type="checkbox" class="form-check-input" id="marcarTodosDias" title="Marcar todos los días de esta página que se pueden eliminar" aria-label="Marcar todos">
+                        </th>
                         <th scope="col">Programación</th>
                         <th scope="col">Fecha</th>
                         <th scope="col">Turno</th>
@@ -152,6 +165,14 @@
                     {{-- Cada fila viene lista desde el controlador (ProgramacionController::filaDeLaTabla) --}}
                     @foreach ($filas as $fila)
                         <tr @class(['table-primary' => $fila->es_hoy]) @style(['border-top: 2px solid #94a3b8' => $fila->separar])>
+                            {{-- Casilla para eliminar varios días: solo en los que se pueden eliminar --}}
+                            <td class="text-center">
+                                @if ($fila->dia_editable)
+                                    <input type="checkbox" class="form-check-input check-dia" value="{{ $fila->recorrido_id }}"
+                                           data-fecha="{{ $fila->fecha }}" data-programacion="{{ $fila->programacion_id }}"
+                                           aria-label="Marcar el día {{ $fila->fecha }}">
+                                @endif
+                            </td>
                             <td class="text-nowrap">
                                 <div class="fw-bold">#{{ $fila->programacion_id }} <span class="texto-suave fw-normal">· día {{ $fila->posicion }} de {{ $fila->total_dias }}</span></div>
                                 <span class="etiqueta {{ $fila->color_estado_programacion }}" style="font-size: 0.7rem;">{{ $fila->estado_programacion }}</span>
@@ -272,12 +293,90 @@
     (() => {
         // Búsqueda rápida, orden y paginación en el navegador (como el historial de cambios).
         // Sin orden inicial: se respeta el del servidor (programaciones recientes primero, días por fecha).
-        new DataTable('#tablaProgramaciones', {
+        const tabla = new DataTable('#tablaProgramaciones', {
             order: [],
             pageLength: 25,
             lengthMenu: [15, 25, 50, 100],
             language: { ...TablasPanel.idioma, emptyTable: 'No hay programaciones registradas.', zeroRecords: 'Ninguna programación coincide con la búsqueda.' },
-            columnDefs: [{ targets: -1, orderable: false, searchable: false }],
+            // La casilla y las acciones no se ordenan ni se buscan
+            columnDefs: [{ targets: [0, -1], orderable: false, searchable: false }],
+        });
+
+        // ============ ELIMINAR VARIOS DÍAS MARCADOS ============
+        const formEliminarDias = document.getElementById('formEliminarDias');
+        const btnEliminarDias = document.getElementById('btnEliminarDias');
+        const btnDesmarcarDias = document.getElementById('btnDesmarcarDias');
+        const marcarTodos = document.getElementById('marcarTodosDias');
+
+        /** Casillas de las filas: todas (también las de otras páginas) o solo las de la página que se ve. */
+        const casillas = (soloPaginaActual = false) => (soloPaginaActual ? tabla.rows({ page: 'current', search: 'applied' }) : tabla.rows())
+            .nodes().toArray()
+            .flatMap((fila) => [...fila.querySelectorAll('.check-dia')]);
+
+        function actualizarSeleccion() {
+            const marcadas = casillas().filter((casilla) => casilla.checked).length;
+            const enPagina = casillas(true);
+
+            document.getElementById('contadorDias').textContent = marcadas;
+            btnEliminarDias.disabled = marcadas === 0;
+            btnDesmarcarDias.classList.toggle('d-none', marcadas === 0);
+            marcarTodos.checked = enPagina.length > 0 && enPagina.every((casilla) => casilla.checked);
+            marcarTodos.indeterminate = !marcarTodos.checked && enPagina.some((casilla) => casilla.checked);
+            marcarTodos.disabled = enPagina.length === 0;
+        }
+
+        document.getElementById('tablaProgramaciones').addEventListener('change', (evento) => {
+            if (evento.target.classList.contains('check-dia')) actualizarSeleccion();
+        });
+
+        marcarTodos.addEventListener('change', () => {
+            casillas(true).forEach((casilla) => { casilla.checked = marcarTodos.checked; });
+            actualizarSeleccion();
+        });
+
+        btnDesmarcarDias.addEventListener('click', () => {
+            casillas().forEach((casilla) => { casilla.checked = false; });
+            actualizarSeleccion();
+        });
+
+        // Al cambiar de página, buscar u ordenar, la casilla de arriba refleja la página que se ve
+        tabla.on('draw', actualizarSeleccion);
+        actualizarSeleccion();
+
+        formEliminarDias.addEventListener('submit', (evento) => {
+            evento.preventDefault();
+            const marcadas = casillas().filter((casilla) => casilla.checked);
+            if (marcadas.length === 0) return;
+
+            const lista = marcadas.slice(0, 10)
+                .map((casilla) => `<li>${esc(casilla.dataset.fecha)} · programación #${esc(casilla.dataset.programacion)}</li>`)
+                .join('');
+            const resto = marcadas.length > 10 ? `<li>y ${marcadas.length - 10} más…</li>` : '';
+
+            Swal.fire({
+                icon: 'warning',
+                title: `¿Eliminar ${marcadas.length} día(s)?`,
+                html: `Se eliminan solo estos días; los demás no cambian.
+                    <ul class="text-start small mt-2 mb-0">${lista}${resto}</ul>
+                    <div class="small texto-suave mt-2">Si una programación se queda sin días, también se elimina.</div>`,
+                showCancelButton: true,
+                cancelButtonText: 'Cancelar',
+                focusCancel: true,
+                confirmButtonText: `Sí, eliminar ${marcadas.length} día(s)`,
+                confirmButtonColor: '#DC2626',
+            }).then((resultado) => {
+                if (!resultado.isConfirmed) return;
+
+                // Las casillas de otras páginas no están en el formulario: se envían como campos ocultos
+                marcadas.forEach((casilla) => {
+                    const campo = document.createElement('input');
+                    campo.type = 'hidden';
+                    campo.name = 'recorrido_ids[]';
+                    campo.value = casilla.value;
+                    formEliminarDias.appendChild(campo);
+                });
+                formEliminarDias.submit();
+            });
         });
 
         /** Escapa un texto para mostrarlo dentro del HTML de la confirmación. */

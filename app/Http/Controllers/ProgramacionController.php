@@ -906,46 +906,117 @@ class ProgramacionController extends Controller
      */
     public function eliminarDia(Programacion $programacion, Recorrido $recorrido): RedirectResponse
     {
-        if ($error = $this->errorSiEstaFinalizada($programacion)) {
+        $recorrido->setRelation('programacion', $programacion);
+
+        if ($error = $this->errorAlEliminarDia($recorrido)) {
             return back()->with('error', $error);
         }
 
         $fecha = $recorrido->fecha_ejecucion->format('d/m/Y');
+        $programacionesBorradas = DB::transaction(fn () => $this->borrarDias(collect([$recorrido])));
 
-        if ($recorrido->estado !== 'pendiente') {
-            return back()->with('error', "El día {$fecha} ya se inició o terminó: no se puede eliminar.");
+        // Vuelve a la misma pantalla, con los filtros que tenía
+        return back()->with('exito', $programacionesBorradas > 0
+            ? "Se eliminó el día {$fecha}. Era el único día de la programación #{$programacion->id}, así que también se eliminó la programación."
+            : "Se eliminó el día {$fecha} de la programación #{$programacion->id}. Los demás días no cambian.");
+    }
+
+    /**
+     * Elimina de una vez los días marcados en la tabla (pueden ser de varias programaciones). Se aplican las
+     * mismas reglas que al eliminar un día; si alguno no se puede eliminar, no se elimina ninguno.
+     */
+    public function eliminarDias(Request $request): RedirectResponse
+    {
+        $datos = $request->validate([
+            'recorrido_ids' => ['required', 'array', 'min:1'],
+            'recorrido_ids.*' => ['required', 'integer', 'distinct'],
+        ], [
+            'recorrido_ids.required' => 'Marca al menos un día para eliminar.',
+            'recorrido_ids.min' => 'Marca al menos un día para eliminar.',
+        ]);
+
+        $dias = Recorrido::with('programacion')->whereIn('id', $datos['recorrido_ids'])->orderBy('fecha_ejecucion')->get();
+
+        if ($dias->count() !== count($datos['recorrido_ids'])) {
+            return back()->with('error', 'Algunos de los días marcados ya no existen. Recarga la página y vuelve a intentarlo.');
         }
 
-        if ($recorrido->fecha_ejecucion->isBefore(today())) {
-            return back()->with('error', "El día {$fecha} ya pasó: no se puede eliminar.");
+        $errores = $dias->map(fn (Recorrido $dia) => $this->errorAlEliminarDia($dia))->filter()->values();
+
+        if ($errores->isNotEmpty()) {
+            return back()->with('error', 'No se eliminó ningún día. '.$errores->take(3)->implode(' ')
+                .($errores->count() > 3 ? ' Y '.($errores->count() - 3).' más.' : ''));
         }
 
-        if ($programacion->recorridos()->count() === 1) {
-            DB::transaction(function () use ($programacion) {
+        $programacionesBorradas = DB::transaction(fn () => $this->borrarDias($dias));
+
+        $mensaje = $dias->count() === 1 ? 'Se eliminó 1 día.' : "Se eliminaron {$dias->count()} días.";
+
+        if ($programacionesBorradas > 0) {
+            $mensaje .= $programacionesBorradas === 1
+                ? ' Una programación se quedó sin días, así que también se eliminó.'
+                : " {$programacionesBorradas} programaciones se quedaron sin días, así que también se eliminaron.";
+        }
+
+        return back()->with('exito', $mensaje.' Los demás días no cambian.');
+    }
+
+    /**
+     * Por qué no se puede eliminar un día, o null si se puede: no en una programación finalizada,
+     * ni un día que ya se inició, terminó o pasó.
+     */
+    private function errorAlEliminarDia(Recorrido $dia): ?string
+    {
+        $fecha = $dia->fecha_ejecucion->format('d/m/Y');
+
+        return match (true) {
+            $dia->programacion->estado === Programacion::ESTADO_FINALIZADA => "El día {$fecha} es de la programación #{$dia->programacion_id}, que está finalizada.",
+            $dia->estado !== 'pendiente' => "El día {$fecha} ya se inició o terminó.",
+            $dia->fecha_ejecucion->isBefore(today()) => "El día {$fecha} ya pasó.",
+            default => null,
+        };
+    }
+
+    /**
+     * Borra esos días (ya validados) y deja constancia en el historial de cada programación. Si una
+     * programación se queda sin días, se elimina entera: si no, al abrir Programación se le volverían a
+     * generar. Devuelve cuántas programaciones se eliminaron.
+     *
+     * @param  \Illuminate\Support\Collection<int, Recorrido>  $dias
+     */
+    private function borrarDias(\Illuminate\Support\Collection $dias): int
+    {
+        $programacionesBorradas = 0;
+
+        foreach ($dias->groupBy('programacion_id') as $diasDeLaProgramacion) {
+            $programacion = $diasDeLaProgramacion->first()->programacion;
+
+            if ($programacion->recorridos()->count() === $diasDeLaProgramacion->count()) {
                 $programacion->recorridos()->get()->each->delete();
                 $programacion->ayudantes()->detach();
                 $programacion->delete();
-            });
+                $programacionesBorradas++;
 
-            return back()->with('exito', "Se eliminó el día {$fecha}. Era el único día de la programación #{$programacion->id}, así que también se eliminó la programación.");
-        }
+                continue;
+            }
 
-        DB::transaction(function () use ($programacion, $recorrido, $fecha) {
-            $recorrido->delete();
+            foreach ($diasDeLaProgramacion as $dia) {
+                $fecha = $dia->fecha_ejecucion->format('d/m/Y');
+                $dia->delete();
 
-            $programacion->registrarHistorial(
-                'modificada',
-                "Se eliminó el día {$fecha}; los demás días no cambian.",
-                ['Día' => ['antes' => $fecha, 'despues' => 'Eliminado']],
-                $recorrido->fecha_ejecucion->toDateString(),
-            );
+                $programacion->registrarHistorial(
+                    'modificada',
+                    "Se eliminó el día {$fecha}; los demás días no cambian.",
+                    ['Día' => ['antes' => $fecha, 'despues' => 'Eliminado']],
+                    $dia->fecha_ejecucion->toDateString(),
+                );
+            }
 
             // Si los días que quedan ya terminaron, la programación termina
             $programacion->finalizarSiTerminoTodo();
-        });
+        }
 
-        // Vuelve a la misma pantalla, con los filtros que tenía
-        return back()->with('exito', "Se eliminó el día {$fecha} de la programación #{$programacion->id}. Los demás días no cambian.");
+        return $programacionesBorradas;
     }
 
     /**
