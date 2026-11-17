@@ -29,17 +29,6 @@
 
     @include('panel.personal._alertas')
 
-    @if ($errors->has('edicion_masiva'))
-        <div class="alert alert-danger" role="alert">
-            <div class="fw-semibold"><i class="bi bi-x-circle me-1"></i> No se aplicó la edición masiva:</div>
-            <ul class="mb-0 small">
-                @foreach ($errors->get('edicion_masiva') as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        </div>
-    @endif
-
     {{-- ============ BARRA DE ACCIONES ============ --}}
     <div class="tarjeta shadow-sm p-3 mb-4">
         @if ($erroresDeFiltro->any())

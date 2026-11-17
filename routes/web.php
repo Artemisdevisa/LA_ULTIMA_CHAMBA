@@ -162,13 +162,11 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
         ->name('programaciones.validar-masiva');
     Route::post('/programaciones/generacion-masiva', [ProgramacionController::class, 'generacionMasiva'])
         ->name('programaciones.generacion-masiva');
-    Route::post('/programaciones/programacion-masiva', [ProgramacionController::class, 'generacionMasiva'])
-        ->name('programaciones.programacion-masiva');
     Route::post('/programaciones/{programacion}/modificar-cesta', [ProgramacionController::class, 'modificarCesta'])
         ->name('programaciones.modificar-cesta');
-    Route::post('/programaciones/actualizacion-masiva', [ProgramacionController::class, 'actualizacionMasiva'])
-        ->name('programaciones.actualizacion-masiva');
+    // Una programación no se edita entera: se modifica día por día (cesta) o con el cambio masivo
     Route::resource('programaciones', ProgramacionController::class)
+        ->only(['index', 'store', 'show', 'destroy'])
         ->parameters(['programaciones' => 'programacion']);
     Route::get('/programacion', fn () => redirect()->route('panel.programaciones.index'))->name('programacion');
 

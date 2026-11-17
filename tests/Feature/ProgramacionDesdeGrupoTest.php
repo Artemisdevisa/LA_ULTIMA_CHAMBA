@@ -135,16 +135,12 @@ it('informa las inconsistencias con las mismas reglas del guardado', function ()
     $this->post(route('panel.programaciones.store'), $datos)->assertSessionHasErrors('vehiculo_id');
 });
 
-it('informa choques con otra programación, pero no con la que se está editando', function () {
+it('informa choques con otra programación', function () {
     $datos = datosParaProgramar();
     $this->post(route('panel.programaciones.store'), $datos)->assertSessionHasNoErrors();
-    $existente = Programacion::firstOrFail();
 
     $this->postJson(route('panel.programaciones.validar-disponibilidad'), $datos)
         ->assertOk()->assertJson(['valido' => false]);
-
-    $this->postJson(route('panel.programaciones.validar-disponibilidad'), $datos + ['programacion_id' => $existente->id])
-        ->assertOk()->assertJson(['valido' => true]);
 });
 
 // Guardado con grupo ---------------------------------------------------------
@@ -267,15 +263,6 @@ it('fuera de feriado la pantalla de recorridos ofrece la ruta pendiente', functi
         ->assertViewHas('programacionesPendientes', fn ($pendientes) => $pendientes->count() === 1);
 });
 
-it('el botón editar de la programación lleva el grupo del que salió', function () {
-    $grupo = GrupoPersonal::factory()->create();
-    $this->post(route('panel.programaciones.store'), datosParaProgramar(['grupo_personal_id' => $grupo->id]))->assertSessionHasNoErrors();
-
-    $this->get(route('panel.programaciones.index'))
-        ->assertOk()
-        ->assertSee("grupo_personal_id&quot;:{$grupo->id}", false);
-});
-
 // Grupos inactivos ------------------------------------------------------------------------
 
 it('la programación no ofrece los grupos inactivos', function () {
@@ -295,17 +282,4 @@ it('no se puede programar con un grupo inactivo', function () {
         ->assertSessionHasErrors(['grupo_personal_id' => 'El grupo seleccionado está inactivo.']);
 
     expect(Programacion::count())->toBe(0);
-});
-
-it('una programación que ya venía de un grupo que luego se desactivó se puede seguir editando', function () {
-    $grupo = GrupoPersonal::factory()->create();
-    $datos = datosParaProgramar(['grupo_personal_id' => $grupo->id]);
-    $this->post(route('panel.programaciones.store'), $datos)->assertSessionHasNoErrors();
-    $programacion = Programacion::firstOrFail();
-
-    $grupo->update(['activo' => false]);
-
-    $this->put(route('panel.programaciones.update', $programacion), $datos)->assertSessionHasNoErrors();
-
-    $this->get(route('panel.programaciones.index'))->assertOk()->assertSee($grupo->nombre);
 });

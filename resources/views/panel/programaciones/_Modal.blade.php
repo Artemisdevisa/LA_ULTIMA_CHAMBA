@@ -1,5 +1,5 @@
-    {{-- ============ MODAL CREAR / EDITAR PROGRAMACIÓN ============ --}}
-    <x-modal-crear-editar id="modalProgramacion" titulo="Nueva Programación" titulo-editar="Editar Programación"
+    {{-- ============ MODAL NUEVA PROGRAMACIÓN (no se edita: los cambios van día por día) ============ --}}
+    <x-modal-crear-editar id="modalProgramacion" titulo="Nueva Programación"
                           tamano="modal-lg"
                           :accion="route('panel.programaciones.store')"
                           :base="route('panel.programaciones.index')">
@@ -13,13 +13,8 @@
                 <select name="grupo_personal_id" id="grupo_personal_id"
                         class="form-select @error('grupo_personal_id') is-invalid @enderror">
                     <option value="">Sin grupo (programación individual)</option>
-                    {{-- Un grupo inactivo solo está para editar la programación que ya salió de él: al crear no se ofrece --}}
                     @foreach ($grupos as $grupo)
-                        @if ($grupo->activo)
-                            <option value="{{ $grupo->id }}">{{ $grupo->nombre }}</option>
-                        @else
-                            <option value="{{ $grupo->id }}" hidden disabled>{{ $grupo->nombre }} (inactivo)</option>
-                        @endif
+                        <option value="{{ $grupo->id }}">{{ $grupo->nombre }}</option>
                     @endforeach
                 </select>
                 @error('grupo_personal_id')
@@ -265,51 +260,6 @@
             });
         }
 
-        // Cargar datos en edición (ayudantes dinámicos y checkboxes de días)
-        document.querySelectorAll('.btn-editar-prog').forEach(btn => {
-            btn.addEventListener('click', function () {
-                const datos = JSON.parse(btn.dataset.prog);
-                const modalEl = document.getElementById('modalProgramacion');
-
-                // Primero se abre el modal (limpia, pone el modo editar y rellena los campos simples);
-                // los días y los ayudantes se marcan después porque abrirModal los deja vacíos.
-                abrirModal(modalEl, datos);
-
-                // Rellenar checkboxes de días
-                const dias = Array.isArray(datos.dias_semana) ? datos.dias_semana : [];
-                document.querySelectorAll('.check-dia-semana').forEach(chk => {
-                    chk.checked = dias.includes(chk.value);
-                });
-
-                // Rellenar ayudantes dinámicos
-                const ayudanteIds = Array.isArray(datos.ayudantes) ? datos.ayudantes : [];
-                contenedorAyudantes.innerHTML = '';
-
-                if (ayudanteIds.length === 0) {
-                    ayudanteIds.push('');
-                }
-
-                ayudanteIds.forEach((id, idx) => {
-                    const div = document.createElement('div');
-                    div.className = 'input-group mb-2 fila-ayudante';
-                    div.innerHTML = `
-                        <select name="ayudantes[]" class="form-select select-ayudante" required>
-                            <option value="">Seleccione un ayudante</option>
-                            ${opcionesAyudantesHtml}
-                        </select>
-                        <button type="button" class="btn btn-outline-danger btn-eliminar-ayudante" title="Quitar ayudante" ${ayudanteIds.length <= 1 ? 'disabled' : ''}>
-                            <i class="bi bi-trash"></i>
-                        </button>
-                    `;
-                    const select = div.querySelector('select');
-                    select.value = id;
-                    contenedorAyudantes.appendChild(div);
-                });
-
-                actualizarBotonesEliminar();
-            });
-        });
-
         // ============ PRECARGA POR ZONA ============
         const selectZona = document.getElementById('zona_id');
         if (selectZona) {
@@ -538,8 +488,6 @@
             reiniciarValidacion();
 
             const datos = new FormData(formProg);
-            datos.delete('_method'); // la ruta de validación es POST aunque se esté editando
-            datos.set('programacion_id', formProg.elements['registro_id'].value);
 
             try {
                 const respuesta = await fetch(@json(route('panel.programaciones.validar-disponibilidad')), {

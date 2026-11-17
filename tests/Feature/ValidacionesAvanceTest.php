@@ -159,48 +159,6 @@ it('rechaza días de la semana inválidos o repetidos', function (array $dias) {
         ->assertSessionHasErrors('dias_semana.0');
 })->with(['texto libre' => [['xyz']], 'repetido' => [['Lunes', 'Lunes']], 'sin tilde' => [['Miercoles']]]);
 
-it('revalida los choques en la actualización masiva', function () {
-    $this->post(route('panel.programaciones.store'), $primera = datosDeProgramacion());
-    $segunda = datosDeProgramacion([
-        'turno_id' => Turno::firstOrCreate(['nombre' => 'Tarde'], ['hora_inicio' => '15:00', 'hora_fin' => '23:00'])->id,
-    ]);
-    $this->post(route('panel.programaciones.store'), $segunda);
-
-    $programacionTarde = Programacion::where('turno_id', $segunda['turno_id'])->firstOrFail();
-
-    // Pasar la programación de la tarde al turno de la mañana con el vehículo ya usado por la primera
-    $this->post(route('panel.programaciones.actualizacion-masiva'), [
-        'programacion_ids' => [$programacionTarde->id],
-        'turno_id' => $primera['turno_id'],
-        'vehiculo_id' => $primera['vehiculo_id'],
-    ])->assertSessionHasErrors('edicion_masiva');
-
-    expect($programacionTarde->refresh()->turno_id)->toBe($segunda['turno_id']);
-});
-
-it('rechaza en la actualización masiva un vehículo inactivo o sin capacidad', function () {
-    $this->post(route('panel.programaciones.store'), datosDeProgramacion());
-    $programacion = Programacion::firstOrFail();
-    $inactivo = Vehiculo::factory()->create(['estado' => false]);
-    $pequeno = Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 1]);
-
-    $this->post(route('panel.programaciones.actualizacion-masiva'), ['programacion_ids' => [$programacion->id], 'vehiculo_id' => $inactivo->id])
-        ->assertSessionHasErrors('edicion_masiva');
-    $this->post(route('panel.programaciones.actualizacion-masiva'), ['programacion_ids' => [$programacion->id], 'vehiculo_id' => $pequeno->id])
-        ->assertSessionHasErrors('edicion_masiva');
-});
-
-it('aplica la actualización masiva cuando no hay choques', function () {
-    $this->post(route('panel.programaciones.store'), datosDeProgramacion());
-    $programacion = Programacion::firstOrFail();
-    $libre = Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 4]);
-
-    $this->post(route('panel.programaciones.actualizacion-masiva'), ['programacion_ids' => [$programacion->id], 'vehiculo_id' => $libre->id])
-        ->assertSessionHasNoErrors();
-
-    expect($programacion->refresh()->vehiculo_id)->toBe($libre->id);
-});
-
 // Recorridos ---------------------------------------------------------------
 
 /**

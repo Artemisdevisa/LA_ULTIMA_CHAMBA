@@ -90,70 +90,15 @@ it('menciona el grupo cuando la programación salió de uno', function () {
     expect($programacion->historial()->firstOrFail()->detalle)->toBe('Creada a partir del grupo «Grupo Norte».');
 });
 
-it('registra qué campos cambiaron al modificar la programación', function () {
-    [$programacion, $datos] = programacionRegistrada();
-    $nuevoVehiculo = Vehiculo::factory()->create(['estado' => true, 'placa' => 'NUE123', 'capacidad_ocupantes' => 3]);
-
-    $this->put(route('panel.programaciones.update', $programacion), array_merge($datos, [
-        'vehiculo_id' => $nuevoVehiculo->id,
-        'dias_semana' => ['Lunes'],
-    ]))->assertSessionHasNoErrors();
-
-    $registro = $programacion->historial()->first();
-
-    expect($programacion->historial()->count())->toBe(2)
-        ->and($registro->accion)->toBe('modificada')
-        ->and($registro->cambios)->toHaveKeys(['Vehículo', 'Días'])
-        ->and($registro->cambios)->not->toHaveKey('Zona')
-        ->and($registro->cambios['Vehículo']['despues'])->toBe('NUE123')
-        ->and($registro->cambios['Días'])->toBe(['antes' => 'Lunes, Martes', 'despues' => 'Lunes']);
-});
-
-it('detecta el cambio de ayudantes en el historial', function () {
-    [$programacion, $datos] = programacionRegistrada();
-    $otro = personalParaHistorial('Ayudante');
-
-    $this->put(route('panel.programaciones.update', $programacion), array_merge($datos, ['ayudantes' => [$otro->id]]))
-        ->assertSessionHasNoErrors();
-
-    expect($programacion->historial()->first()->cambios['Ayudantes']['despues'])->toBe($otro->nombre_completo);
-});
-
-it('no registra nada si se guarda sin cambios', function () {
-    [$programacion, $datos] = programacionRegistrada();
-
-    $this->put(route('panel.programaciones.update', $programacion), $datos)->assertSessionHasNoErrors();
-
-    expect($programacion->historial()->count())->toBe(1);
-});
-
-it('registra la actualización masiva en cada programación', function () {
-    [$programacion] = programacionRegistrada();
-    $nuevoVehiculo = Vehiculo::factory()->create(['estado' => true, 'placa' => 'MAS123', 'capacidad_ocupantes' => 3]);
-
-    $this->post(route('panel.programaciones.actualizacion-masiva'), [
-        'programacion_ids' => [$programacion->id],
-        'vehiculo_id' => $nuevoVehiculo->id,
-    ])->assertSessionHasNoErrors();
-
-    $registro = $programacion->historial()->first();
-
-    expect($registro->accion)->toBe('modificada')
-        ->and($registro->detalle)->toBe('Reprogramación masiva (días pendientes desde hoy).')
-        ->and($registro->cambios['Vehículo']['despues'])->toBe('MAS123');
-});
-
 it('devuelve el historial del más reciente al más antiguo', function () {
-    [$programacion, $datos] = programacionRegistrada();
-    $this->put(route('panel.programaciones.update', $programacion), array_merge($datos, ['dias_semana' => ['Martes']]));
+    [$programacion] = programacionRegistrada();
+    $this->patch(route('panel.programaciones.finalizar', $programacion));
 
     $this->getJson(route('panel.programaciones.historial', $programacion))
         ->assertOk()
         ->assertJsonCount(2)
-        ->assertJsonPath('0.accion', 'modificada')
+        ->assertJsonPath('0.accion', 'finalizada')
         ->assertJsonPath('0.usuario', 'Admin de Prueba')
-        ->assertJsonPath('0.cambios.0.campo', 'Días')
-        ->assertJsonPath('0.cambios.0.antes', 'Lunes, Martes')
         ->assertJsonPath('1.accion', 'creada');
 });
 
@@ -210,27 +155,13 @@ it('sí finaliza si sus recorridos ya terminaron', function () {
     $this->patch(route('panel.programaciones.finalizar', $programacion))->assertSessionHas('exito');
 });
 
-it('una programación finalizada no se modifica ni se elimina', function () {
-    [$programacion, $datos] = programacionRegistrada();
-    $this->patch(route('panel.programaciones.finalizar', $programacion));
-
-    $this->put(route('panel.programaciones.update', $programacion), array_merge($datos, ['dias_semana' => ['Martes']]))
-        ->assertSessionHas('error');
-    $this->delete(route('panel.programaciones.destroy', $programacion))->assertSessionHas('error');
-
-    expect($programacion->refresh()->dias_semana)->toBe(['Lunes', 'Martes'])
-        ->and(Programacion::count())->toBe(1);
-});
-
-it('la actualización masiva rechaza programaciones finalizadas', function () {
+it('una programación finalizada no se elimina', function () {
     [$programacion] = programacionRegistrada();
     $this->patch(route('panel.programaciones.finalizar', $programacion));
-    $otroVehiculo = Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 3]);
 
-    $this->post(route('panel.programaciones.actualizacion-masiva'), ['programacion_ids' => [$programacion->id], 'vehiculo_id' => $otroVehiculo->id])
-        ->assertSessionHasErrors('edicion_masiva');
+    $this->delete(route('panel.programaciones.destroy', $programacion))->assertSessionHas('error');
 
-    expect($programacion->refresh()->vehiculo_id)->not->toBe($otroVehiculo->id);
+    expect(Programacion::count())->toBe(1);
 });
 
 it('finalizar libera los recursos para programar de nuevo', function () {
