@@ -41,12 +41,12 @@ it('crea una programacion y relaciona correctamente con turno, vehiculo y person
         'zona_id' => Zona::factory()->create()->id,
         'vehiculo_id' => $vehiculo->id,
         'conductor_id' => $conductor->id,
-        'ayudante_id' => $ayudante->id,
         'turno_id' => $turno->id,
         'dias_semana' => 'L-M-V',
         'fecha_inicio' => '2026-10-01',
         'fecha_termino' => '2026-12-31',
     ]);
+    $programacion->ayudantes()->sync([$ayudante->id]);
 
     expect($programacion->getTable())->toBe('programaciones')
         ->and($programacion->turno->id)->toBe($turno->id)
@@ -54,8 +54,8 @@ it('crea una programacion y relaciona correctamente con turno, vehiculo y person
         ->and($programacion->vehiculo->getTable())->toBe('vehicle')
         ->and($programacion->conductor->id)->toBe($conductor->id)
         ->and($programacion->conductor->getTable())->toBe('personal')
-        ->and($programacion->ayudante->id)->toBe($ayudante->id)
-        ->and($programacion->ayudante->getTable())->toBe('personal');
+        ->and($programacion->ayudantes->pluck('id')->all())->toBe([$ayudante->id])
+        ->and($programacion->ayudantes->first()->getTable())->toBe('personal');
 });
 
 it('crea un recorrido y sus coordenadas asociadas', function () {
@@ -72,7 +72,6 @@ it('crea un recorrido y sus coordenadas asociadas', function () {
         'zona_id' => Zona::factory()->create()->id,
         'vehiculo_id' => $vehiculo->id,
         'conductor_id' => $conductor->id,
-        'ayudante_id' => null,
         'turno_id' => $turno->id,
         'dias_semana' => 'L-M-M-J-V',
         'fecha_inicio' => '2026-10-01',
@@ -86,7 +85,6 @@ it('crea un recorrido y sus coordenadas asociadas', function () {
         'hora_inicio_real' => now(),
         'hora_fin_real' => null,
         'conductor_id' => $conductor->id,
-        'ayudante_id' => null,
     ]);
 
     $coordenada = CoordenadaRecorrido::create([
@@ -118,7 +116,6 @@ it('aplica el constraint unique en recorridos', function () {
         'zona_id' => Zona::factory()->create()->id,
         'vehiculo_id' => $vehiculo->id,
         'conductor_id' => $conductor->id,
-        'ayudante_id' => null,
         'turno_id' => $turno->id,
         'dias_semana' => 'S-D',
         'fecha_inicio' => '2026-10-01',

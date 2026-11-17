@@ -30,12 +30,12 @@ function setupOperacionBase(): array
         'zona_id' => $zona->id,
         'vehiculo_id' => $vehiculo->id,
         'conductor_id' => $conductor->id,
-        'ayudante_id' => $ayudante->id,
         'turno_id' => $turno->id,
         'dias_semana' => [Programacion::DIAS_SEMANA[now()->dayOfWeekIso - 1]],
         'fecha_inicio' => $hoy,
         'fecha_termino' => $hoy,
     ]);
+    $programacion->ayudantes()->sync([$ayudante->id]);
 
     return compact('conductor', 'ayudante', 'vehiculo', 'turno', 'zona', 'programacion', 'funcionConductor', 'funcionAyudante');
 }
@@ -388,13 +388,12 @@ it('renderiza el listado sin errores cuando hay varios ayudantes, titulares y re
         'zona_id' => $base['zona']->id,
         'vehiculo_id' => $base['vehiculo']->id,
         'conductor_id' => $base['conductor']->id,
-        'ayudante_id' => $segundoAyudante->id,
         'turno_id' => $base['turno']->id,
         'dias_semana' => [Programacion::DIAS_SEMANA[now()->dayOfWeekIso - 1]],
         'fecha_inicio' => now()->toDateString(),
         'fecha_termino' => now()->toDateString(),
     ]);
-    $otraProgramacion->ayudantes()->attach($base['ayudante']->id);
+    $otraProgramacion->ayudantes()->attach([$segundoAyudante->id, $base['ayudante']->id]);
 
     $this->actingAs($user)
         ->get(route('panel.recorridos.index'))
