@@ -120,7 +120,7 @@ class RecorridoController extends Controller
     /**
      * API / Formulario para consultar asistencias y retenes al intentar iniciar una programación.
      */
-    public function create(Request $request): View|JsonResponse
+    public function create(Request $request): View|JsonResponse|RedirectResponse
     {
         $programacionId = $request->query('programacion_id');
         $hoy = $request->query('fecha', now()->toDateString());
