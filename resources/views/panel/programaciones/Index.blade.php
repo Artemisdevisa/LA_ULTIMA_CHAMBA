@@ -481,7 +481,7 @@
             {{-- Fecha Inicio --}}
             <div class="col-12 col-md-6">
                 <label for="fecha_inicio" class="form-label">Fecha de Inicio <span class="text-danger">*</span></label>
-                <input type="date" name="fecha_inicio" id="fecha_inicio"
+                <input type="date" name="fecha_inicio" id="fecha_inicio" min="{{ today()->toDateString() }}"
                        class="form-control @error('fecha_inicio') is-invalid @enderror" required>
                 @error('fecha_inicio')
                     <div class="invalid-feedback">{{ $message }}</div>
@@ -491,7 +491,7 @@
             {{-- Fecha Término --}}
             <div class="col-12 col-md-6">
                 <label for="fecha_termino" class="form-label">Fecha de Término <span class="text-danger">*</span></label>
-                <input type="date" name="fecha_termino" id="fecha_termino"
+                <input type="date" name="fecha_termino" id="fecha_termino" min="{{ today()->toDateString() }}"
                        class="form-control @error('fecha_termino') is-invalid @enderror" required>
                 @error('fecha_termino')
                     <div class="invalid-feedback">{{ $message }}</div>
@@ -532,11 +532,11 @@
                         <div class="row g-2 align-items-end">
                             <div class="col-12 col-md-3">
                                 <label for="masiva_fecha_inicio" class="form-label small fw-semibold">Fecha de Inicio <span class="text-danger">*</span></label>
-                                <input type="date" name="fecha_inicio" id="masiva_fecha_inicio" class="form-control form-control-sm" required>
+                                <input type="date" name="fecha_inicio" id="masiva_fecha_inicio" class="form-control form-control-sm" min="{{ today()->toDateString() }}" required>
                             </div>
                             <div class="col-12 col-md-3">
                                 <label for="masiva_fecha_termino" class="form-label small fw-semibold">Fecha de Fin <span class="text-danger">*</span></label>
-                                <input type="date" name="fecha_termino" id="masiva_fecha_termino" class="form-control form-control-sm" required>
+                                <input type="date" name="fecha_termino" id="masiva_fecha_termino" class="form-control form-control-sm" min="{{ today()->toDateString() }}" required>
                             </div>
                             <div class="col-12 col-md-6">
                                 <label for="masiva_feriados_rango" class="form-label small fw-semibold">Días Feriados en el Rango Seleccionado</label>

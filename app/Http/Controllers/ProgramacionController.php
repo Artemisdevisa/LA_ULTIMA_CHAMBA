@@ -915,7 +915,7 @@ class ProgramacionController extends Controller
         }
 
         $reglas = [
-            'fecha_inicio' => ['required', 'date'],
+            'fecha_inicio' => ['required', 'date', 'after_or_equal:today'],
             'fecha_termino' => ['required', 'date', 'after_or_equal:fecha_inicio'],
             'grupo_ids' => ['required', 'array', 'min:1'],
             'grupo_ids.*' => ['required', 'integer', 'exists:grupos_personal,id'],
@@ -924,6 +924,7 @@ class ProgramacionController extends Controller
         $mensajes = [
             'grupo_ids.required' => 'Debe seleccionar al menos un grupo de personal.',
             'grupo_ids.min' => 'Debe seleccionar al menos un grupo de personal.',
+            'fecha_inicio.after_or_equal' => 'La fecha de inicio no puede ser anterior a hoy.',
             'fecha_termino.after_or_equal' => 'La fecha de término debe ser igual o posterior a la fecha de inicio.',
         ];
 
@@ -1249,7 +1250,13 @@ class ProgramacionController extends Controller
             'grupo_personal_id' => ['nullable', 'exists:grupos_personal,id'],
         ];
 
+        // Al crear no se permiten fechas pasadas; al editar, una programación ya iniciada conserva su fecha de inicio
+        if (! $programacion) {
+            $reglas['fecha_inicio'][] = 'after_or_equal:today';
+        }
+
         $mensajes = [
+            'fecha_inicio.after_or_equal' => 'La fecha de inicio no puede ser anterior a hoy.',
             'ayudantes.required' => 'Debe asignar al menos un ayudante a la programación.',
             'ayudantes.min' => 'Debe asignar al menos un ayudante a la programación.',
             'ayudantes.*.distinct' => 'No puede seleccionar al mismo ayudante más de una vez.',
