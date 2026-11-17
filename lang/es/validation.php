@@ -204,6 +204,17 @@ return [
         'descripcion' => 'descripción',
         'hora_inicio' => 'hora de inicio',
         'hora_fin' => 'hora de fin',
+        'ayudantes.*' => 'ayudante',
+        'dias_semana.*' => 'día de la semana',
+        'programacion_id' => 'programación',
+        'recorrido_id' => 'día de recolección',
+        'grupo_ids' => 'grupos de personal',
+        'grupo_ids.*' => 'grupo de personal',
+        'tipo_cambio' => 'tipo de cambio',
+        'recurso_origen_id' => 'recurso a reemplazar',
+        'recurso_destino_id' => 'nuevo recurso',
+        'motivo' => 'motivo',
+        'fecha_ejecucion' => 'fecha de ejecución',
     ],
 
 ];

@@ -188,6 +188,9 @@
         // ============ FASE 1: PROGRAMACIÓN MASIVA (CREACIÓN EN LOTE) ============
         const formMasiva = document.getElementById('formProgramacionMasiva');
         if (formMasiva) {
+            /** Escapa un texto para insertarlo en HTML (errores y sugerencias traen nombres del personal). */
+            const esc = (texto) => String(texto ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
             const inputMasivaInicio = document.getElementById('masiva_fecha_inicio');
             const inputMasivaFin = document.getElementById('masiva_fecha_termino');
             const cajaMasivaFeriados = document.getElementById('masiva_feriados_rango');
@@ -377,7 +380,7 @@
                             <div class="alert alert-danger py-2 mb-2">
                                 <div class="fw-semibold small"><i class="bi bi-x-circle me-1"></i> Inconsistencias detectadas en la validación:</div>
                                 <ul class="mb-0 small ps-3 mt-1">
-                                    ${(datos.errores || []).map(e => `<li>${e}</li>`).join('')}
+                                    ${(datos.errores || []).map(e => `<li>${esc(e)}</li>`).join('')}
                                 </ul>
                             </div>
                         `;
@@ -393,10 +396,10 @@
                             datos.sugerencias.forEach(sug => {
                                 html += `
                                     <div class="d-flex justify-content-between align-items-center bg-white p-2 rounded border mb-1 small">
-                                        <span>${sug.texto}</span>
+                                        <span>${esc(sug.texto)}</span>
                                         ${sug.por_id ? `
                                             <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 btn-aplicar-sug-masiva ms-2"
-                                                    data-grupo-id="${sug.grupo_id}" data-rol="${sug.rol}" data-reemplazo-id="${sug.por_id}" data-reemplazar-id="${sug.reemplazar_id}">
+                                                    data-grupo-id="${esc(sug.grupo_id)}" data-rol="${esc(sug.rol)}" data-reemplazo-id="${esc(sug.por_id)}" data-reemplazar-id="${esc(sug.reemplazar_id)}">
                                                 Aplicar en tarjeta
                                             </button>
                                         ` : ''}
@@ -416,13 +419,13 @@
                                     <i class="bi bi-check-circle me-1"></i> ¡Disponibilidad confirmada correctamente!
                                 </div>
                                 <div class="small">
-                                    Se verificaron <strong>${datos.total_grupos}</strong> grupos de personal sin inconsistencias. Ya puedes presionar <strong>Guardar</strong>.
+                                    Se verificaron <strong>${esc(datos.total_grupos)}</strong> grupos de personal sin inconsistencias. Ya puedes presionar <strong>Guardar</strong>.
                                 </div>
                             </div>
                         `;
 
                         if (datos.feriados_excluidos && datos.feriados_excluidos.length > 0) {
-                            const listaFeriados = datos.feriados_excluidos.map(f => `<li>${f.fecha_texto} — ${f.descripcion}</li>`).join('');
+                            const listaFeriados = datos.feriados_excluidos.map(f => `<li>${esc(f.fecha_texto)} — ${esc(f.descripcion)}</li>`).join('');
                             html += `
                                 <div class="alert alert-warning py-2 mb-0">
                                     <div class="fw-semibold small"><i class="bi bi-flag me-1"></i> Feriados oficiales excluidos de la recolección:</div>
@@ -437,7 +440,7 @@
                 } catch (err) {
                     resValidacionMasiva.innerHTML = `
                         <div class="alert alert-danger py-2 small mb-0">
-                            <i class="bi bi-exclamation-triangle me-1"></i> ${err.message || 'Error al validar disponibilidad masiva.'}
+                            <i class="bi bi-exclamation-triangle me-1"></i> ${esc(err.message || 'Error al validar disponibilidad masiva.')}
                         </div>
                     `;
                     btnGuardarMasiva.disabled = true;

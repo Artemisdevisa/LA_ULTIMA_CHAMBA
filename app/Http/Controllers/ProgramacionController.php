@@ -413,8 +413,8 @@ class ProgramacionController extends Controller
                 'id' => $programacion->conductor_id,
                 'nombre' => $programacion->conductor?->nombre_completo ?? '—',
                 'nombre_completo' => $programacion->conductor?->nombre_completo ?? '—',
-                'dni' => $programacion->conductor?->numero_documento ?? '—',
-                'numero_documento' => $programacion->conductor?->numero_documento ?? '—',
+                'dni' => $programacion->conductor?->dni ?? '—',
+                'numero_documento' => $programacion->conductor?->dni ?? '—',
                 'funcion' => $programacion->conductor?->funcion?->nombre ?? 'Conductor',
             ];
 
@@ -422,8 +422,8 @@ class ProgramacionController extends Controller
                 'id' => $ayu->id,
                 'nombre' => $ayu->nombre_completo,
                 'nombre_completo' => $ayu->nombre_completo,
-                'dni' => $ayu->numero_documento ?? '—',
-                'numero_documento' => $ayu->numero_documento ?? '—',
+                'dni' => $ayu->dni ?? '—',
+                'numero_documento' => $ayu->dni ?? '—',
                 'funcion' => $ayu->funcion?->nombre ?? 'Ayudante',
             ])->values();
 
@@ -837,9 +837,7 @@ class ProgramacionController extends Controller
         $problemas = $this->problemasDePersonal($conductorId, $ayudanteIds, $fechas);
 
         // También se sugiere reemplazo para quien ya está en otra programación del mismo turno y días
-        $enOtraProgramacion = $this->programacionesQueCruzan($request->input('turno_id'), $fechas, $programacion ? [$programacion->id] : [])
-            ->flatMap(fn (Programacion $otra) => [$otra->conductor_id, ...$otra->ayudantes->pluck('id')->all()])
-            ->all();
+        $enOtraProgramacion = $this->personalOcupadoEnDias($request->input('turno_id'), $fechas, $programacion ? [$programacion->id] : []);
 
         foreach ([['conductor', $conductorId ? [$conductorId] : []], ['ayudante', $ayudanteIds]] as [$rol, $ids]) {
             foreach ($ids as $id) {
@@ -962,10 +960,7 @@ class ProgramacionController extends Controller
      */
     public function validarMasiva(Request $request): JsonResponse
     {
-        if ($request->has('grupos') && (! $request->has('grupo_ids') || empty($request->input('grupo_ids')))) {
-            $request->merge(['grupo_ids' => array_keys((array) $request->input('grupos'))]);
-        }
-
+        // Solo cuentan los grupos marcados (grupo_ids): las tarjetas envían su personal aunque no estén marcadas
         $reglas = [
             'fecha_inicio' => ['required', 'date', 'after_or_equal:today'],
             'fecha_termino' => ['required', 'date', 'after_or_equal:fecha_inicio'],
@@ -1111,13 +1106,9 @@ class ProgramacionController extends Controller
                 }
             }
 
-            // Validar choques contra programaciones ya existentes en la BD
-            /** @var Programacion $existente */
-            foreach ($this->programacionesQueCruzan($grupo->turno_id, $fechasEfectivas) as $existente) {
-                $diasCruzan = array_intersect($fechasEfectivas, $this->fechasDeTrabajo($existente)) !== [];
-                foreach ($this->choques($grupo->vehiculo_id, $conductorId, $ayudanteIds, $existente, $diasCruzan) as [, $mensaje]) {
-                    $errores[] = "{$prefijo}: {$mensaje}";
-                }
+            // Validar choques contra lo ya programado, día por día
+            foreach ($this->choquesConLoProgramado($grupo->turno_id, $fechasEfectivas, $grupo->vehiculo_id, $conductorId, $ayudanteIds) as [, $mensaje]) {
+                $errores[] = "{$prefijo}: {$mensaje}";
             }
 
             $resumenGrupos[] = [
@@ -1417,13 +1408,9 @@ class ProgramacionController extends Controller
                 $validador->errors()->add($problema['campo'], $problema['mensaje']);
             }
 
-            // 3. Unicidad Compuesta: no coincidir en Vehículo, Conductor ni Ayudantes el mismo turno y día
-            /** @var Programacion $existente */
-            foreach ($this->programacionesQueCruzan($turnoId, $fechasQueCambian, $programacion ? [$programacion->id] : []) as $existente) {
-                $diasCruzan = array_intersect($fechasQueCambian, $this->fechasDeTrabajo($existente)) !== [];
-                foreach ($this->choques($vehiculoId, $conductorId, $ayudantes, $existente, $diasCruzan) as [$campo, $mensaje]) {
-                    $validador->errors()->add($campo, $mensaje);
-                }
+            // 3. Unicidad Compuesta: no coincidir en Vehículo, Conductor ni Ayudantes el mismo turno y día (día por día)
+            foreach ($this->choquesConLoProgramado($turnoId, $fechasQueCambian, $vehiculoId, $conductorId, $ayudantes, $programacion ? [$programacion->id] : []) as [$campo, $mensaje]) {
+                $validador->errors()->add($campo, $mensaje);
             }
         });
 
@@ -1433,6 +1420,87 @@ class ProgramacionController extends Controller
     private function tieneFuncion(mixed $personalId, string $funcion): bool
     {
         return Personal::whereKey($personalId)->whereHas('funcion', fn ($q) => $q->where('nombre', $funcion))->exists();
+    }
+
+    /**
+     * Choques con lo que ya está programado, mirado día por día: cada día tiene su propio turno, vehículo y
+     * personal, que un cambio individual o masivo pudo cambiar. Como antes, el vehículo choca si ya trabaja en
+     * ese turno dentro del rango de fechas, y una persona choca si ya trabaja en ese turno alguno de esos días.
+     *
+     * @param  array<int, string>  $fechas  días de recolección (Y-m-d)
+     * @param  array<int, mixed>  $ayudantes
+     * @param  array<int, int>  $exceptoIds  programaciones que no cuentan (la que se está editando)
+     * @return array<int, array{0: string, 1: string}> pares [campo, mensaje]
+     */
+    private function choquesConLoProgramado(mixed $turnoId, array $fechas, mixed $vehiculoId, mixed $conductorId, array $ayudantes, array $exceptoIds = []): array
+    {
+        if ($fechas === [] || ! $turnoId) {
+            return [];
+        }
+
+        $choques = [];
+
+        $vehiculoOcupado = $vehiculoId && $this->diasDelTurno($turnoId, min($fechas), max($fechas), $exceptoIds)
+            ->contains(fn (Recorrido $dia) => (int) $dia->vehiculo_id === (int) $vehiculoId);
+
+        if ($vehiculoOcupado) {
+            $choques[] = ['vehiculo_id', 'El vehículo ya está asignado a otra programación en el mismo turno con fechas superpuestas.'];
+        }
+
+        $ocupados = $this->personalOcupadoEnDias($turnoId, $fechas, $exceptoIds);
+
+        if ($conductorId && in_array((int) $conductorId, $ocupados, true)) {
+            $choques[] = ['conductor_id', $this->nombreDe($conductorId).': ya tiene una asignación en este turno con fechas superpuestas.'];
+        }
+
+        foreach (array_filter($ayudantes) as $ayudanteId) {
+            if (in_array((int) $ayudanteId, $ocupados, true)) {
+                $choques[] = ['ayudantes', $this->nombreDe($ayudanteId).': ya está asignado a otra programación en el mismo turno con fechas superpuestas.'];
+            }
+        }
+
+        return $choques;
+    }
+
+    /**
+     * Personal (conductor o ayudante) que ya trabaja en ese turno alguno de esos días, según el detalle día por día.
+     *
+     * @param  array<int, string>  $fechas
+     * @param  array<int, int>  $exceptoIds  programaciones que no cuentan
+     * @return list<int>
+     */
+    private function personalOcupadoEnDias(mixed $turnoId, array $fechas, array $exceptoIds = []): array
+    {
+        if ($fechas === [] || ! $turnoId) {
+            return [];
+        }
+
+        return $this->diasDelTurno($turnoId, min($fechas), max($fechas), $exceptoIds)
+            ->filter(fn (Recorrido $dia) => in_array($dia->fecha_ejecucion->toDateString(), $fechas, true))
+            ->flatMap(fn (Recorrido $dia) => [$dia->conductor_id, ...$dia->ayudantes->pluck('id')->all()])
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Días (recorridos no cancelados de programaciones no finalizadas) de ese turno entre dos fechas.
+     *
+     * @param  array<int, int>  $exceptoIds  programaciones que no cuentan
+     * @return EloquentCollection<int, Recorrido>
+     */
+    private function diasDelTurno(mixed $turnoId, string $desde, string $hasta, array $exceptoIds = []): EloquentCollection
+    {
+        return Recorrido::with('ayudantes')
+            ->where('turno_id', $turnoId)
+            ->where('estado', '!=', 'cancelado')
+            ->whereDate('fecha_ejecucion', '>=', $desde)
+            ->whereDate('fecha_ejecucion', '<=', $hasta)
+            ->whereNotIn('programacion_id', $exceptoIds)
+            ->whereHas('programacion', fn ($consulta) => $consulta->where('estado', '!=', Programacion::ESTADO_FINALIZADA))
+            ->get();
     }
 
     /**
@@ -1590,10 +1658,7 @@ class ProgramacionController extends Controller
      */
     private function sugerirReemplazos(array $problemas, array $asignados, array $fechas, int $turnoId, ?Programacion $programacion): array
     {
-        $ocupados = $this->programacionesQueCruzan($turnoId, $fechas, $programacion ? [$programacion->id] : [])
-            ->filter(fn (Programacion $otra) => array_intersect($fechas, $this->fechasDeTrabajo($otra)) !== [])
-            ->flatMap(fn (Programacion $otra) => [$otra->conductor_id, ...$otra->ayudantes->pluck('id')->all()])
-            ->all();
+        $ocupados = $this->personalOcupadoEnDias($turnoId, $fechas, $programacion ? [$programacion->id] : []);
 
         $excluidos = $asignados;
         $sugerencias = [];
@@ -1716,8 +1781,9 @@ class ProgramacionController extends Controller
     }
 
     /**
-     * Conductor y ayudantes con los que se programará un grupo en la creación masiva: lo que quedó
-     * en su tarjeta (aunque se haya vaciado) o, si la tarjeta no se envió, lo que tiene el grupo.
+     * Conductor y ayudantes con los que se programará un grupo en la creación masiva: exactamente lo que quedó
+     * en su tarjeta (un select vacío es "sin conductor" o "sin ese ayudante", y la validación lo avisa) o, si la
+     * tarjeta no se envió, lo que tiene el grupo. Los repetidos se conservan para que la validación los detecte.
      *
      * @param  array<int|string, mixed>  $gruposInput
      * @return array{0: ?int, 1: array<int, int>}
@@ -1729,23 +1795,8 @@ class ProgramacionController extends Controller
         }
 
         $tarjeta = (array) $gruposInput[$grupo->id];
-        $conductorId = empty($tarjeta['conductor_id']) ? $grupo->conductor_id : (int) $tarjeta['conductor_id'];
-
-        $ayudanteIds = [];
-        if (! empty($tarjeta['ayudantes']) && is_array($tarjeta['ayudantes'])) {
-            $ayudanteIds = array_values(array_map('intval', array_filter($tarjeta['ayudantes'])));
-        }
-        if (! empty($tarjeta['ayudante_1_id'])) {
-            $ayudanteIds[] = (int) $tarjeta['ayudante_1_id'];
-        }
-        if (! empty($tarjeta['ayudante_2_id'])) {
-            $ayudanteIds[] = (int) $tarjeta['ayudante_2_id'];
-        }
-        $ayudanteIds = array_values(array_unique(array_filter($ayudanteIds)));
-
-        if ($ayudanteIds === [] && ! isset($tarjeta['ayudantes']) && ! isset($tarjeta['ayudante_1_id']) && ! isset($tarjeta['ayudante_2_id'])) {
-            $ayudanteIds = $grupo->ayudantes->pluck('id')->all();
-        }
+        $conductorId = empty($tarjeta['conductor_id']) ? null : (int) $tarjeta['conductor_id'];
+        $ayudanteIds = array_values(array_map('intval', array_filter((array) ($tarjeta['ayudantes'] ?? []))));
 
         return [$conductorId, $ayudanteIds];
     }

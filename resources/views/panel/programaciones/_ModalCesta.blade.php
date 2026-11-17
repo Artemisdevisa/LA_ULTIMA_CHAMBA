@@ -213,6 +213,9 @@
         if (modalModificarEl) {
             const modalModificarInstance = bootstrap.Modal.getOrCreateInstance(modalModificarEl);
 
+            /** Escapa un texto para insertarlo en HTML (el motivo del cambio lo escribe el usuario). */
+            const esc = (texto) => String(texto ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
             const todosConductoresList = @json($todosConductores->map(fn ($c) => ['id' => $c->id, 'nombre' => $c->nombre_completo]));
             const todosAyudantesList = @json($todosAyudantes->map(fn ($a) => ['id' => $a->id, 'nombre' => $a->nombre_completo]));
 
@@ -338,12 +341,12 @@
                     const badgeTipo = matchBadgeTipo(item.tipo);
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
-                        <td><span class="badge ${badgeTipo}">${item.tipo_texto}</span></td>
-                        <td class="small text-muted"><span class="text-decoration-line-through">${item.valor_anterior_texto}</span></td>
-                        <td class="small fw-bold text-dark">${item.valor_nuevo_texto}</td>
+                        <td><span class="badge ${badgeTipo}">${esc(item.tipo_texto)}</span></td>
+                        <td class="small text-muted"><span class="text-decoration-line-through">${esc(item.valor_anterior_texto)}</span></td>
+                        <td class="small fw-bold text-dark">${esc(item.valor_nuevo_texto)}</td>
                         <td class="small">
-                            <span class="badge bg-light text-dark border me-1">${item.motivo_predefinido}</span>
-                            <span class="texto-suave">${item.motivo_detalle ? `(${item.motivo_detalle})` : ''}</span>
+                            <span class="badge bg-light text-dark border me-1">${esc(item.motivo_predefinido)}</span>
+                            <span class="texto-suave">${item.motivo_detalle ? `(${esc(item.motivo_detalle)})` : ''}</span>
                         </td>
                         <td class="text-center">
                             <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-item-cesta" data-index="${index}" title="Quitar de la cesta">
@@ -546,7 +549,7 @@
                     const datos = await resp.json();
 
                     if (!resp.ok) {
-                        const lista = (datos.errores || [datos.message || 'Error al guardar']).map(e => `<li>${e}</li>`).join('');
+                        const lista = (datos.errores || [datos.message || 'Error al guardar']).map(e => `<li>${esc(e)}</li>`).join('');
                         Swal.fire({
                             icon: 'error',
                             title: 'Conflictos en la reprogramación',

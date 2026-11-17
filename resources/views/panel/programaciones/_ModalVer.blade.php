@@ -131,6 +131,9 @@
             /** Escapa un texto para insertarlo en HTML (los motivos los escribe el usuario). */
             const esc = (texto) => String(texto ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+            /** "DNI: 12345678", o nada si no hay documento. */
+            const conDni = (dni) => (dni && dni !== '—' ? `DNI: ${esc(dni)}` : '');
+
             document.querySelectorAll('.btn-ver-prog').forEach(btn => {
                 btn.addEventListener('click', async function () {
                     const url = this.dataset.url;
@@ -169,7 +172,7 @@
                         // Estado con badge
                         const estadoEl = document.getElementById('ver-estado');
                         const estadoClase = matchEstadoClase(data.estado);
-                        estadoEl.innerHTML = `<span class="badge ${estadoClase}">${data.estado.toUpperCase()}</span>`;
+                        estadoEl.innerHTML = `<span class="badge ${estadoClase}">${esc(data.estado.toUpperCase())}</span>`;
 
                         // Renderizar Personal Asignado (Conductor + Ayudantes)
                         const contPersonal = document.getElementById('ver-contenedor-personal');
@@ -183,9 +186,9 @@
                                 <div class="card-body p-3">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
                                         <span class="badge bg-success"><i class="bi bi-person-badge me-1"></i>Conductor</span>
-                                        <span class="small text-muted">${data.conductor?.numero_documento ? 'Doc: ' + data.conductor.numero_documento : ''}</span>
+                                        <span class="small text-muted">${conDni(data.conductor?.dni)}</span>
                                     </div>
-                                    <div class="fw-bold fs-6 text-dark mt-1">${data.conductor?.nombre || 'Sin conductor asignado'}</div>
+                                    <div class="fw-bold fs-6 text-dark mt-1">${esc(data.conductor?.nombre && data.conductor.nombre !== '—' ? data.conductor.nombre : 'Sin conductor asignado')}</div>
                                 </div>
                             </div>
                         `;
@@ -200,9 +203,9 @@
                                     <div class="card-body p-3">
                                         <div class="d-flex justify-content-between align-items-center mb-1">
                                             <span class="badge bg-info text-dark"><i class="bi bi-person me-1"></i>Ayudante ${idx + 1}</span>
-                                            <span class="small text-muted">${ayu.numero_documento ? 'Doc: ' + ayu.numero_documento : ''}</span>
+                                            <span class="small text-muted">${conDni(ayu.dni)}</span>
                                         </div>
-                                        <div class="fw-bold fs-6 text-dark mt-1">${ayu.nombre}</div>
+                                        <div class="fw-bold fs-6 text-dark mt-1">${esc(ayu.nombre)}</div>
                                     </div>
                                 </div>
                             `;
@@ -263,8 +266,14 @@
                             });
                         }
                     } catch (e) {
-                        document.getElementById('ver-contenedor-personal').innerHTML = `<div class="col-12 text-danger small py-2">${e.message}</div>`;
-                        document.getElementById('ver-tabla-historial-cuerpo').innerHTML = `<tr><td colspan="6" class="text-center text-danger small py-3">${e.message}</td></tr>`;
+                        // Ningún campo se queda en "Cargando...": se limpian todos y se muestra el error
+                        ['ver-turno', 'ver-vehiculo', 'ver-zona', 'ver-periodo', 'ver-dias', 'ver-estado'].forEach((id) => {
+                            document.getElementById(id).textContent = '—';
+                        });
+                        document.getElementById('ver-dias-resumen').textContent = '';
+                        document.getElementById('ver-contenedor-personal').innerHTML = `<div class="col-12 text-danger small py-2">${esc(e.message)}</div>`;
+                        document.getElementById('ver-tabla-dias-cuerpo').innerHTML = `<tr><td colspan="7" class="text-center text-danger small py-3">${esc(e.message)}</td></tr>`;
+                        document.getElementById('ver-tabla-historial-cuerpo').innerHTML = `<tr><td colspan="6" class="text-center text-danger small py-3">${esc(e.message)}</td></tr>`;
                     }
                 });
             });
