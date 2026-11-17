@@ -299,7 +299,8 @@ class ProgramacionController extends Controller
                 default => 'Este día ya no admite cambios',
             },
 
-            'url_ver' => route('panel.programaciones.show', $programacion),
+            // El 👁 y el historial de la fila son de este día
+            'url_ver' => route('panel.programaciones.show', [$programacion, 'fecha' => $fecha->toDateString()]),
             // El historial de la fila es el de este día (más lo general de la programación, como su creación)
             'url_historial' => route('panel.programaciones.historial', [$programacion, 'fecha' => $fecha->toDateString()]),
             'url_modificar_dia' => route('panel.programaciones.modificar-cesta', $programacion),
@@ -504,9 +505,16 @@ class ProgramacionController extends Controller
         return redirect()->route('panel.programaciones.index')->with('exito', 'Programación registrada correctamente.');
     }
 
+    /**
+     * Detalle de la programación. Con ?fecha=Y-m-d (el 👁 de cada fila) es el detalle de ESE día: su turno,
+     * vehículo, personal y estado, y solo su historial (más lo general, como la creación).
+     */
     public function show(Request $request, Programacion $programacion): JsonResponse|RedirectResponse
     {
         if ($request->wantsJson() || $request->ajax()) {
+            $request->validate(['fecha' => ['nullable', 'date']]);
+            $fecha = $request->date('fecha')?->toDateString();
+
             $programacion->load([
                 'zona',
                 'turno',
@@ -517,14 +525,25 @@ class ProgramacionController extends Controller
                 'historial' => fn ($q) => $q->latest('id'),
                 'recorridos' => fn ($q) => $q->orderBy('fecha_ejecucion'),
                 'recorridos.turno',
-                'recorridos.vehiculo',
+                'recorridos.vehiculo.modelo',
                 'recorridos.conductor',
                 'recorridos.ayudantes',
             ]);
 
             $diasReprogramados = $this->diasReprogramados([$programacion->id]);
 
-            $historialFormateado = $programacion->historial->map(function ($registro) {
+            /** @var Recorrido|null $dia el día pedido (null = toda la programación) */
+            $dia = $fecha ? $programacion->recorridos->first(fn (Recorrido $r) => $r->fecha_ejecucion->toDateString() === $fecha) : null;
+
+            if ($fecha && ! $dia) {
+                return response()->json(['message' => 'Ese día ya no existe en la programación.'], 404);
+            }
+
+            $historial = $programacion->historial->filter(
+                fn ($registro) => ! $dia || $registro->fecha === null || $registro->fecha->toDateString() === $fecha
+            );
+
+            $historialFormateado = $historial->map(function ($registro) {
                 $cambios = collect($registro->cambios ?? []);
                 $items = [];
                 // A qué día se refiere: un cambio individual tiene fecha; crear o finalizar es de toda la programación
@@ -567,16 +586,22 @@ class ProgramacionController extends Controller
                 return $items;
             })->flatten(1)->values();
 
+            // Personal, turno y vehículo: los del día pedido o, sin día, los de la programación
+            $conductor = $dia ? $dia->conductor : $programacion->conductor;
+            $ayudantes = $dia ? $dia->ayudantes : $programacion->ayudantes;
+            $turno = $dia ? $dia->turno : $programacion->turno;
+            $vehiculo = $dia ? $dia->vehiculo : $programacion->vehiculo;
+
             $conductorData = [
-                'id' => $programacion->conductor_id,
-                'nombre' => $programacion->conductor?->nombre_completo ?? '—',
-                'nombre_completo' => $programacion->conductor?->nombre_completo ?? '—',
-                'dni' => $programacion->conductor?->dni ?? '—',
-                'numero_documento' => $programacion->conductor?->dni ?? '—',
-                'funcion' => $programacion->conductor?->funcion?->nombre ?? 'Conductor',
+                'id' => $conductor?->id,
+                'nombre' => $conductor?->nombre_completo ?? '—',
+                'nombre_completo' => $conductor?->nombre_completo ?? '—',
+                'dni' => $conductor?->dni ?? '—',
+                'numero_documento' => $conductor?->dni ?? '—',
+                'funcion' => $conductor?->funcion?->nombre ?? 'Conductor',
             ];
 
-            $ayudantesData = $programacion->ayudantes->map(fn ($ayu) => [
+            $ayudantesData = $ayudantes->map(fn ($ayu) => [
                 'id' => $ayu->id,
                 'nombre' => $ayu->nombre_completo,
                 'nombre_completo' => $ayu->nombre_completo,
@@ -585,9 +610,18 @@ class ProgramacionController extends Controller
                 'funcion' => $ayu->funcion?->nombre ?? 'Ayudante',
             ])->values();
 
+            // Estado: el del día pedido (Reprogramado solo si ese día cambió) o el de la programación
+            $reprogramado = $dia && isset($diasReprogramados[$programacion->id.'|'.$fecha]);
+            $estado = match (true) {
+                ! $dia || $programacion->estado === Programacion::ESTADO_FINALIZADA => $programacion->estado,
+                $reprogramado && $dia->estado === 'pendiente' => Programacion::ESTADO_REPROGRAMADO,
+                default => $dia->estado,
+            };
+
             return response()->json([
                 'id' => $programacion->id,
-                'estado' => $programacion->estado,
+                'estado' => $estado,
+                'dia_pedido' => $dia ? $dia->fecha_ejecucion->format('d/m/Y').' ('.ucfirst($dia->fecha_ejecucion->locale('es')->dayName).')' : null,
                 'programacion' => [
                     'id' => $programacion->id,
                     'estado' => $programacion->estado,
@@ -599,9 +633,9 @@ class ProgramacionController extends Controller
                     'ayudantes' => $ayudantesData,
                 ],
                 'zona' => $programacion->zona?->nombre ?? ('Zona #'.$programacion->zona_id),
-                'turno' => $programacion->turno ? ($programacion->turno->nombre.' ('.substr($programacion->turno->hora_inicio, 0, 5).' - '.substr($programacion->turno->hora_fin, 0, 5).')') : '—',
-                'vehiculo' => ($programacion->vehiculo?->placa ?? '—').($programacion->vehiculo?->modelo ? ' - '.$programacion->vehiculo->modelo->nombre : ''),
-                'vehiculo_placa' => $programacion->vehiculo?->placa ?? '—',
+                'turno' => $turno ? ($turno->nombre.' ('.substr($turno->hora_inicio, 0, 5).' - '.substr($turno->hora_fin, 0, 5).')') : '—',
+                'vehiculo' => ($vehiculo?->placa ?? '—').($vehiculo?->modelo ? ' - '.$vehiculo->modelo->nombre : ''),
+                'vehiculo_placa' => $vehiculo?->placa ?? '—',
                 'conductor' => $conductorData,
                 'ayudantes' => $ayudantesData,
                 'dias_semana' => is_array($programacion->dias_semana) ? implode(', ', $programacion->dias_semana) : $programacion->dias_semana,
@@ -610,7 +644,7 @@ class ProgramacionController extends Controller
                 'fecha_termino' => $programacion->fecha_termino->format('Y-m-d'),
                 'grupo_nombre' => $programacion->grupo?->nombre ?? 'Sin grupo',
                 'historial' => $historialFormateado,
-                'detalle_dias' => $programacion->recorridos->map(fn ($dia) => [
+                'detalle_dias' => $programacion->recorridos->filter(fn (Recorrido $r) => ! $fecha || $r->id === $dia?->id)->map(fn ($dia) => [
                     'fecha' => $dia->fecha_ejecucion->format('d/m/Y'),
                     'dia' => ucfirst($dia->fecha_ejecucion->locale('es')->dayName),
                     'turno' => $dia->turno?->nombre ?? '—',

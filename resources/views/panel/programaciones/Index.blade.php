@@ -183,7 +183,7 @@
                             <td>
                                 <div class="d-flex gap-1 justify-content-end">
                                     {{-- Ver detalle --}}
-                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-ver-prog" title="Ver detalle de la programación #{{ $fila->programacion_id }}"
+                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-ver-prog" title="Ver detalle del día {{ $fila->fecha }}"
                                             data-id="{{ $fila->programacion_id }}" data-url="{{ $fila->url_ver }}">
                                         <i class="bi bi-eye"></i>
                                     </button>

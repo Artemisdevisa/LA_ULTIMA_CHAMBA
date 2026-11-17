@@ -31,7 +31,7 @@
                         </div>
                         <div class="col-12 col-md-4">
                             <div class="p-3 bg-light rounded border h-100">
-                                <span class="text-muted small d-block mb-1"><i class="bi bi-calendar-range me-1 text-info"></i>Período de Ejecución</span>
+                                <span class="text-muted small d-block mb-1" id="ver-periodo-titulo"><i class="bi bi-calendar-range me-1 text-info"></i>Período de Ejecución</span>
                                 <div class="fw-bold fs-6 text-dark" id="ver-periodo">—</div>
                             </div>
                         </div>
@@ -59,8 +59,8 @@
                         </div>
                     </div>
 
-                    {{-- Detalle día por día (un recorrido por fecha de recolección) --}}
-                    <div class="mb-4">
+                    {{-- Detalle día por día (un recorrido por fecha de recolección); no se muestra al ver un solo día --}}
+                    <div class="mb-4" id="ver-seccion-dias">
                         <h6 class="fw-bold text-dark border-bottom pb-2 mb-3 d-flex justify-content-between">
                             <span><i class="bi bi-calendar3 text-primary me-2"></i>Detalle Día por Día</span>
                             <span class="small texto-suave fw-normal" id="ver-dias-resumen"></span>
@@ -167,17 +167,26 @@
                     if (!resp.ok) throw new Error('No se pudo cargar la programación.');
                     const data = await resp.json();
 
-                    document.getElementById('ver-prog-subtitulo').textContent = `#${data.id} - ${data.grupo_nombre}`;
+                    // Con dia_pedido es el detalle de ese día: su fecha va en el título y en lugar del período
+                    const esUnDia = Boolean(data.dia_pedido);
+                    document.getElementById('ver-prog-subtitulo').textContent = esUnDia
+                        ? `#${data.id} · día ${data.dia_pedido} - ${data.grupo_nombre}`
+                        : `#${data.id} - ${data.grupo_nombre}`;
+                    document.getElementById('ver-periodo-titulo').innerHTML = esUnDia
+                        ? '<i class="bi bi-calendar-day me-1 text-info"></i>Día'
+                        : '<i class="bi bi-calendar-range me-1 text-info"></i>Período de Ejecución';
                     document.getElementById('ver-turno').textContent = data.turno;
                     document.getElementById('ver-vehiculo').textContent = data.vehiculo;
                     document.getElementById('ver-zona').textContent = data.zona;
-                    document.getElementById('ver-periodo').textContent = data.periodo;
+                    document.getElementById('ver-periodo').textContent = esUnDia ? data.dia_pedido : data.periodo;
                     document.getElementById('ver-dias').textContent = data.dias_semana;
+                    document.getElementById('ver-seccion-dias').classList.toggle('d-none', esUnDia);
 
                     // Estado con badge
+                    const textosEstado = { pendiente: 'Pendiente', iniciado: 'Iniciada', reprogramado: 'Reprogramado', finalizada: 'Finalizada', en_curso: 'En curso', completado: 'Completado' };
                     const estadoEl = document.getElementById('ver-estado');
                     const estadoClase = matchEstadoClase(data.estado);
-                    estadoEl.innerHTML = `<span class="badge ${estadoClase}">${esc(data.estado.toUpperCase())}</span>`;
+                    estadoEl.innerHTML = `<span class="badge ${estadoClase}">${esc((textosEstado[data.estado] ?? data.estado).toUpperCase())}</span>`;
 
                     // Renderizar Personal Asignado (Conductor + Ayudantes)
                     const contPersonal = document.getElementById('ver-contenedor-personal');
@@ -287,8 +296,10 @@
 
             function matchEstadoClase(estado) {
                 switch (estado) {
-                    case 'finalizada': return 'bg-success';
-                    case 'iniciado': return 'bg-primary';
+                    case 'finalizada':
+                    case 'completado': return 'bg-success';
+                    case 'iniciado':
+                    case 'en_curso': return 'bg-primary';
                     case 'reprogramado': return 'bg-warning text-dark';
                     default: return 'bg-secondary';
                 }
