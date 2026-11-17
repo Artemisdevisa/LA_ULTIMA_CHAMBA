@@ -81,10 +81,12 @@
                 <label for="filtro_estado" class="form-label small mb-1">Estado</label>
                 <select class="form-select" id="filtro_estado" name="estado">
                     <option value="">Todos</option>
+                    {{-- Estado del día (recorrido) --}}
                     <option value="pendiente" @selected($filtros['estado'] === 'pendiente')>Pendiente</option>
-                    <option value="iniciado" @selected($filtros['estado'] === 'iniciado')>Iniciada</option>
+                    <option value="en_curso" @selected($filtros['estado'] === 'en_curso')>En curso</option>
+                    <option value="completado" @selected($filtros['estado'] === 'completado')>Completado</option>
+                    <option value="cancelado" @selected($filtros['estado'] === 'cancelado')>Cancelado</option>
                     <option value="reprogramado" @selected($filtros['estado'] === 'reprogramado')>Reprogramado</option>
-                    <option value="finalizada" @selected($filtros['estado'] === 'finalizada')>Finalizada</option>
                 </select>
             </div>
             <div class="col-6 col-lg-1 d-flex gap-2">
@@ -175,7 +177,6 @@
                             </td>
                             <td class="text-nowrap">
                                 <div class="fw-bold">#{{ $fila->programacion_id }} <span class="texto-suave fw-normal">· día {{ $fila->posicion }} de {{ $fila->total_dias }}</span></div>
-                                <span class="etiqueta {{ $fila->color_estado_programacion }}" style="font-size: 0.7rem;">{{ $fila->estado_programacion }}</span>
                             </td>
                             <td class="text-nowrap" data-order="{{ $fila->fecha_orden }}">
                                 <div class="fw-semibold">{{ $fila->fecha }}</div>
@@ -197,8 +198,12 @@
                                 @endforelse
                             </td>
                             <td><span class="etiqueta etiqueta-azul text-nowrap">{{ $fila->zona }}</span></td>
+                            {{-- El único estado: el del recorrido de este día. "Reprogramado" solo marca que tuvo cambios --}}
                             <td class="text-nowrap">
                                 <span class="etiqueta {{ $fila->color_estado_dia }}">{{ $fila->estado_dia }}</span>
+                                @if ($fila->reprogramado)
+                                    <span class="etiqueta etiqueta-ambar" style="font-size: 0.7rem;" title="Este día tuvo un cambio de turno, vehículo o personal">Reprogramado</span>
+                                @endif
                                 <div class="small texto-suave">{{ $fila->horas_reales }}</div>
                             </td>
                             <td>
@@ -231,7 +236,7 @@
                                                 data-conductor-nombre="{{ $fila->conductor }}"
                                                 data-ayudantes="{{ json_encode($fila->ayudantes) }}"
                                                 data-zona="{{ $fila->zona }}"
-                                                data-estado="{{ $fila->estado_programacion }}">
+                                                data-estado="{{ $fila->estado_dia }}">
                                             <i class="bi bi-pencil"></i>
                                         </button>
                                     @endif

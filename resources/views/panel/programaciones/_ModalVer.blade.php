@@ -183,10 +183,11 @@
                     document.getElementById('ver-seccion-dias').classList.toggle('d-none', esUnDia);
 
                     // Estado con badge
-                    const textosEstado = { pendiente: 'Pendiente', iniciado: 'Iniciada', reprogramado: 'Reprogramado', finalizada: 'Finalizada', en_curso: 'En curso', completado: 'Completado' };
+                    const textosEstado = { pendiente: 'Pendiente', iniciado: 'Iniciada', reprogramado: 'Reprogramado', finalizada: 'Finalizada', en_curso: 'En curso', completado: 'Completado', cancelado: 'Cancelado' };
                     const estadoEl = document.getElementById('ver-estado');
                     const estadoClase = matchEstadoClase(data.estado);
-                    estadoEl.innerHTML = `<span class="badge ${estadoClase}">${esc((textosEstado[data.estado] ?? data.estado).toUpperCase())}</span>`;
+                    estadoEl.innerHTML = `<span class="badge ${estadoClase}">${esc((textosEstado[data.estado] ?? data.estado).toUpperCase())}</span>`
+                        + (data.reprogramado ? ' <span class="badge bg-warning text-dark">REPROGRAMADO</span>' : '');
 
                     // Renderizar Personal Asignado (Conductor + Ayudantes)
                     const contPersonal = document.getElementById('ver-contenedor-personal');
@@ -298,6 +299,7 @@
                 switch (estado) {
                     case 'finalizada':
                     case 'completado': return 'bg-success';
+                    case 'cancelado': return 'bg-danger';
                     case 'iniciado':
                     case 'en_curso': return 'bg-primary';
                     case 'reprogramado': return 'bg-warning text-dark';

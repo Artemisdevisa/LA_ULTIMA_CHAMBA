@@ -33,6 +33,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ProgramacionController extends Controller
 {
     /**
+     * Opciones del filtro Estado: los estados del recorrido (el día) y "reprogramado" (el día tuvo un cambio).
+     *
+     * @var list<string>
+     */
+    private const ESTADOS_DEL_DIA = ['pendiente', 'en_curso', 'completado', 'cancelado', 'reprogramado'];
+
+    /**
      * Listado principal de programaciones y catálogos iniciales.
      */
     public function index(Request $request): View
@@ -80,7 +87,9 @@ class ProgramacionController extends Controller
                 $lineas[$indice - 1] ?? null,
                 isset($diasReprogramados[$linea->programacion_id.'|'.$linea->fecha_ejecucion->toDateString()]),
             ))
-            ->when($filtros['estado'], fn ($filas, $estado) => $filas->where('estado_clave', $estado))
+            ->when($filtros['estado'], fn ($filas, $estado) => $estado === 'reprogramado'
+                ? $filas->where('reprogramado', true)
+                : $filas->where('estado_clave', $estado))
             ->values();
         $hayFiltros = collect($filtros)->filter()->isNotEmpty();
 
@@ -219,10 +228,10 @@ class ProgramacionController extends Controller
      * textos, colores de las etiquetas, qué botones van y sus rutas.
      *
      * @return object{programacion_id: int, recorrido_id: int, posicion: int, total_dias: int, separar: bool, es_hoy: bool,
-     *     estado_clave: string, estado_programacion: string, color_estado_programacion: string, fecha: string, fecha_orden: string, dia_semana: string,
+     *     fecha: string, fecha_orden: string, dia_semana: string,
      *     turno_id: ?int, turno: string, horario: string, vehiculo_id: ?int, placa: string, vehiculo: string,
      *     conductor_id: ?int, conductor: string, ayudantes: array<int, array{id: int, nombre: string}>, zona: string,
-     *     estado_dia: string, color_estado_dia: string, horas_reales: ?string,
+     *     estado_clave: string, estado_dia: string, color_estado_dia: string, reprogramado: bool, horas_reales: ?string,
      *     dia_editable: bool, dia_con_finalizar: bool, dia_finalizable: bool, motivo_bloqueo: string,
      *     url_ver: string, url_historial: string, url_modificar_dia: string, url_finalizar_dia: string, url_eliminar_dia: string}
      */
@@ -231,16 +240,8 @@ class ProgramacionController extends Controller
         $programacion = $linea->programacion;
         $fecha = $linea->fecha_ejecucion;
         $yaPaso = $fecha->isBefore(today());
-        // Estado que se ve en la fila: es el de ESTE día, no el de toda la programación. Iniciar, finalizar o
-        // reprogramar un día no cambia cómo se ven los demás.
-        [$estadoClave, $estadoProgramacion, $colorEstadoProgramacion] = match (true) {
-            $programacion->estado === Programacion::ESTADO_FINALIZADA, $linea->estado === 'completado' => ['finalizada', 'Finalizada', 'etiqueta-verde'],
-            $linea->estado === 'cancelado' => ['finalizada', 'Cancelado', 'etiqueta-roja'],
-            $linea->estado === 'en_curso' => ['iniciado', 'Iniciada', 'etiqueta-azul'],
-            $reprogramado => ['reprogramado', 'Reprogramado', 'etiqueta-ambar'],
-            default => ['pendiente', 'Pendiente', 'etiqueta-gris'],
-        };
 
+        // El único estado que se muestra es el del recorrido (el día): pendiente → en curso → completado / cancelado
         [$estadoDia, $colorEstadoDia] = match ($linea->estado) {
             'en_curso' => ['En curso', 'etiqueta-azul'],
             'completado' => ['Completado', 'etiqueta-verde'],
@@ -261,9 +262,6 @@ class ProgramacionController extends Controller
             // Una línea gruesa separa una programación de la siguiente
             'separar' => $anterior !== null && $anterior->programacion_id !== $linea->programacion_id,
             'es_hoy' => $fecha->isToday(),
-            'estado_clave' => $estadoClave,
-            'estado_programacion' => $estadoProgramacion,
-            'color_estado_programacion' => $colorEstadoProgramacion,
 
             'fecha' => $fecha->format('d/m/Y'),
             'fecha_orden' => $fecha->format('Y-m-d'),
@@ -280,8 +278,11 @@ class ProgramacionController extends Controller
             'ayudantes' => $linea->ayudantes->map(fn (Personal $ayudante): array => ['id' => $ayudante->id, 'nombre' => $ayudante->nombre_completo])->all(),
             'zona' => $programacion->zona->nombre ?? 'Zona #'.$programacion->zona_id,
 
+            'estado_clave' => $linea->estado,
             'estado_dia' => $estadoDia,
             'color_estado_dia' => $colorEstadoDia,
+            // No es un estado: marca que este día tuvo un cambio de turno, vehículo o personal
+            'reprogramado' => $reprogramado,
             'horas_reales' => $linea->hora_inicio_real
                 ? $linea->hora_inicio_real->format('H:i').' – '.($linea->hora_fin_real?->format('H:i') ?? '…')
                 : null,
@@ -319,10 +320,10 @@ class ProgramacionController extends Controller
         return response()->streamDownload(function () use ($programaciones) {
             $salida = fopen('php://output', 'w');
             fwrite($salida, "\xEF\xBB\xBF");
-            fputcsv($salida, ['Turno', 'Horario', 'Vehículo', 'Conductor', 'Ayudantes', 'Zona', 'Días', 'Desde', 'Hasta', 'Estado'], ';');
+            fputcsv($salida, ['Turno', 'Horario', 'Vehículo', 'Conductor', 'Ayudantes', 'Zona', 'Días', 'Desde', 'Hasta', 'Estado'], ';', '"', '');
 
             foreach ($programaciones as $programacion) {
-                fputcsv($salida, $this->filaParaExportar($programacion), ';');
+                fputcsv($salida, $this->filaParaExportar($programacion), ';', '"', '');
             }
 
             fclose($salida);
@@ -369,7 +370,8 @@ class ProgramacionController extends Controller
 
     /**
      * Aplica la búsqueda y los filtros (fechas, zona, turno, estado). Un filtro inválido se ignora y se avisa.
-     * La tabla filtra el estado ella misma, día por día ($filtrarEstado = false); Excel e impresión, por programación.
+     * El estado es el del día (recorrido). La tabla lo filtra ella misma, fila por fila ($filtrarEstado = false);
+     * Excel e impresión, que listan programaciones, traen las que tienen algún día en ese estado.
      *
      * @return array{0: Builder, 1: array{q: string, desde: ?string, hasta: ?string, zona_id: ?string, turno_id: ?string, estado: ?string}, 2: MessageBag}
      */
@@ -380,7 +382,7 @@ class ProgramacionController extends Controller
             'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
             'zona_id' => ['nullable', 'integer'],
             'turno_id' => ['nullable', 'integer'],
-            'estado' => ['nullable', Rule::in(['pendiente', 'iniciado', 'reprogramado', 'finalizada'])],
+            'estado' => ['nullable', Rule::in(self::ESTADOS_DEL_DIA)],
         ], [
             'desde.date' => 'La fecha «desde» no es válida.',
             'hasta.date' => 'La fecha «hasta» no es válida.',
@@ -426,7 +428,14 @@ class ProgramacionController extends Controller
             ->when($filtros['hasta'], fn ($query, $hasta) => $query->whereDate('fecha_inicio', '<=', $hasta))
             ->when($filtros['zona_id'], fn ($query, $zona) => $query->where('zona_id', $zona))
             ->when($filtros['turno_id'], fn ($query, $turno) => $query->where('turno_id', $turno))
-            ->when($filtrarEstado && $filtros['estado'], fn ($query) => $query->where('estado', $filtros['estado']));
+            ->when($filtrarEstado && $filtros['estado'] === 'reprogramado', fn ($query) => $query->whereHas('historial', fn ($registros) => $registros
+                ->whereNotNull('fecha')
+                ->where(fn ($cambios) => $cambios->whereJsonContainsKey('cambios->Turno')
+                    ->orWhereJsonContainsKey('cambios->Vehículo')
+                    ->orWhereJsonContainsKey('cambios->Conductor')
+                    ->orWhereJsonContainsKey('cambios->Ayudantes'))))
+            ->when($filtrarEstado && $filtros['estado'] && $filtros['estado'] !== 'reprogramado', fn ($query) => $query
+                ->whereHas('recorridos', fn ($dias) => $dias->where('estado', $filtros['estado'])));
 
         return [$consulta, $filtros, $errores];
     }
@@ -609,17 +618,11 @@ class ProgramacionController extends Controller
                 'funcion' => $ayu->funcion?->nombre ?? 'Ayudante',
             ])->values();
 
-            // Estado: el del día pedido (Reprogramado solo si ese día cambió) o el de la programación
-            $reprogramado = $dia && isset($diasReprogramados[$programacion->id.'|'.$fecha]);
-            $estado = match (true) {
-                ! $dia || $programacion->estado === Programacion::ESTADO_FINALIZADA => $programacion->estado,
-                $reprogramado && $dia->estado === 'pendiente' => Programacion::ESTADO_REPROGRAMADO,
-                default => $dia->estado,
-            };
-
+            // Estado: con día pedido, el del recorrido de ese día (y si tuvo cambios, "reprogramado" aparte)
             return response()->json([
                 'id' => $programacion->id,
-                'estado' => $estado,
+                'estado' => $dia ? $dia->estado : $programacion->estado,
+                'reprogramado' => $dia && isset($diasReprogramados[$programacion->id.'|'.$fecha]),
                 'dia_pedido' => $dia ? $dia->fecha_ejecucion->format('d/m/Y').' ('.ucfirst($dia->fecha_ejecucion->locale('es')->dayName).')' : null,
                 'programacion' => [
                     'id' => $programacion->id,

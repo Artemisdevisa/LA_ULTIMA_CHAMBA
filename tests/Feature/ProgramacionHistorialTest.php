@@ -182,7 +182,7 @@ it('muestra el estado y las acciones de cada programación', function () {
     $respuesta = $this->get(route('panel.programaciones.index'))->assertOk();
 
     $respuesta->assertSee('Pendiente')
-        ->assertSee('Finalizada')
+        ->assertSee('Programación finalizada: ya no admite cambios')
         ->assertSee(route('panel.programaciones.historial', $pendiente))
         ->assertSee(route('panel.programaciones.historial', $cerrada))
         ->assertSee(route('panel.programaciones.eliminar-dia', [$pendiente, $pendiente->recorridos()->first()]))

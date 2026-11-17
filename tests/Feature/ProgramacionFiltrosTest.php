@@ -55,7 +55,18 @@ function programacionParaFiltros(array $atributos = []): Programacion
 function idsEnLista(array $parametros): array
 {
     return test()->get(route('panel.programaciones.index', $parametros))->assertOk()
-        ->viewData('programaciones')->pluck('id')->sort()->values()->all();
+        ->viewData('filas')->pluck('programacion_id')->unique()->sort()->values()->all();
+}
+
+/**
+ * Programación con su primer día ya completado (el estado que se filtra es el del día).
+ */
+function programacionConDiaCompletado(): Programacion
+{
+    $programacion = programacionParaFiltros();
+    $programacion->recorridos()->orderBy('fecha_ejecucion')->first()->update(['estado' => 'completado']);
+
+    return $programacion;
 }
 
 it('filtra por zona, turno y estado', function () {
@@ -63,11 +74,11 @@ it('filtra por zona, turno y estado', function () {
     $tarde = Turno::create(['nombre' => 'Tarde', 'hora_inicio' => '15:00', 'hora_fin' => '22:00']);
     $a = programacionParaFiltros(['zona_id' => $zona->id]);
     $b = programacionParaFiltros(['turno_id' => $tarde->id]);
-    $c = programacionParaFiltros(['estado' => 'finalizada']);
+    $c = programacionConDiaCompletado();
 
     expect(idsEnLista(['zona_id' => $zona->id]))->toBe([$a->id])
         ->and(idsEnLista(['turno_id' => $tarde->id]))->toBe([$b->id])
-        ->and(idsEnLista(['estado' => 'finalizada']))->toBe([$c->id])
+        ->and(idsEnLista(['estado' => 'completado']))->toBe([$c->id])
         ->and(idsEnLista([]))->toHaveCount(3);
 });
 
@@ -102,10 +113,10 @@ it('exporta a CSV solo lo filtrado, sin paginar', function () {
     foreach (range(1, 12) as $i) {
         programacionParaFiltros();
     }
-    programacionParaFiltros(['estado' => 'finalizada']);
+    programacionConDiaCompletado();
 
     $todo = $this->get(route('panel.programaciones.exportar'))->assertOk();
-    $filtrado = $this->get(route('panel.programaciones.exportar', ['estado' => 'finalizada']))->assertOk();
+    $filtrado = $this->get(route('panel.programaciones.exportar', ['estado' => 'completado']))->assertOk();
 
     expect($todo->headers->get('content-disposition'))->toContain('.csv')
         ->and(substr_count($todo->streamedContent(), "\n"))->toBe(14)
@@ -113,11 +124,10 @@ it('exporta a CSV solo lo filtrado, sin paginar', function () {
 });
 
 it('la vista de impresión muestra las programaciones filtradas', function () {
-    programacionParaFiltros(['estado' => 'finalizada']);
+    programacionConDiaCompletado();
     programacionParaFiltros();
 
-    $this->get(route('panel.programaciones.imprimir', ['estado' => 'finalizada']))
+    $this->get(route('panel.programaciones.imprimir', ['estado' => 'completado']))
         ->assertOk()
-        ->assertSee('1 registro')
-        ->assertSee('Finalizada');
+        ->assertSee('1 registro');
 });
