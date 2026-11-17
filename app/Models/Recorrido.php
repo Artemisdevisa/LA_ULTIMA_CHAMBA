@@ -81,18 +81,6 @@ class Recorrido extends Model
         $this->temporalAyudanteIds = $value === null ? [] : (array) $value;
     }
 
-    public function getAyudanteAttribute(): ?Personal
-    {
-        return $this->relationLoaded('ayudantes')
-            ? $this->ayudantes->first()
-            : $this->ayudantes()->first();
-    }
-
-    public function getAyudanteIdAttribute(): ?int
-    {
-        return $this->getAyudanteAttribute()?->id;
-    }
-
     public function coordenadas(): HasMany
     {
         return $this->hasMany(CoordenadaRecorrido::class, 'recorrido_id');

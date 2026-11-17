@@ -19,7 +19,6 @@ use Illuminate\Support\Facades\Auth;
  * @property int $zona_id
  * @property int $vehiculo_id
  * @property int $conductor_id
- * @property int|null $ayudante_id
  * @property int $turno_id
  * @property array<string>|null $dias_semana
  * @property Carbon $fecha_inicio
@@ -55,15 +54,12 @@ class Programacion extends Model
 
     public const DIAS_SEMANA = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
-    public ?int $temporalAyudanteId = null;
-
     protected $fillable = [
         'estado',
         'grupo_personal_id',
         'zona_id',
         'vehiculo_id',
         'conductor_id',
-        'ayudante_id',
         'turno_id',
         'dias_semana',
         'fecha_inicio',
@@ -84,16 +80,6 @@ class Programacion extends Model
         ];
     }
 
-    protected static function booted(): void
-    {
-        static::saved(function (Programacion $programacion) {
-            if ($programacion->temporalAyudanteId !== null) {
-                $programacion->ayudantes()->syncWithoutDetaching([$programacion->temporalAyudanteId]);
-                $programacion->unsetRelation('ayudantes');
-            }
-        });
-    }
-
     public function turno(): BelongsTo
     {
         return $this->belongsTo(Turno::class, 'turno_id');
@@ -112,23 +98,6 @@ class Programacion extends Model
     public function ayudantes(): BelongsToMany
     {
         return $this->belongsToMany(Personal::class, 'ayudante_programacion', 'programacion_id', 'personal_id')->withTrashed();
-    }
-
-    public function getAyudanteAttribute(): ?Personal
-    {
-        return $this->relationLoaded('ayudantes')
-            ? $this->ayudantes->first()
-            : $this->ayudantes()->first();
-    }
-
-    public function getAyudanteIdAttribute(): ?int
-    {
-        return $this->getAyudanteAttribute()?->id;
-    }
-
-    public function setAyudanteIdAttribute($value): void
-    {
-        $this->temporalAyudanteId = $value ? (int) $value : null;
     }
 
     public function grupo(): BelongsTo
