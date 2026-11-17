@@ -92,12 +92,12 @@ it('menciona el grupo cuando la programación salió de uno', function () {
 
 it('devuelve el historial del más reciente al más antiguo', function () {
     [$programacion] = programacionRegistrada();
-    $this->patch(route('panel.programaciones.finalizar', $programacion));
+    $this->delete(route('panel.programaciones.eliminar-dia', [$programacion, $programacion->recorridos()->first()]));
 
     $this->getJson(route('panel.programaciones.historial', $programacion))
         ->assertOk()
         ->assertJsonCount(2)
-        ->assertJsonPath('0.accion', 'finalizada')
+        ->assertJsonPath('0.accion', 'modificada')
         ->assertJsonPath('0.usuario', 'Admin de Prueba')
         ->assertJsonPath('1.accion', 'creada');
 });
@@ -117,59 +117,23 @@ it('el historial se elimina junto con la programación', function () {
     $this->assertDatabaseEmpty('historial_programaciones');
 });
 
-// Finalizar ------------------------------------------------------------------
-
-it('finaliza la programación y lo deja en el historial', function () {
-    [$programacion] = programacionRegistrada();
-
-    $this->patch(route('panel.programaciones.finalizar', $programacion))
-        ->assertRedirect(route('panel.programaciones.index'))
-        ->assertSessionHas('exito');
-
-    expect($programacion->refresh()->estado)->toBe(Programacion::ESTADO_FINALIZADA)
-        ->and($programacion->historial()->first()->accion)->toBe('finalizada');
-});
-
-it('no finaliza dos veces la misma programación', function () {
-    [$programacion] = programacionRegistrada();
-    $this->patch(route('panel.programaciones.finalizar', $programacion));
-
-    $this->patch(route('panel.programaciones.finalizar', $programacion))->assertSessionHas('error');
-
-    expect($programacion->historial()->where('accion', 'finalizada')->count())->toBe(1);
-});
-
-it('no finaliza una programación con un recorrido en curso', function () {
-    [$programacion] = programacionRegistrada();
-    Recorrido::create(['programacion_id' => $programacion->id, 'conductor_id' => $programacion->conductor_id, 'fecha_ejecucion' => now()->toDateString(), 'estado' => 'en_curso']);
-
-    $this->patch(route('panel.programaciones.finalizar', $programacion))->assertSessionHas('error');
-
-    expect($programacion->refresh()->estado)->not->toBe(Programacion::ESTADO_FINALIZADA);
-});
-
-it('sí finaliza si sus recorridos ya terminaron', function () {
-    [$programacion] = programacionRegistrada();
-    Recorrido::create(['programacion_id' => $programacion->id, 'conductor_id' => $programacion->conductor_id, 'fecha_ejecucion' => now()->toDateString(), 'estado' => 'completado']);
-
-    $this->patch(route('panel.programaciones.finalizar', $programacion))->assertSessionHas('exito');
-});
+// Programación finalizada (termina sola cuando ya no le quedan días por hacer) --------
 
 it('una programación finalizada no se elimina', function () {
     [$programacion] = programacionRegistrada();
-    $this->patch(route('panel.programaciones.finalizar', $programacion));
+    $programacion->update(['estado' => Programacion::ESTADO_FINALIZADA]);
 
     $this->delete(route('panel.programaciones.destroy', $programacion))->assertSessionHas('error');
 
     expect(Programacion::count())->toBe(1);
 });
 
-it('finalizar libera los recursos para programar de nuevo', function () {
+it('una programación finalizada libera los recursos para programar de nuevo', function () {
     [$programacion, $datos] = programacionRegistrada();
 
     $this->post(route('panel.programaciones.store'), $datos)->assertSessionHasErrors('vehiculo_id');
 
-    $this->patch(route('panel.programaciones.finalizar', $programacion));
+    $programacion->update(['estado' => Programacion::ESTADO_FINALIZADA]);
 
     $this->post(route('panel.programaciones.store'), $datos)->assertSessionHasNoErrors();
     expect(Programacion::count())->toBe(2);
@@ -204,7 +168,7 @@ function programacionDeHoyParaHistorial(): Programacion
 
 it('una programación finalizada no inicia recorridos ni aparece entre las rutas por iniciar', function () {
     $programacion = programacionDeHoyParaHistorial();
-    $this->patch(route('panel.programaciones.finalizar', $programacion));
+    $programacion->update(['estado' => Programacion::ESTADO_FINALIZADA]);
 
     $this->post(route('panel.recorridos.store'), ['programacion_id' => $programacion->id])
         ->assertSessionHasErrors('programacion_id');
@@ -230,7 +194,7 @@ it('el primer recorrido deja constancia en el historial', function () {
 it('muestra el estado y las acciones de cada programación', function () {
     [$pendiente] = programacionRegistrada();
     [$cerrada] = programacionRegistrada();
-    $this->patch(route('panel.programaciones.finalizar', $cerrada));
+    $cerrada->update(['estado' => Programacion::ESTADO_FINALIZADA]);
 
     $respuesta = $this->get(route('panel.programaciones.index'))->assertOk();
 
@@ -238,6 +202,6 @@ it('muestra el estado y las acciones de cada programación', function () {
         ->assertSee('Finalizada')
         ->assertSee(route('panel.programaciones.historial', $pendiente))
         ->assertSee(route('panel.programaciones.historial', $cerrada))
-        ->assertSee(route('panel.programaciones.finalizar', $pendiente))
-        ->assertDontSee(route('panel.programaciones.finalizar', $cerrada));
+        ->assertSee(route('panel.programaciones.eliminar-dia', [$pendiente, $pendiente->recorridos()->first()]))
+        ->assertDontSee(route('panel.programaciones.eliminar-dia', [$cerrada, $cerrada->recorridos()->first()]));
 });

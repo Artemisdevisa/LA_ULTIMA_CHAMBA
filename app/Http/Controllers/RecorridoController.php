@@ -44,6 +44,10 @@ class RecorridoController extends Controller
             ->whereDoesntHave('recorridos', function ($consulta) use ($hoy) {
                 $consulta->whereDate('fecha_ejecucion', $hoy)->where('estado', '!=', 'pendiente');
             })
+            // Debe tener su día de hoy guardado (si se eliminó desde Programación, hoy no se recorre).
+            // Una programación antigua sin días guardados se sigue mostrando como antes.
+            ->where(fn ($consulta) => $consulta->doesntHave('recorridos')
+                ->orWhereHas('recorridos', fn ($dias) => $dias->whereDate('fecha_ejecucion', $hoy)))
             ->orderByDesc('id')
             ->get();
 

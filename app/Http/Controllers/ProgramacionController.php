@@ -194,9 +194,9 @@ class ProgramacionController extends Controller
      *     turno_id: ?int, turno: string, horario: string, vehiculo_id: ?int, placa: string, vehiculo: string,
      *     conductor_id: ?int, conductor: string, ayudantes: array<int, array{id: int, nombre: string}>, zona: string,
      *     estado_dia: string, color_estado_dia: string, horas_reales: ?string, nombre: string,
-     *     bloqueada: bool, motivo_bloqueo: string, dia_editable: bool, dias_pendientes: int, se_puede_eliminar_programacion: bool,
-     *     url_ver: string, url_historial: string, url_modificar_dia: string, url_eliminar_dia: string,
-     *     url_finalizar: string, url_eliminar_programacion: string}
+     *     dia_editable: bool, dia_finalizable: bool, motivo_bloqueo: string, se_puede_eliminar_programacion: bool,
+     *     url_ver: string, url_historial: string, url_modificar_dia: string, url_finalizar_dia: string,
+     *     url_eliminar_dia: string, url_eliminar_programacion: string}
      */
     private function filaDeLaTabla(Recorrido $linea, ?Recorrido $anterior): object
     {
@@ -255,31 +255,28 @@ class ProgramacionController extends Controller
                 ? $linea->hora_inicio_real->format('H:i').' – '.($linea->hora_fin_real?->format('H:i') ?? '…')
                 : null,
 
-            // Nombre con que se pregunta al finalizar o eliminar la programación
+            // Nombre con que se pregunta al eliminar la programación
             'nombre' => 'Programación #'.$programacion->id.' ('.($programacion->vehiculo->placa ?? '').' - '.($programacion->turno->nombre ?? '').')',
-            // Un día ya iniciado, terminado o eliminado, o una programación finalizada, ya no se modifica
-            'bloqueada' => $finalizada || $linea->estado !== 'pendiente',
+
+            // Acciones de ESTE DÍA (nada se puede en una programación finalizada):
+            // ✏️ modificar y 🗑 eliminar: un día pendiente que no pasó
+            'dia_editable' => ! $finalizada && $linea->estado === 'pendiente' && ! $yaPaso,
+            // 🏁 finalizar: un día pendiente o en curso que ya llegó (hoy o antes)
+            'dia_finalizable' => ! $finalizada && in_array($linea->estado, ['pendiente', 'en_curso'], true) && ! $fecha->isFuture(),
             'motivo_bloqueo' => match (true) {
-                $finalizada => 'Programación finalizada: no se puede modificar ni eliminar',
-                $linea->estado === 'cancelado' => 'Este día fue eliminado',
-                default => 'Este día ya se inició o terminó: no se puede modificar ni eliminar',
+                $finalizada => 'Programación finalizada: ya no admite cambios',
+                $linea->estado === 'completado' => 'Este día ya terminó',
+                default => 'Este día ya no admite cambios',
             },
 
-            // Acciones de este día (✏️ modificar y 🗑 eliminar): no en un día que ya pasó
-            'dia_editable' => ! $yaPaso,
-
-            // Acciones de toda la programación: finalizar quita los días pendientes desde hoy; eliminarla
-            // borra todos sus días, así que solo se puede si ninguno se inició (igual que en destroy)
-            'dias_pendientes' => $programacion->recorridos
-                ->filter(fn ($dia) => $dia->estado === 'pendiente' && ! $dia->fecha_ejecucion->isBefore(today()))
-                ->count(),
-            'se_puede_eliminar_programacion' => $programacion->recorridos->every(fn ($dia) => in_array($dia->estado, ['pendiente', 'cancelado'], true)),
+            // Acción de TODA la programación: eliminarla borra todos sus días, así que solo si ninguno se inició
+            'se_puede_eliminar_programacion' => ! $finalizada && $programacion->recorridos->every(fn ($dia) => $dia->estado === 'pendiente'),
 
             'url_ver' => route('panel.programaciones.show', $programacion),
             'url_historial' => route('panel.programaciones.historial', $programacion),
             'url_modificar_dia' => route('panel.programaciones.modificar-cesta', $programacion),
+            'url_finalizar_dia' => route('panel.programaciones.finalizar-dia', [$programacion, $linea]),
             'url_eliminar_dia' => route('panel.programaciones.eliminar-dia', [$programacion, $linea]),
-            'url_finalizar' => route('panel.programaciones.finalizar', $programacion),
             'url_eliminar_programacion' => route('panel.programaciones.destroy', $programacion),
         ];
     }
@@ -836,11 +833,11 @@ class ProgramacionController extends Controller
     }
 
     /**
-     * Elimina un solo día de la programación; los demás días no cambian.
+     * Elimina un solo día de la programación (lo borra); los demás días no cambian.
      *
-     * El día no se borra de la base: queda "cancelado". Si se borrara, la fecha volvería a aparecer como
-     * ruta por iniciar (en el panel y en la app se calculan con el rango y los días de la semana de la
-     * programación). Cancelado ya se salta en todas partes: rutas por iniciar, app, choques y asistencias.
+     * Los días guardados mandan: una fecha que no tiene su día ya no es ruta por iniciar, ni sale en la app,
+     * ni marca faltas (ver ValidaInicioDeRecorrido::tieneEseDia). Si era el último día, se elimina también la
+     * programación: sin días no queda nada que recorrer.
      */
     public function eliminarDia(Programacion $programacion, Recorrido $recorrido): RedirectResponse
     {
@@ -851,25 +848,35 @@ class ProgramacionController extends Controller
         $fecha = $recorrido->fecha_ejecucion->format('d/m/Y');
 
         if ($recorrido->estado !== 'pendiente') {
-            return back()->with('error', "El día {$fecha} ya se inició, terminó o se eliminó: no se puede eliminar.");
+            return back()->with('error', "El día {$fecha} ya se inició o terminó: no se puede eliminar.");
         }
 
         if ($recorrido->fecha_ejecucion->isBefore(today())) {
             return back()->with('error', "El día {$fecha} ya pasó: no se puede eliminar.");
         }
 
+        if ($programacion->recorridos()->count() === 1) {
+            DB::transaction(function () use ($programacion) {
+                $programacion->recorridos()->get()->each->delete();
+                $programacion->ayudantes()->detach();
+                $programacion->delete();
+            });
+
+            return back()->with('exito', "Se eliminó el día {$fecha}. Era el único día de la programación #{$programacion->id}, así que también se eliminó la programación.");
+        }
+
         DB::transaction(function () use ($programacion, $recorrido, $fecha) {
-            $recorrido->update(['estado' => 'cancelado']);
+            $recorrido->delete();
 
             $programacion->update(['estado' => Programacion::ESTADO_REPROGRAMADO]);
             $programacion->registrarHistorial(
                 'modificada',
                 "Se eliminó el día {$fecha}; los demás días no cambian.",
-                ['Día' => ['antes' => 'Pendiente', 'despues' => 'Eliminado (cancelado)']],
+                ['Día' => ['antes' => $fecha, 'despues' => 'Eliminado']],
                 $recorrido->fecha_ejecucion->toDateString(),
             );
 
-            // Si era el último día por hacer, la programación termina
+            // Si los días que quedan ya terminaron, la programación termina
             $programacion->finalizarSiTerminoTodo();
         });
 
@@ -878,30 +885,47 @@ class ProgramacionController extends Controller
     }
 
     /**
-     * Cierra la programación: ya no admite cambios ni recorridos y libera sus recursos.
+     * Finaliza un solo día: queda "completado", igual que cuando el conductor termina el recorrido.
+     * Los demás días no cambian. Cuando ya no le quedan días por hacer, la programación termina sola.
      */
-    public function finalizar(Programacion $programacion): RedirectResponse
+    public function finalizarDia(Programacion $programacion, Recorrido $recorrido): RedirectResponse
     {
         if ($error = $this->errorSiEstaFinalizada($programacion)) {
             return back()->with('error', $error);
         }
 
-        if ($programacion->recorridos()->where('estado', 'en_curso')->exists()) {
-            return back()->with('error', 'No se puede finalizar: tiene un recorrido en curso. Complétalo o cancélalo primero.');
+        $fecha = $recorrido->fecha_ejecucion->format('d/m/Y');
+
+        if (! in_array($recorrido->estado, ['pendiente', 'en_curso'], true)) {
+            return back()->with('error', "El día {$fecha} ya terminó.");
         }
 
-        DB::transaction(function () use ($programacion) {
-            $programacion->update(['estado' => Programacion::ESTADO_FINALIZADA]);
+        if ($recorrido->fecha_ejecucion->isAfter(today())) {
+            return back()->with('error', "El día {$fecha} todavía no llega: no se puede finalizar.");
+        }
 
-            // Los días que faltaban ya no se van a recorrer
-            $programacion->recorridos()->where('estado', 'pendiente')
-                ->whereDate('fecha_ejecucion', '>=', now()->toDateString())
-                ->get()->each->delete();
+        DB::transaction(function () use ($programacion, $recorrido, $fecha) {
+            $antes = $recorrido->estado === 'en_curso' ? 'En curso' : 'Pendiente';
 
-            $programacion->registrarHistorial('finalizada', 'Programación finalizada.');
+            $recorrido->update([
+                'estado' => 'completado',
+                // La hora de fin solo es real si se finaliza el mismo día
+                'hora_fin_real' => $recorrido->hora_fin_real ?? ($recorrido->fecha_ejecucion->isToday() ? now() : null),
+                'observacion' => $recorrido->observacion ?? 'Finalizado desde Programación.',
+            ]);
+
+            $programacion->registrarHistorial(
+                'modificada',
+                "Se finalizó el día {$fecha}; los demás días no cambian.",
+                ['Día' => ['antes' => $antes, 'despues' => 'Completado']],
+                $recorrido->fecha_ejecucion->toDateString(),
+            );
+
+            // Si era el último día por hacer, la programación termina
+            $programacion->finalizarSiTerminoTodo();
         });
 
-        return redirect()->route('panel.programaciones.index')->with('exito', 'Programación finalizada correctamente.');
+        return back()->with('exito', "Se finalizó el día {$fecha} de la programación #{$programacion->id}. Los demás días no cambian.");
     }
 
     /**
@@ -1320,8 +1344,7 @@ class ProgramacionController extends Controller
             return back()->with('error', $error);
         }
 
-        // Los días eliminados (cancelados) no la frenan: nunca se recorrieron
-        if ($programacion->recorridos()->whereNotIn('estado', ['pendiente', 'cancelado'])->exists()) {
+        if ($programacion->recorridos()->where('estado', '!=', 'pendiente')->exists()) {
             return back()->with('error', 'No se puede eliminar una programación que tiene recorridos iniciados o completados.');
         }
 

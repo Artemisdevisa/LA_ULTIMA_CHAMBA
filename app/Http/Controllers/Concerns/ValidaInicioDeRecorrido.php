@@ -36,6 +36,10 @@ trait ValidaInicioDeRecorrido
             return ['programacion_id' => 'Esta programación no corre los '.$dia->locale('es')->dayName.'.'];
         }
 
+        if (! $this->tieneEseDia($programacion, $fecha)) {
+            return ['programacion_id' => "El día {$dia->format('d/m/Y')} se eliminó de esta programación: no se inicia recorrido."];
+        }
+
         if ($programacion->estado === Programacion::ESTADO_FINALIZADA) {
             return ['programacion_id' => 'Esta programación está finalizada: ya no admite recorridos.'];
         }
@@ -49,6 +53,17 @@ trait ValidaInicioDeRecorrido
         }
 
         return [];
+    }
+
+    /**
+     * Si la programación trabaja esa fecha según sus días guardados. Un día eliminado desde Programación ya no
+     * tiene su registro, así que no cuenta. Una programación antigua sin días guardados se rige solo por su
+     * rango y sus días de la semana.
+     */
+    protected function tieneEseDia(Programacion $programacion, string $fecha): bool
+    {
+        return ! $programacion->recorridos()->exists()
+            || $programacion->recorridos()->whereDate('fecha_ejecucion', $fecha)->exists();
     }
 
     /**

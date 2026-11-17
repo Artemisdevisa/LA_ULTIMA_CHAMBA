@@ -138,8 +138,8 @@
                 <i class="bi bi-info-circle me-1"></i>Cada fila es un día de recolección. Las programaciones más recientes van primero y sus días en orden de fecha.
             </span>
             <span class="small texto-suave">
-                Solo este día: <i class="bi bi-pencil"></i> modificar · <i class="bi bi-calendar-x text-danger"></i> eliminar
-                &nbsp;|&nbsp; Toda la programación: <i class="bi bi-flag text-success"></i> finalizar · <i class="bi bi-trash3 text-danger"></i> eliminar
+                Solo este día: <i class="bi bi-pencil"></i> modificar · <i class="bi bi-flag text-success"></i> finalizar · <i class="bi bi-calendar-x text-danger"></i> eliminar
+                &nbsp;|&nbsp; Toda la programación: <i class="bi bi-trash3 text-danger"></i> eliminar
             </span>
         </div>
         <div class="table-responsive">
@@ -203,65 +203,69 @@
                                         <i class="bi bi-clock-history"></i>
                                     </button>
 
-                                    @if ($fila->bloqueada)
-                                        <span class="btn btn-sm btn-light border disabled" title="{{ $fila->motivo_bloqueo }}"><i class="bi bi-lock"></i></span>
-                                    @else
-                                        {{-- ===== Acciones de ESTE DÍA ===== --}}
-                                        @if ($fila->dia_editable)
-                                            {{-- Cambio individual: modifica solo este día --}}
-                                            <button type="button" class="btn btn-sm btn-outline-oscuro btn-modificar-prog" title="Modificar solo el día {{ $fila->fecha }}"
-                                                    data-id="{{ $fila->programacion_id }}"
-                                                    data-url="{{ $fila->url_modificar_dia }}"
-                                                    data-recorrido-id="{{ $fila->recorrido_id }}"
-                                                    data-fecha="{{ $fila->fecha }} - {{ $fila->dia_semana }}"
-                                                    data-turno-id="{{ $fila->turno_id }}"
-                                                    data-turno-nombre="{{ $fila->turno }} ({{ $fila->horario }})"
-                                                    data-vehiculo-id="{{ $fila->vehiculo_id }}"
-                                                    data-vehiculo-placa="{{ $fila->vehiculo }}"
-                                                    data-conductor-id="{{ $fila->conductor_id }}"
-                                                    data-conductor-nombre="{{ $fila->conductor }}"
-                                                    data-ayudantes="{{ json_encode($fila->ayudantes) }}"
-                                                    data-zona="{{ $fila->zona }}"
-                                                    data-estado="{{ $fila->estado_programacion }}">
-                                                <i class="bi bi-pencil"></i>
-                                            </button>
+                                    {{-- ===== Acciones de ESTE DÍA (los demás días no cambian) ===== --}}
+                                    @if ($fila->dia_editable)
+                                        {{-- Cambio individual: modifica solo este día --}}
+                                        <button type="button" class="btn btn-sm btn-outline-oscuro btn-modificar-prog" title="Modificar solo el día {{ $fila->fecha }}"
+                                                data-id="{{ $fila->programacion_id }}"
+                                                data-url="{{ $fila->url_modificar_dia }}"
+                                                data-recorrido-id="{{ $fila->recorrido_id }}"
+                                                data-fecha="{{ $fila->fecha }} - {{ $fila->dia_semana }}"
+                                                data-turno-id="{{ $fila->turno_id }}"
+                                                data-turno-nombre="{{ $fila->turno }} ({{ $fila->horario }})"
+                                                data-vehiculo-id="{{ $fila->vehiculo_id }}"
+                                                data-vehiculo-placa="{{ $fila->vehiculo }}"
+                                                data-conductor-id="{{ $fila->conductor_id }}"
+                                                data-conductor-nombre="{{ $fila->conductor }}"
+                                                data-ayudantes="{{ json_encode($fila->ayudantes) }}"
+                                                data-zona="{{ $fila->zona }}"
+                                                data-estado="{{ $fila->estado_programacion }}">
+                                            <i class="bi bi-pencil"></i>
+                                        </button>
+                                    @endif
 
-                                            {{-- Eliminar solo este día (los demás no cambian) --}}
-                                            <form method="POST" action="{{ $fila->url_eliminar_dia }}">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-sm btn-outline-rojo" title="Eliminar solo el día {{ $fila->fecha }}"
-                                                        data-eliminar-dia data-fecha="{{ $fila->fecha }} ({{ $fila->dia_semana }})"
-                                                        data-programacion="{{ $fila->programacion_id }}">
-                                                    <i class="bi bi-calendar-x"></i>
-                                                </button>
-                                            </form>
-                                        @endif
-
-                                        {{-- ===== Acciones de TODA LA PROGRAMACIÓN (afectan a todos sus días) ===== --}}
-                                        <span class="vr mx-1" title="A la derecha: acciones de toda la programación"></span>
-
-                                        <form method="POST" action="{{ $fila->url_finalizar }}">
+                                    @if ($fila->dia_finalizable)
+                                        {{-- Finalizar solo este día (queda Completado) --}}
+                                        <form method="POST" action="{{ $fila->url_finalizar_dia }}">
                                             @csrf
                                             @method('PATCH')
-                                            <button type="submit" class="btn btn-sm btn-outline-verde" title="Finalizar TODA la programación #{{ $fila->programacion_id }}"
-                                                    data-finalizar data-nombre="{{ $fila->nombre }}" data-programacion="{{ $fila->programacion_id }}"
-                                                    data-pendientes="{{ $fila->dias_pendientes }}">
+                                            <button type="submit" class="btn btn-sm btn-outline-verde" title="Finalizar solo el día {{ $fila->fecha }}"
+                                                    data-finalizar-dia data-fecha="{{ $fila->fecha }} ({{ $fila->dia_semana }})"
+                                                    data-programacion="{{ $fila->programacion_id }}">
                                                 <i class="bi bi-flag"></i>
                                             </button>
                                         </form>
+                                    @endif
 
-                                        @if ($fila->se_puede_eliminar_programacion)
-                                            <form method="POST" action="{{ $fila->url_eliminar_programacion }}">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-sm btn-danger" title="Eliminar TODA la programación #{{ $fila->programacion_id }} ({{ $fila->total_dias }} días)"
-                                                        data-eliminar-programacion data-nombre="{{ $fila->nombre }}" data-programacion="{{ $fila->programacion_id }}"
-                                                        data-dias="{{ $fila->total_dias }}">
-                                                    <i class="bi bi-trash3"></i>
-                                                </button>
-                                            </form>
-                                        @endif
+                                    @if ($fila->dia_editable)
+                                        {{-- Eliminar solo este día --}}
+                                        <form method="POST" action="{{ $fila->url_eliminar_dia }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-outline-rojo" title="Eliminar solo el día {{ $fila->fecha }}"
+                                                    data-eliminar-dia data-fecha="{{ $fila->fecha }} ({{ $fila->dia_semana }})"
+                                                    data-programacion="{{ $fila->programacion_id }}" data-unico-dia="{{ $fila->total_dias === 1 ? 'si' : 'no' }}">
+                                                <i class="bi bi-calendar-x"></i>
+                                            </button>
+                                        </form>
+                                    @endif
+
+                                    @if (! $fila->dia_editable && ! $fila->dia_finalizable)
+                                        <span class="btn btn-sm btn-light border disabled" title="{{ $fila->motivo_bloqueo }}"><i class="bi bi-lock"></i></span>
+                                    @endif
+
+                                    {{-- ===== Acción de TODA LA PROGRAMACIÓN (borra todos sus días) ===== --}}
+                                    @if ($fila->se_puede_eliminar_programacion)
+                                        <span class="vr mx-1" title="A la derecha: acción de toda la programación"></span>
+                                        <form method="POST" action="{{ $fila->url_eliminar_programacion }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-danger" title="Eliminar TODA la programación #{{ $fila->programacion_id }} ({{ $fila->total_dias }} días)"
+                                                    data-eliminar-programacion data-nombre="{{ $fila->nombre }}" data-programacion="{{ $fila->programacion_id }}"
+                                                    data-dias="{{ $fila->total_dias }}">
+                                                <i class="bi bi-trash3"></i>
+                                            </button>
+                                        </form>
                                     @endif
                                 </div>
                             </td>
@@ -314,7 +318,9 @@
                 confirmarYEnviar(botonDia, {
                     icon: 'warning',
                     title: `¿Eliminar el día ${esc(botonDia.dataset.fecha)}?`,
-                    html: `Solo se elimina <strong>este día</strong> de la programación #${esc(botonDia.dataset.programacion)}. Los demás días no cambian.`,
+                    html: botonDia.dataset.unicoDia === 'si'
+                        ? `Es el <strong>único día</strong> de la programación #${esc(botonDia.dataset.programacion)}: al eliminarlo se elimina también la programación.`
+                        : `Solo se elimina <strong>este día</strong> de la programación #${esc(botonDia.dataset.programacion)}. Los demás días no cambian.`,
                     confirmButtonText: 'Sí, eliminar este día',
                     confirmButtonColor: '#DC2626',
                 });
@@ -322,19 +328,16 @@
                 return;
             }
 
-            // Finalizar TODA la programación
-            const botonFinalizar = evento.target.closest('[data-finalizar]');
+            // Finalizar SOLO este día
+            const botonFinalizar = evento.target.closest('[data-finalizar-dia]');
             if (botonFinalizar) {
                 evento.preventDefault();
-                const pendientes = Number(botonFinalizar.dataset.pendientes);
                 confirmarYEnviar(botonFinalizar, {
-                    icon: 'warning',
-                    title: `¿Finalizar TODA la programación #${esc(botonFinalizar.dataset.programacion)}?`,
-                    html: `No es solo este día: <strong>${esc(botonFinalizar.dataset.nombre)}</strong> se cierra completa
-                        y ya no admitirá cambios ni recorridos.` + (pendientes > 0
-                        ? `<br><br>Se eliminarán sus <strong>${pendientes} día(s) pendiente(s)</strong> desde hoy.`
-                        : ''),
-                    confirmButtonText: 'Sí, finalizar toda la programación',
+                    icon: 'question',
+                    title: `¿Finalizar el día ${esc(botonFinalizar.dataset.fecha)}?`,
+                    html: `Solo <strong>este día</strong> de la programación #${esc(botonFinalizar.dataset.programacion)} queda como
+                        <strong>Completado</strong>. Los demás días no cambian.`,
+                    confirmButtonText: 'Sí, finalizar este día',
                     confirmButtonColor: '#16A34A',
                 });
 

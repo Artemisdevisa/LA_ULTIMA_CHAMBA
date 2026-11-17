@@ -150,8 +150,6 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
         ->name('programaciones.imprimir');
     Route::get('/programaciones/datos-zona/{zona}', [ProgramacionController::class, 'getDatosPorZona'])
         ->name('programaciones.datos-zona');
-    Route::patch('/programaciones/{programacion}/finalizar', [ProgramacionController::class, 'finalizar'])
-        ->name('programaciones.finalizar');
     Route::get('/programaciones/{programacion}/historial', [ProgramacionController::class, 'historial'])
         ->name('programaciones.historial');
     Route::get('/programaciones/feriados-rango', [ProgramacionController::class, 'feriadosEnRango'])
@@ -164,6 +162,10 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
         ->name('programaciones.generacion-masiva');
     Route::post('/programaciones/{programacion}/modificar-cesta', [ProgramacionController::class, 'modificarCesta'])
         ->name('programaciones.modificar-cesta');
+    // Acciones de un solo día de la programación
+    Route::patch('/programaciones/{programacion}/dias/{recorrido}/finalizar', [ProgramacionController::class, 'finalizarDia'])
+        ->name('programaciones.finalizar-dia')
+        ->scopeBindings();
     Route::delete('/programaciones/{programacion}/dias/{recorrido}', [ProgramacionController::class, 'eliminarDia'])
         ->name('programaciones.eliminar-dia')
         ->scopeBindings();

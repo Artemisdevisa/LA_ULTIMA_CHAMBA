@@ -403,14 +403,15 @@ class ConductorController extends Controller
     }
 
     /**
-     * Si el día de la semana está entre los días de la programación (un feriado o un vehículo
-     * inactivo no la ocultan: se muestran con su motivo de bloqueo).
+     * Si el día de la semana está entre los días de la programación y ese día no se eliminó desde Programación
+     * (un feriado o un vehículo inactivo no la ocultan: se muestran con su motivo de bloqueo).
      */
     private function correEseDia(Programacion $programacion, string $fecha): bool
     {
         $dias = array_map(fn (string $dia) => Str::ascii(mb_strtolower($dia)), (array) $programacion->dias_semana);
 
-        return in_array(Str::ascii(mb_strtolower(Carbon::parse($fecha)->locale('es')->dayName)), $dias, true);
+        return in_array(Str::ascii(mb_strtolower(Carbon::parse($fecha)->locale('es')->dayName)), $dias, true)
+            && $this->tieneEseDia($programacion, $fecha);
     }
 
     private function yaIniciada(Programacion $programacion, string $hoy): bool
