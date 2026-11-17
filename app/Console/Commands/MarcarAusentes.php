@@ -66,7 +66,6 @@ class MarcarAusentes extends Command
             ->filter(fn (Programacion $programacion) => in_array($dia, $programacion->dias_semana ?? [], true))
             ->flatMap(fn (Programacion $programacion) => [
                 $programacion->conductor_id,
-                $programacion->ayudante_id,
                 ...$programacion->ayudantes->pluck('id')->all(),
             ])
             ->filter()
