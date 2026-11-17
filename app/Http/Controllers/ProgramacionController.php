@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Contrato;
 use App\Models\Feriado;
 use App\Models\GrupoPersonal;
+use App\Models\HistorialProgramacion;
 use App\Models\MotivoCambio;
 use App\Models\Personal;
 use App\Models\Programacion;
@@ -36,7 +37,8 @@ class ProgramacionController extends Controller
      */
     public function index(Request $request): View
     {
-        [$filtradas, $filtros, $erroresDeFiltro] = $this->programacionesFiltradas($request);
+        // El estado se filtra más abajo, día por día (un día puede estar Reprogramado y el siguiente no)
+        [$filtradas, $filtros, $erroresDeFiltro] = $this->programacionesFiltradas($request, filtrarEstado: false);
         $busqueda = $filtros['q'];
 
         // Aseguramos que todas las programaciones coincidentes tengan sus recorridos generados
@@ -71,7 +73,15 @@ class ProgramacionController extends Controller
             ->get();
 
         // Lo que la tabla muestra de cada día ya calculado aquí, para que la vista solo lo pinte
-        $filas = $lineas->map(fn (Recorrido $linea, int $indice): object => $this->filaDeLaTabla($linea, $lineas[$indice - 1] ?? null));
+        $diasReprogramados = $this->diasReprogramados($lineas->pluck('programacion_id')->unique()->all());
+        $filas = $lineas
+            ->map(fn (Recorrido $linea, int $indice): object => $this->filaDeLaTabla(
+                $linea,
+                $lineas[$indice - 1] ?? null,
+                isset($diasReprogramados[$linea->programacion_id.'|'.$linea->fecha_ejecucion->toDateString()]),
+            ))
+            ->when($filtros['estado'], fn ($filas, $estado) => $filas->where('estado_clave', $estado))
+            ->values();
         $hayFiltros = collect($filtros)->filter()->isNotEmpty();
 
         /** @var Collection<int, Programacion> $programaciones */
@@ -186,28 +196,50 @@ class ProgramacionController extends Controller
     }
 
     /**
+     * Días que tuvieron un cambio de turno, vehículo o personal (cambio individual, cambio masivo o
+     * intercambio del Dashboard), según el historial de cada día.
+     *
+     * @param  array<int, int>  $programacionIds
+     * @return array<string, true> claves "programacion_id|Y-m-d"
+     */
+    private function diasReprogramados(array $programacionIds): array
+    {
+        $camposQueReprograman = ['Turno', 'Vehículo', 'Conductor', 'Ayudantes'];
+
+        return HistorialProgramacion::whereIn('programacion_id', $programacionIds)
+            ->whereNotNull('fecha')
+            ->get(['programacion_id', 'fecha', 'cambios'])
+            ->filter(fn (HistorialProgramacion $registro) => array_intersect(array_keys($registro->cambios ?? []), $camposQueReprograman) !== [])
+            ->mapWithKeys(fn (HistorialProgramacion $registro) => [$registro->programacion_id.'|'.$registro->fecha->toDateString() => true])
+            ->all();
+    }
+
+    /**
      * Una fila de la tabla (un día de una programación) con todo lo que la vista muestra ya calculado:
      * textos, colores de las etiquetas, qué botones van y sus rutas.
      *
      * @return object{programacion_id: int, recorrido_id: int, posicion: int, total_dias: int, separar: bool, es_hoy: bool,
-     *     estado_programacion: string, color_estado_programacion: string, fecha: string, fecha_orden: string, dia_semana: string,
+     *     estado_clave: string, estado_programacion: string, color_estado_programacion: string, fecha: string, fecha_orden: string, dia_semana: string,
      *     turno_id: ?int, turno: string, horario: string, vehiculo_id: ?int, placa: string, vehiculo: string,
      *     conductor_id: ?int, conductor: string, ayudantes: array<int, array{id: int, nombre: string}>, zona: string,
      *     estado_dia: string, color_estado_dia: string, horas_reales: ?string,
      *     dia_editable: bool, dia_con_finalizar: bool, dia_finalizable: bool, motivo_bloqueo: string,
      *     url_ver: string, url_historial: string, url_modificar_dia: string, url_finalizar_dia: string, url_eliminar_dia: string}
      */
-    private function filaDeLaTabla(Recorrido $linea, ?Recorrido $anterior): object
+    private function filaDeLaTabla(Recorrido $linea, ?Recorrido $anterior, bool $reprogramado): object
     {
         $programacion = $linea->programacion;
         $fecha = $linea->fecha_ejecucion;
         $yaPaso = $fecha->isBefore(today());
+        $iniciada = $programacion->recorridos->contains(fn ($dia) => in_array($dia->estado, ['en_curso', 'completado'], true));
 
-        [$estadoProgramacion, $colorEstadoProgramacion] = match ($programacion->estado) {
-            'finalizada' => ['Finalizada', 'etiqueta-verde'],
-            'iniciado' => ['Iniciada', 'etiqueta-azul'],
-            'reprogramado' => ['Reprogramado', 'etiqueta-ambar'],
-            default => ['Pendiente', 'etiqueta-gris'],
+        // Estado que se ve en la fila. "Reprogramado" es de ESTE día (tuvo un cambio de turno, vehículo o
+        // personal), no de toda la programación: los demás días siguen como Pendiente o Iniciada.
+        [$estadoClave, $estadoProgramacion, $colorEstadoProgramacion] = match (true) {
+            $programacion->estado === Programacion::ESTADO_FINALIZADA => ['finalizada', 'Finalizada', 'etiqueta-verde'],
+            $reprogramado => ['reprogramado', 'Reprogramado', 'etiqueta-ambar'],
+            $iniciada => ['iniciado', 'Iniciada', 'etiqueta-azul'],
+            default => ['pendiente', 'Pendiente', 'etiqueta-gris'],
         };
 
         [$estadoDia, $colorEstadoDia] = match ($linea->estado) {
@@ -230,6 +262,7 @@ class ProgramacionController extends Controller
             // Una línea gruesa separa una programación de la siguiente
             'separar' => $anterior !== null && $anterior->programacion_id !== $linea->programacion_id,
             'es_hoy' => $fecha->isToday(),
+            'estado_clave' => $estadoClave,
             'estado_programacion' => $estadoProgramacion,
             'color_estado_programacion' => $colorEstadoProgramacion,
 
@@ -267,7 +300,8 @@ class ProgramacionController extends Controller
             },
 
             'url_ver' => route('panel.programaciones.show', $programacion),
-            'url_historial' => route('panel.programaciones.historial', $programacion),
+            // El historial de la fila es el de este día (más lo general de la programación, como su creación)
+            'url_historial' => route('panel.programaciones.historial', [$programacion, 'fecha' => $fecha->toDateString()]),
             'url_modificar_dia' => route('panel.programaciones.modificar-cesta', $programacion),
             'url_finalizar_dia' => route('panel.programaciones.finalizar-dia', [$programacion, $linea]),
             'url_eliminar_dia' => route('panel.programaciones.eliminar-dia', [$programacion, $linea]),
@@ -335,10 +369,11 @@ class ProgramacionController extends Controller
 
     /**
      * Aplica la búsqueda y los filtros (fechas, zona, turno, estado). Un filtro inválido se ignora y se avisa.
+     * La tabla filtra el estado ella misma, día por día ($filtrarEstado = false); Excel e impresión, por programación.
      *
      * @return array{0: Builder, 1: array{q: string, desde: ?string, hasta: ?string, zona_id: ?string, turno_id: ?string, estado: ?string}, 2: MessageBag}
      */
-    private function programacionesFiltradas(Request $request): array
+    private function programacionesFiltradas(Request $request, bool $filtrarEstado = true): array
     {
         $errores = Validator::make($request->query(), [
             'desde' => ['nullable', 'date'],
@@ -391,7 +426,7 @@ class ProgramacionController extends Controller
             ->when($filtros['hasta'], fn ($query, $hasta) => $query->whereDate('fecha_inicio', '<=', $hasta))
             ->when($filtros['zona_id'], fn ($query, $zona) => $query->where('zona_id', $zona))
             ->when($filtros['turno_id'], fn ($query, $turno) => $query->where('turno_id', $turno))
-            ->when($filtros['estado'], fn ($query, $estado) => $query->where('estado', $estado));
+            ->when($filtrarEstado && $filtros['estado'], fn ($query) => $query->where('estado', $filtros['estado']));
 
         return [$consulta, $filtros, $errores];
     }
@@ -487,6 +522,8 @@ class ProgramacionController extends Controller
                 'recorridos.ayudantes',
             ]);
 
+            $diasReprogramados = $this->diasReprogramados([$programacion->id]);
+
             $historialFormateado = $programacion->historial->map(function ($registro) {
                 $cambios = collect($registro->cambios ?? []);
                 $items = [];
@@ -579,6 +616,7 @@ class ProgramacionController extends Controller
                     'turno' => $dia->turno?->nombre ?? '—',
                     'vehiculo' => $dia->vehiculo?->placa ?? '—',
                     'estado' => $dia->estado,
+                    'reprogramado' => isset($diasReprogramados[$programacion->id.'|'.$dia->fecha_ejecucion->toDateString()]),
                     'conductor' => $dia->conductor?->nombre_completo ?? '—',
                     'ayudantes' => $dia->ayudantes->pluck('nombre_completo')->implode(', ') ?: '—',
                 ])->values(),
@@ -861,7 +899,6 @@ class ProgramacionController extends Controller
         DB::transaction(function () use ($programacion, $recorrido, $fecha) {
             $recorrido->delete();
 
-            $programacion->update(['estado' => Programacion::ESTADO_REPROGRAMADO]);
             $programacion->registrarHistorial(
                 'modificada',
                 "Se eliminó el día {$fecha}; los demás días no cambian.",
@@ -922,11 +959,19 @@ class ProgramacionController extends Controller
     }
 
     /**
-     * Historial de cambios de la programación, del más reciente al más antiguo.
+     * Historial de cambios de la programación, del más reciente al más antiguo. Con ?fecha=Y-m-d (el botón
+     * de cada fila) trae solo los cambios de ese día, más los de toda la programación (como su creación).
      */
-    public function historial(Programacion $programacion): JsonResponse
+    public function historial(Request $request, Programacion $programacion): JsonResponse
     {
-        return response()->json($programacion->historial->map(fn ($registro) => [
+        $request->validate(['fecha' => ['nullable', 'date']]);
+        $fecha = $request->date('fecha')?->toDateString();
+
+        $registros = $programacion->historial->filter(
+            fn (HistorialProgramacion $registro) => $fecha === null || $registro->fecha === null || $registro->fecha->toDateString() === $fecha
+        );
+
+        return response()->json($registros->map(fn ($registro) => [
             'accion' => $registro->accion,
             'dia' => $registro->fecha?->format('d/m/Y'),
             'detalle' => $registro->detalle,

@@ -241,7 +241,10 @@
                                     <td class="small text-nowrap">${esc(d.vehiculo)}</td>
                                     <td class="small">${esc(d.conductor)}</td>
                                     <td class="small">${esc(d.ayudantes)}</td>
-                                    <td><span class="etiqueta ${clase}">${texto}</span></td>
+                                    <td class="text-nowrap">
+                                        <span class="etiqueta ${clase}">${texto}</span>
+                                        ${d.reprogramado ? '<span class="etiqueta etiqueta-ambar ms-1">Reprogramado</span>' : ''}
+                                    </td>
                                 </tr>
                             `;
                         }).join('');

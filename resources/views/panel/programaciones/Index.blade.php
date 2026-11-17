@@ -188,9 +188,9 @@
                                         <i class="bi bi-eye"></i>
                                     </button>
 
-                                    {{-- Historial de cambios --}}
-                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-historial" title="Ver historial de cambios"
-                                            data-url="{{ $fila->url_historial }}" data-titulo="Programación #{{ $fila->programacion_id }}">
+                                    {{-- Historial de cambios de este día --}}
+                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-historial" title="Ver historial de cambios del día {{ $fila->fecha }}"
+                                            data-url="{{ $fila->url_historial }}" data-titulo="Programación #{{ $fila->programacion_id }} · día {{ $fila->fecha }}">
                                         <i class="bi bi-clock-history"></i>
                                     </button>
 
