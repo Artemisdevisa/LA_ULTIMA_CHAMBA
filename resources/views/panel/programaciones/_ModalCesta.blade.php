@@ -222,75 +222,78 @@
             let programacionActiva = null;
             let cestaCambios = [];
 
-            // Abrir modal de Modificar Programación
-            document.querySelectorAll('.btn-modificar-prog').forEach(btn => {
-                btn.addEventListener('click', function () {
-                    programacionActiva = {
-                        id: this.dataset.id,
-                        url: this.dataset.url,
-                        turnoId: this.dataset.turnoId,
-                        turnoNombre: this.dataset.turnoNombre,
-                        vehiculoId: this.dataset.vehiculoId,
-                        vehiculoPlaca: this.dataset.vehiculoPlaca,
-                        conductorId: this.dataset.conductorId,
-                        conductorNombre: this.dataset.conductorNombre,
-                        ayudantes: JSON.parse(this.dataset.ayudantes || '[]'),
-                        zona: this.dataset.zona,
-                        recorridoId: this.dataset.recorridoId,
-                        fecha: this.dataset.fecha,
-                        estado: this.dataset.estado,
-                    };
-
-                    // Rellenar cabecera y resumen: se modifica solo el día de la fila elegida
-                    document.getElementById('mod-prog-subtitulo').textContent = `Programación #${programacionActiva.id}: el cambio se aplica solo al ${programacionActiva.fecha}; los demás días quedan igual`;
-                    document.getElementById('mod-resumen-fecha').textContent = programacionActiva.fecha;
-                    document.getElementById('mod-resumen-zona').textContent = programacionActiva.zona;
-                    document.getElementById('mod-resumen-estado').textContent = programacionActiva.estado;
-
-                    // Columna 1: Turno actual
-                    document.getElementById('mod-turno-actual-texto').textContent = programacionActiva.turnoNombre;
-                    document.getElementById('mod-nuevo-turno-select').value = '';
-                    document.getElementById('mod-motivo-turno-texto').value = '';
-
-                    // Columna 2: Vehículo actual
-                    document.getElementById('mod-vehiculo-actual-texto').textContent = programacionActiva.vehiculoPlaca;
-                    document.getElementById('mod-nuevo-vehiculo-select').value = '';
-                    document.getElementById('mod-motivo-vehiculo-texto').value = '';
-
-                    // Columna 3: Personal actual
-                    const selectReemplazar = document.getElementById('mod-personal-reemplazar-select');
-                    selectReemplazar.innerHTML = '';
-
-                    // Opción conductor
-                    const optCond = document.createElement('option');
-                    optCond.value = `conductor:${programacionActiva.conductorId}`;
-                    optCond.dataset.rol = 'conductor';
-                    optCond.dataset.id = programacionActiva.conductorId;
-                    optCond.dataset.nombre = programacionActiva.conductorNombre;
-                    optCond.textContent = `Conductor: ${programacionActiva.conductorNombre}`;
-                    selectReemplazar.appendChild(optCond);
-
-                    // Opciones ayudantes
-                    programacionActiva.ayudantes.forEach((ayu, idx) => {
-                        const optAyu = document.createElement('option');
-                        optAyu.value = `ayudante:${ayu.id}`;
-                        optAyu.dataset.rol = 'ayudante';
-                        optAyu.dataset.id = ayu.id;
-                        optAyu.dataset.nombre = ayu.nombre;
-                        optAyu.textContent = `Ayudante ${idx + 1}: ${ayu.nombre}`;
-                        selectReemplazar.appendChild(optAyu);
-                    });
-
-                    actualizarOpcionesNuevoPersonal();
-                    document.getElementById('mod-motivo-personal-texto').value = '';
-
-                    // Reiniciar cesta
-                    cestaCambios = [];
-                    renderCesta();
-
-                    modalModificarInstance.show();
-                });
+            // Abrir modal de Modificar Programación (escucha en el documento: DataTables saca del DOM las filas de otras páginas)
+            document.addEventListener('click', (evento) => {
+                const boton = evento.target.closest('.btn-modificar-prog');
+                if (boton) abrirModificar.call(boton);
             });
+
+            function abrirModificar() {
+                programacionActiva = {
+                    id: this.dataset.id,
+                    url: this.dataset.url,
+                    turnoId: this.dataset.turnoId,
+                    turnoNombre: this.dataset.turnoNombre,
+                    vehiculoId: this.dataset.vehiculoId,
+                    vehiculoPlaca: this.dataset.vehiculoPlaca,
+                    conductorId: this.dataset.conductorId,
+                    conductorNombre: this.dataset.conductorNombre,
+                    ayudantes: JSON.parse(this.dataset.ayudantes || '[]'),
+                    zona: this.dataset.zona,
+                    recorridoId: this.dataset.recorridoId,
+                    fecha: this.dataset.fecha,
+                    estado: this.dataset.estado,
+                };
+
+                // Rellenar cabecera y resumen: se modifica solo el día de la fila elegida
+                document.getElementById('mod-prog-subtitulo').textContent = `Programación #${programacionActiva.id}: el cambio se aplica solo al ${programacionActiva.fecha}; los demás días quedan igual`;
+                document.getElementById('mod-resumen-fecha').textContent = programacionActiva.fecha;
+                document.getElementById('mod-resumen-zona').textContent = programacionActiva.zona;
+                document.getElementById('mod-resumen-estado').textContent = programacionActiva.estado;
+
+                // Columna 1: Turno actual
+                document.getElementById('mod-turno-actual-texto').textContent = programacionActiva.turnoNombre;
+                document.getElementById('mod-nuevo-turno-select').value = '';
+                document.getElementById('mod-motivo-turno-texto').value = '';
+
+                // Columna 2: Vehículo actual
+                document.getElementById('mod-vehiculo-actual-texto').textContent = programacionActiva.vehiculoPlaca;
+                document.getElementById('mod-nuevo-vehiculo-select').value = '';
+                document.getElementById('mod-motivo-vehiculo-texto').value = '';
+
+                // Columna 3: Personal actual
+                const selectReemplazar = document.getElementById('mod-personal-reemplazar-select');
+                selectReemplazar.innerHTML = '';
+
+                // Opción conductor
+                const optCond = document.createElement('option');
+                optCond.value = `conductor:${programacionActiva.conductorId}`;
+                optCond.dataset.rol = 'conductor';
+                optCond.dataset.id = programacionActiva.conductorId;
+                optCond.dataset.nombre = programacionActiva.conductorNombre;
+                optCond.textContent = `Conductor: ${programacionActiva.conductorNombre}`;
+                selectReemplazar.appendChild(optCond);
+
+                // Opciones ayudantes
+                programacionActiva.ayudantes.forEach((ayu, idx) => {
+                    const optAyu = document.createElement('option');
+                    optAyu.value = `ayudante:${ayu.id}`;
+                    optAyu.dataset.rol = 'ayudante';
+                    optAyu.dataset.id = ayu.id;
+                    optAyu.dataset.nombre = ayu.nombre;
+                    optAyu.textContent = `Ayudante ${idx + 1}: ${ayu.nombre}`;
+                    selectReemplazar.appendChild(optAyu);
+                });
+
+                actualizarOpcionesNuevoPersonal();
+                document.getElementById('mod-motivo-personal-texto').value = '';
+
+                // Reiniciar cesta
+                cestaCambios = [];
+                renderCesta();
+
+                modalModificarInstance.show();
+            }
 
             // Actualizar opciones del select de nuevo personal según lo elegido
             function actualizarOpcionesNuevoPersonal() {

@@ -4,6 +4,9 @@
 @section('greeting', 'Programación')
 @section('role', 'Gestión de rutas y asignación operativa')
 
+{{-- Recursos y textos comunes de DataTables (window.TablasPanel) --}}
+@include('panel._datatables')
+
 @push('estilos')
     @include('panel.personal._estilos')
     <style>
@@ -149,12 +152,9 @@
             <span class="small texto-suave">
                 <i class="bi bi-info-circle me-1"></i>Cada fila es un día de recolección. Las programaciones más recientes van primero y sus días en orden de fecha.
             </span>
-            <span class="small texto-suave">
-                Mostrando {{ $lineas->firstItem() ?? 0 }}–{{ $lineas->lastItem() ?? 0 }} de {{ $lineas->total() }} registros
-            </span>
         </div>
         <div class="table-responsive">
-            <table class="table table-hover tabla-panel align-middle">
+            <table id="tablaProgramaciones" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
                     <tr>
                         <th scope="col">Programación</th>
@@ -169,7 +169,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse ($lineas as $linea)
+                    @foreach ($lineas as $linea)
                         @php
                             $prog = $linea->programacion;
                             $posicion = $prog->recorridos->search(fn ($dia) => $dia->id === $linea->id) + 1;
@@ -200,7 +200,7 @@
                                 <div class="fw-bold">#{{ $prog->id }} <span class="texto-suave fw-normal">· día {{ $posicion }} de {{ $prog->recorridos->count() }}</span></div>
                                 <span class="etiqueta {{ $estadoProg[0] }}" style="font-size: 0.7rem;">{{ $estadoProg[1] }}</span>
                             </td>
-                            <td class="text-nowrap">
+                            <td class="text-nowrap" data-order="{{ $linea->fecha_ejecucion->format('Y-m-d') }}">
                                 <div class="fw-semibold">{{ $linea->fecha_ejecucion->format('d/m/Y') }}</div>
                                 <div class="small texto-suave">{{ ucfirst($linea->fecha_ejecucion->locale('es')->dayName) }}</div>
                             </td>
@@ -292,21 +292,11 @@
                                 </div>
                             </td>
                         </tr>
-                    @empty
-                        <tr>
-                            <td colspan="9" class="text-center texto-suave py-4">No hay programaciones registradas.</td>
-                        </tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
             </table>
         </div>
     </div>
-
-    @if ($lineas->hasPages())
-        <div class="mt-4">
-            {{ $lineas->links() }}
-        </div>
-    @endif
 
     @include('panel.programaciones._Modal')
     @include('panel.programaciones._ModalMasiva')
@@ -319,6 +309,16 @@
 @push('scripts')
 <script>
     (() => {
+        // Búsqueda rápida, orden y paginación en el navegador (como el historial de cambios).
+        // Sin orden inicial: se respeta el del servidor (programaciones recientes primero, días por fecha).
+        new DataTable('#tablaProgramaciones', {
+            order: [],
+            pageLength: 25,
+            lengthMenu: [15, 25, 50, 100],
+            language: { ...TablasPanel.idioma, emptyTable: 'No hay programaciones registradas.', zeroRecords: 'Ninguna programación coincide con la búsqueda.' },
+            columnDefs: [{ targets: -1, orderable: false, searchable: false }],
+        });
+
         document.addEventListener('click', (evento) => {
             const boton = evento.target.closest('[data-finalizar]');
             if (!boton) return;

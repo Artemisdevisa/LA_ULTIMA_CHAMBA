@@ -134,149 +134,153 @@
             /** "DNI: 12345678", o nada si no hay documento. */
             const conDni = (dni) => (dni && dni !== '—' ? `DNI: ${esc(dni)}` : '');
 
-            document.querySelectorAll('.btn-ver-prog').forEach(btn => {
-                btn.addEventListener('click', async function () {
-                    const url = this.dataset.url;
-                    const id = this.dataset.id;
+            // Escucha en el documento: DataTables saca del DOM las filas de otras páginas
+            document.addEventListener('click', (evento) => {
+                const boton = evento.target.closest('.btn-ver-prog');
+                if (boton) abrirDetalle.call(boton);
+            });
 
-                    // Abrir modal y mostrar placeholders
-                    document.getElementById('ver-prog-subtitulo').textContent = `#${id}`;
-                    document.getElementById('ver-turno').textContent = 'Cargando...';
-                    document.getElementById('ver-vehiculo').textContent = 'Cargando...';
-                    document.getElementById('ver-zona').textContent = 'Cargando...';
-                    document.getElementById('ver-periodo').textContent = 'Cargando...';
-                    document.getElementById('ver-dias').textContent = 'Cargando...';
-                    document.getElementById('ver-estado').textContent = 'Cargando...';
-                    document.getElementById('ver-contenedor-personal').innerHTML = '<div class="col-12 text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-1"></span> Cargando personal...</div>';
-                    document.getElementById('ver-tabla-historial-cuerpo').innerHTML = '<tr><td colspan="6" class="text-center py-3 text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cargando historial...</td></tr>';
-                    document.getElementById('ver-tabla-dias-cuerpo').innerHTML = '<tr><td colspan="7" class="text-center py-3 text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cargando días...</td></tr>';
-                    document.getElementById('ver-dias-resumen').textContent = '';
+            async function abrirDetalle() {
+                const url = this.dataset.url;
+                const id = this.dataset.id;
 
-                    modalVerInstance.show();
+                // Abrir modal y mostrar placeholders
+                document.getElementById('ver-prog-subtitulo').textContent = `#${id}`;
+                document.getElementById('ver-turno').textContent = 'Cargando...';
+                document.getElementById('ver-vehiculo').textContent = 'Cargando...';
+                document.getElementById('ver-zona').textContent = 'Cargando...';
+                document.getElementById('ver-periodo').textContent = 'Cargando...';
+                document.getElementById('ver-dias').textContent = 'Cargando...';
+                document.getElementById('ver-estado').textContent = 'Cargando...';
+                document.getElementById('ver-contenedor-personal').innerHTML = '<div class="col-12 text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-1"></span> Cargando personal...</div>';
+                document.getElementById('ver-tabla-historial-cuerpo').innerHTML = '<tr><td colspan="6" class="text-center py-3 text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cargando historial...</td></tr>';
+                document.getElementById('ver-tabla-dias-cuerpo').innerHTML = '<tr><td colspan="7" class="text-center py-3 text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cargando días...</td></tr>';
+                document.getElementById('ver-dias-resumen').textContent = '';
 
-                    try {
-                        const resp = await fetch(url, {
-                            credentials: 'same-origin',
-                            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-                        });
-                        if (!resp.ok) throw new Error('No se pudo cargar la programación.');
-                        const data = await resp.json();
+                modalVerInstance.show();
 
-                        document.getElementById('ver-prog-subtitulo').textContent = `#${data.id} - ${data.grupo_nombre}`;
-                        document.getElementById('ver-turno').textContent = data.turno;
-                        document.getElementById('ver-vehiculo').textContent = data.vehiculo;
-                        document.getElementById('ver-zona').textContent = data.zona;
-                        document.getElementById('ver-periodo').textContent = data.periodo;
-                        document.getElementById('ver-dias').textContent = data.dias_semana;
+                try {
+                    const resp = await fetch(url, {
+                        credentials: 'same-origin',
+                        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                    });
+                    if (!resp.ok) throw new Error('No se pudo cargar la programación.');
+                    const data = await resp.json();
 
-                        // Estado con badge
-                        const estadoEl = document.getElementById('ver-estado');
-                        const estadoClase = matchEstadoClase(data.estado);
-                        estadoEl.innerHTML = `<span class="badge ${estadoClase}">${esc(data.estado.toUpperCase())}</span>`;
+                    document.getElementById('ver-prog-subtitulo').textContent = `#${data.id} - ${data.grupo_nombre}`;
+                    document.getElementById('ver-turno').textContent = data.turno;
+                    document.getElementById('ver-vehiculo').textContent = data.vehiculo;
+                    document.getElementById('ver-zona').textContent = data.zona;
+                    document.getElementById('ver-periodo').textContent = data.periodo;
+                    document.getElementById('ver-dias').textContent = data.dias_semana;
 
-                        // Renderizar Personal Asignado (Conductor + Ayudantes)
-                        const contPersonal = document.getElementById('ver-contenedor-personal');
-                        contPersonal.innerHTML = '';
+                    // Estado con badge
+                    const estadoEl = document.getElementById('ver-estado');
+                    const estadoClase = matchEstadoClase(data.estado);
+                    estadoEl.innerHTML = `<span class="badge ${estadoClase}">${esc(data.estado.toUpperCase())}</span>`;
 
-                        // Conductor
-                        const colCond = document.createElement('div');
-                        colCond.className = 'col-12 col-md-6';
-                        colCond.innerHTML = `
-                            <div class="card border-success border-2 shadow-sm h-100">
+                    // Renderizar Personal Asignado (Conductor + Ayudantes)
+                    const contPersonal = document.getElementById('ver-contenedor-personal');
+                    contPersonal.innerHTML = '';
+
+                    // Conductor
+                    const colCond = document.createElement('div');
+                    colCond.className = 'col-12 col-md-6';
+                    colCond.innerHTML = `
+                        <div class="card border-success border-2 shadow-sm h-100">
+                            <div class="card-body p-3">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <span class="badge bg-success"><i class="bi bi-person-badge me-1"></i>Conductor</span>
+                                    <span class="small text-muted">${conDni(data.conductor?.dni)}</span>
+                                </div>
+                                <div class="fw-bold fs-6 text-dark mt-1">${esc(data.conductor?.nombre && data.conductor.nombre !== '—' ? data.conductor.nombre : 'Sin conductor asignado')}</div>
+                            </div>
+                        </div>
+                    `;
+                    contPersonal.appendChild(colCond);
+
+                    // Ayudantes
+                    (data.ayudantes || []).forEach((ayu, idx) => {
+                        const colAyu = document.createElement('div');
+                        colAyu.className = 'col-12 col-md-6';
+                        colAyu.innerHTML = `
+                            <div class="card border-info border-2 shadow-sm h-100">
                                 <div class="card-body p-3">
                                     <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="badge bg-success"><i class="bi bi-person-badge me-1"></i>Conductor</span>
-                                        <span class="small text-muted">${conDni(data.conductor?.dni)}</span>
+                                        <span class="badge bg-info text-dark"><i class="bi bi-person me-1"></i>Ayudante ${idx + 1}</span>
+                                        <span class="small text-muted">${conDni(ayu.dni)}</span>
                                     </div>
-                                    <div class="fw-bold fs-6 text-dark mt-1">${esc(data.conductor?.nombre && data.conductor.nombre !== '—' ? data.conductor.nombre : 'Sin conductor asignado')}</div>
+                                    <div class="fw-bold fs-6 text-dark mt-1">${esc(ayu.nombre)}</div>
                                 </div>
                             </div>
                         `;
-                        contPersonal.appendChild(colCond);
+                        contPersonal.appendChild(colAyu);
+                    });
 
-                        // Ayudantes
-                        (data.ayudantes || []).forEach((ayu, idx) => {
-                            const colAyu = document.createElement('div');
-                            colAyu.className = 'col-12 col-md-6';
-                            colAyu.innerHTML = `
-                                <div class="card border-info border-2 shadow-sm h-100">
-                                    <div class="card-body p-3">
-                                        <div class="d-flex justify-content-between align-items-center mb-1">
-                                            <span class="badge bg-info text-dark"><i class="bi bi-person me-1"></i>Ayudante ${idx + 1}</span>
-                                            <span class="small text-muted">${conDni(ayu.dni)}</span>
-                                        </div>
-                                        <div class="fw-bold fs-6 text-dark mt-1">${esc(ayu.nombre)}</div>
-                                    </div>
-                                </div>
+                    // Renderizar Detalle Día por Día
+                    const tablaDias = document.getElementById('ver-tabla-dias-cuerpo');
+                    const dias = data.detalle_dias || [];
+                    const etiquetasDia = {
+                        pendiente: ['etiqueta-gris', 'Pendiente'],
+                        en_curso: ['etiqueta-azul', 'En curso'],
+                        completado: ['etiqueta-verde', 'Completado'],
+                        cancelado: ['etiqueta-ambar', 'Cancelado'],
+                    };
+                    const hechos = dias.filter(d => d.estado === 'completado').length;
+                    document.getElementById('ver-dias-resumen').textContent = `${hechos} de ${dias.length} días completados`;
+
+                    tablaDias.innerHTML = dias.length === 0
+                        ? '<tr><td colspan="7" class="text-center py-3 text-muted fst-italic">Esta programación no tiene días generados.</td></tr>'
+                        : dias.map(d => {
+                            const [clase, texto] = etiquetasDia[d.estado] || ['etiqueta-gris', d.estado];
+                            return `
+                                <tr>
+                                    <td class="small fw-semibold text-nowrap">${esc(d.fecha)}</td>
+                                    <td class="small">${esc(d.dia)}</td>
+                                    <td class="small text-nowrap">${esc(d.turno)}</td>
+                                    <td class="small text-nowrap">${esc(d.vehiculo)}</td>
+                                    <td class="small">${esc(d.conductor)}</td>
+                                    <td class="small">${esc(d.ayudantes)}</td>
+                                    <td><span class="etiqueta ${clase}">${texto}</span></td>
+                                </tr>
                             `;
-                            contPersonal.appendChild(colAyu);
+                        }).join('');
+
+                    // Renderizar Historial de Cambios
+                    const tablaHistorial = document.getElementById('ver-tabla-historial-cuerpo');
+                    tablaHistorial.innerHTML = '';
+
+                    if (!data.historial || data.historial.length === 0) {
+                        tablaHistorial.innerHTML = '<tr><td colspan="6" class="text-center py-3 text-muted fst-italic">No hay cambios registrados en el historial de esta programación.</td></tr>';
+                    } else {
+                        data.historial.forEach(h => {
+                            const tr = document.createElement('tr');
+                            const badgeTipo = matchHistorialBadge(h.tipo);
+                            tr.innerHTML = `
+                                <td class="small fw-semibold text-nowrap">
+                                    <i class="bi bi-calendar-event me-1 text-muted"></i>${esc(h.fecha)}
+                                    <div class="texto-suave" style="font-size: 0.72rem;">${esc(h.usuario)}</div>
+                                </td>
+                                <td class="small text-nowrap ${h.dia === 'Toda la programación' ? 'texto-suave' : 'fw-semibold text-primary'}">${esc(h.dia)}</td>
+                                <td><span class="badge ${badgeTipo}">${esc(h.tipo)}</span></td>
+                                <td class="small text-muted"><span class="text-decoration-line-through">${esc(h.anterior)}</span></td>
+                                <td class="small fw-bold text-dark">${esc(h.nuevo)}</td>
+                                <td class="small">${esc(h.motivo)}</td>
+                            `;
+                            tablaHistorial.appendChild(tr);
                         });
-
-                        // Renderizar Detalle Día por Día
-                        const tablaDias = document.getElementById('ver-tabla-dias-cuerpo');
-                        const dias = data.detalle_dias || [];
-                        const etiquetasDia = {
-                            pendiente: ['etiqueta-gris', 'Pendiente'],
-                            en_curso: ['etiqueta-azul', 'En curso'],
-                            completado: ['etiqueta-verde', 'Completado'],
-                            cancelado: ['etiqueta-ambar', 'Cancelado'],
-                        };
-                        const hechos = dias.filter(d => d.estado === 'completado').length;
-                        document.getElementById('ver-dias-resumen').textContent = `${hechos} de ${dias.length} días completados`;
-
-                        tablaDias.innerHTML = dias.length === 0
-                            ? '<tr><td colspan="7" class="text-center py-3 text-muted fst-italic">Esta programación no tiene días generados.</td></tr>'
-                            : dias.map(d => {
-                                const [clase, texto] = etiquetasDia[d.estado] || ['etiqueta-gris', d.estado];
-                                return `
-                                    <tr>
-                                        <td class="small fw-semibold text-nowrap">${esc(d.fecha)}</td>
-                                        <td class="small">${esc(d.dia)}</td>
-                                        <td class="small text-nowrap">${esc(d.turno)}</td>
-                                        <td class="small text-nowrap">${esc(d.vehiculo)}</td>
-                                        <td class="small">${esc(d.conductor)}</td>
-                                        <td class="small">${esc(d.ayudantes)}</td>
-                                        <td><span class="etiqueta ${clase}">${texto}</span></td>
-                                    </tr>
-                                `;
-                            }).join('');
-
-                        // Renderizar Historial de Cambios
-                        const tablaHistorial = document.getElementById('ver-tabla-historial-cuerpo');
-                        tablaHistorial.innerHTML = '';
-
-                        if (!data.historial || data.historial.length === 0) {
-                            tablaHistorial.innerHTML = '<tr><td colspan="6" class="text-center py-3 text-muted fst-italic">No hay cambios registrados en el historial de esta programación.</td></tr>';
-                        } else {
-                            data.historial.forEach(h => {
-                                const tr = document.createElement('tr');
-                                const badgeTipo = matchHistorialBadge(h.tipo);
-                                tr.innerHTML = `
-                                    <td class="small fw-semibold text-nowrap">
-                                        <i class="bi bi-calendar-event me-1 text-muted"></i>${esc(h.fecha)}
-                                        <div class="texto-suave" style="font-size: 0.72rem;">${esc(h.usuario)}</div>
-                                    </td>
-                                    <td class="small text-nowrap ${h.dia === 'Toda la programación' ? 'texto-suave' : 'fw-semibold text-primary'}">${esc(h.dia)}</td>
-                                    <td><span class="badge ${badgeTipo}">${esc(h.tipo)}</span></td>
-                                    <td class="small text-muted"><span class="text-decoration-line-through">${esc(h.anterior)}</span></td>
-                                    <td class="small fw-bold text-dark">${esc(h.nuevo)}</td>
-                                    <td class="small">${esc(h.motivo)}</td>
-                                `;
-                                tablaHistorial.appendChild(tr);
-                            });
-                        }
-                    } catch (e) {
-                        // Ningún campo se queda en "Cargando...": se limpian todos y se muestra el error
-                        ['ver-turno', 'ver-vehiculo', 'ver-zona', 'ver-periodo', 'ver-dias', 'ver-estado'].forEach((id) => {
-                            document.getElementById(id).textContent = '—';
-                        });
-                        document.getElementById('ver-dias-resumen').textContent = '';
-                        document.getElementById('ver-contenedor-personal').innerHTML = `<div class="col-12 text-danger small py-2">${esc(e.message)}</div>`;
-                        document.getElementById('ver-tabla-dias-cuerpo').innerHTML = `<tr><td colspan="7" class="text-center text-danger small py-3">${esc(e.message)}</td></tr>`;
-                        document.getElementById('ver-tabla-historial-cuerpo').innerHTML = `<tr><td colspan="6" class="text-center text-danger small py-3">${esc(e.message)}</td></tr>`;
                     }
-                });
-            });
+                } catch (e) {
+                    // Ningún campo se queda en "Cargando...": se limpian todos y se muestra el error
+                    ['ver-turno', 'ver-vehiculo', 'ver-zona', 'ver-periodo', 'ver-dias', 'ver-estado'].forEach((id) => {
+                        document.getElementById(id).textContent = '—';
+                    });
+                    document.getElementById('ver-dias-resumen').textContent = '';
+                    document.getElementById('ver-contenedor-personal').innerHTML = `<div class="col-12 text-danger small py-2">${esc(e.message)}</div>`;
+                    document.getElementById('ver-tabla-dias-cuerpo').innerHTML = `<tr><td colspan="7" class="text-center text-danger small py-3">${esc(e.message)}</td></tr>`;
+                    document.getElementById('ver-tabla-historial-cuerpo').innerHTML = `<tr><td colspan="6" class="text-center text-danger small py-3">${esc(e.message)}</td></tr>`;
+                }
+            }
 
             function matchEstadoClase(estado) {
                 switch (estado) {

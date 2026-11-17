@@ -20,7 +20,6 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -49,10 +48,9 @@ class ProgramacionController extends Controller
 
         // La tabla lista cada línea del detalle (un registro por día), en orden de registro: las
         // programaciones más recientes primero y, dentro de cada una, sus días en orden de fecha.
-        // Es la única tabla del panel sin DataTables, a propósito: los días van agrupados por
-        // programación (ordenar por columna los mezclaría) y pueden ser miles, así que se filtran
-        // y paginan en el servidor con los filtros de arriba.
-        /** @var LengthAwarePaginator<Recorrido> $lineas */
+        // Los filtros de arriba recortan en el servidor; la búsqueda rápida, el orden y la paginación
+        // los hace DataTables en el navegador, como en el resto del panel.
+        /** @var Collection<int, Recorrido> $lineas */
         $lineas = Recorrido::with([
             'programacion.vehiculo.modelo',
             'programacion.conductor',
@@ -70,11 +68,10 @@ class ProgramacionController extends Controller
             ->when($filtros['hasta'], fn ($consulta, $hasta) => $consulta->whereDate('fecha_ejecucion', '<=', $hasta))
             ->orderByDesc('programacion_id')
             ->orderBy('fecha_ejecucion')
-            ->paginate(25)
-            ->withQueryString();
+            ->get();
 
         /** @var Collection<int, Programacion> $programaciones */
-        $programaciones = $lineas->getCollection()->pluck('programacion')->unique('id')->values();
+        $programaciones = $lineas->pluck('programacion')->unique('id')->values();
 
         /** @var Collection<int, Vehiculo> $vehiculos */
         $vehiculos = Vehiculo::where('estado', true)->with('modelo')->orderBy('placa')->get();
