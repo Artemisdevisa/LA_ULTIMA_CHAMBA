@@ -62,47 +62,34 @@
                     </div>
 
                     <div class="row g-3 row-cols-1 row-cols-md-2 row-cols-xl-3 mb-3" id="contenedor-tarjetas-grupos" style="max-height: 480px; overflow-y: auto;">
-                        @php
-                            $gruposActivosParaMasiva = $grupos->where('activo', true);
-                        @endphp
-                        @forelse ($gruposActivosParaMasiva as $g)
-                            @php
-                                $nombreTurno = mb_strtolower($g->turno->nombre ?? '');
-                                $badgeTurnoColor = match(true) {
-                                    str_contains($nombreTurno, 'mañana') => 'bg-warning text-dark',
-                                    str_contains($nombreTurno, 'tarde') => 'bg-info text-dark',
-                                    str_contains($nombreTurno, 'noche') => 'bg-dark text-white',
-                                    default => 'bg-primary text-white',
-                                };
-                                // Un select por cada ayudante del grupo y, como mínimo, dos
-                                $ayudantesDelGrupo = $g->ayudantes->pluck('id')->pad(max(2, $g->ayudantes->count()), null);
-                            @endphp
-                            <div class="col item-tarjeta-grupo" data-turno="{{ $nombreTurno }}" id="item_grupo_{{ $g->id }}">
+                        {{-- Cada tarjeta viene lista desde el controlador (ProgramacionController::tarjetaDeGrupo) --}}
+                        @forelse ($tarjetasMasiva as ['grupo' => $grupo, 'turno' => $nombreTurno, 'color_turno' => $colorTurno, 'ayudantes' => $ayudantesDelGrupo])
+                            <div class="col item-tarjeta-grupo" data-turno="{{ $nombreTurno }}" id="item_grupo_{{ $grupo->id }}">
                                 <div class="card h-100 shadow-sm border card-grupo-trabajo">
                                     <div class="card-header bg-white d-flex justify-content-between align-items-center py-2 border-bottom">
                                         <div class="form-check mb-0">
-                                            <input type="checkbox" name="grupo_ids[]" value="{{ $g->id }}"
-                                                   id="grupo_masivo_{{ $g->id }}" class="form-check-input check-grupo-masivo">
-                                            <label for="grupo_masivo_{{ $g->id }}" class="form-check-label fw-bold text-dark cursor-pointer">
-                                                {{ $g->nombre }}
+                                            <input type="checkbox" name="grupo_ids[]" value="{{ $grupo->id }}"
+                                                   id="grupo_masivo_{{ $grupo->id }}" class="form-check-input check-grupo-masivo">
+                                            <label for="grupo_masivo_{{ $grupo->id }}" class="form-check-label fw-bold text-dark cursor-pointer">
+                                                {{ $grupo->nombre }}
                                             </label>
                                         </div>
-                                        <span class="badge {{ $badgeTurnoColor }}">
-                                            {{ $g->turno->nombre ?? 'Sin turno' }}
+                                        <span class="badge {{ $colorTurno }}">
+                                            {{ $grupo->turno->nombre ?? 'Sin turno' }}
                                         </span>
                                     </div>
                                     <div class="card-body p-3">
                                         <div class="d-flex justify-content-between align-items-center mb-1 small">
                                             <span class="text-muted"><i class="bi bi-geo-alt text-danger me-1"></i>Zona:</span>
-                                            <span class="fw-semibold text-truncate ms-2" style="max-width: 170px;">{{ $g->zona->nombre ?? '—' }}</span>
+                                            <span class="fw-semibold text-truncate ms-2" style="max-width: 170px;">{{ $grupo->zona->nombre ?? '—' }}</span>
                                         </div>
                                         <div class="d-flex justify-content-between align-items-center mb-1 small">
                                             <span class="text-muted"><i class="bi bi-truck text-primary me-1"></i>Vehículo:</span>
-                                            <span class="badge bg-light text-dark border">{{ $g->vehiculo->placa ?? '—' }}</span>
+                                            <span class="badge bg-light text-dark border">{{ $grupo->vehiculo->placa ?? '—' }}</span>
                                         </div>
                                         <div class="mb-2 small">
                                             <span class="text-muted me-1"><i class="bi bi-calendar-week me-1"></i>Días:</span>
-                                            @foreach ((array) $g->dias_semana as $dia)
+                                            @foreach ((array) $grupo->dias_semana as $dia)
                                                 <span class="badge bg-light text-secondary border me-1" style="font-size: 0.68rem;">{{ mb_substr($dia, 0, 3) }}</span>
                                             @endforeach
                                         </div>
@@ -117,13 +104,13 @@
                                                 <label class="form-label small mb-1 fw-semibold text-dark d-flex justify-content-between">
                                                     <span><i class="bi bi-person-badge text-success me-1"></i>Conductor</span>
                                                 </label>
-                                                <select name="grupos[{{ $g->id }}][conductor_id]"
+                                                <select name="grupos[{{ $grupo->id }}][conductor_id]"
                                                         class="form-select form-select-sm select-inline-conductor"
-                                                        id="select_conductor_grupo_{{ $g->id }}"
-                                                        data-grupo-id="{{ $g->id }}">
+                                                        id="select_conductor_grupo_{{ $grupo->id }}"
+                                                        data-grupo-id="{{ $grupo->id }}">
                                                     <option value="">-- Seleccionar Conductor --</option>
                                                     @foreach ($todosConductores as $cond)
-                                                        <option value="{{ $cond->id }}" @selected($cond->id == $g->conductor_id)>
+                                                        <option value="{{ $cond->id }}" @selected($cond->id == $grupo->conductor_id)>
                                                             {{ $cond->nombre_completo }}
                                                         </option>
                                                     @endforeach
@@ -136,10 +123,10 @@
                                                     <label class="form-label small mb-1 fw-semibold text-dark d-flex justify-content-between">
                                                         <span><i class="bi bi-person text-info me-1"></i>Ayudante {{ $posicion + 1 }}</span>
                                                     </label>
-                                                    <select name="grupos[{{ $g->id }}][ayudantes][]"
+                                                    <select name="grupos[{{ $grupo->id }}][ayudantes][]"
                                                             class="form-select form-select-sm select-inline-ayudante"
-                                                            id="select_ayudante{{ $posicion + 1 }}_grupo_{{ $g->id }}"
-                                                            data-grupo-id="{{ $g->id }}">
+                                                            id="select_ayudante{{ $posicion + 1 }}_grupo_{{ $grupo->id }}"
+                                                            data-grupo-id="{{ $grupo->id }}">
                                                         <option value="">-- Sin Ayudante {{ $posicion + 1 }} --</option>
                                                         @foreach ($todosAyudantes as $ayu)
                                                             <option value="{{ $ayu->id }}" @selected($ayu->id == $ayudanteId)>

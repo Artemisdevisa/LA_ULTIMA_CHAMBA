@@ -70,6 +70,10 @@ class ProgramacionController extends Controller
             ->orderBy('fecha_ejecucion')
             ->get();
 
+        // Lo que la tabla muestra de cada día ya calculado aquí, para que la vista solo lo pinte
+        $filas = $lineas->map(fn (Recorrido $linea, int $indice): object => $this->filaDeLaTabla($linea, $lineas[$indice - 1] ?? null));
+        $hayFiltros = collect($filtros)->filter()->isNotEmpty();
+
         /** @var Collection<int, Programacion> $programaciones */
         $programaciones = $lineas->pluck('programacion')->unique('id')->values();
 
@@ -123,11 +127,27 @@ class ProgramacionController extends Controller
             ->ordenado()
             ->get();
 
+        // Lo que el modal de Nueva Programación copia al elegir un grupo (zona, turno y vehículo quedan fijos)
+        $gruposParaJs = $grupos->mapWithKeys(fn (GrupoPersonal $grupo): array => [$grupo->id => [
+            'zona' => ['id' => $grupo->zona_id, 'texto' => $grupo->zona->nombre],
+            'turno' => ['id' => $grupo->turno_id, 'texto' => $grupo->turno->nombre],
+            'vehiculo' => ['id' => $grupo->vehiculo_id, 'texto' => $grupo->vehiculo->placa],
+            'conductor' => ['id' => $grupo->conductor_id, 'texto' => $grupo->conductor->nombre_completo],
+            'ayudantes' => $grupo->ayudantes->map(fn (Personal $ayudante): array => ['id' => $ayudante->id, 'texto' => $ayudante->nombre_completo])->values(),
+            'dias' => $grupo->dias_semana,
+        ]]);
+
+        // Tarjetas de la Programación Masiva: solo grupos activos
+        $tarjetasMasiva = $grupos->where('activo', true)->map(fn (GrupoPersonal $grupo): array => $this->tarjetaDeGrupo($grupo))->values();
+
         /** @var Collection<int, MotivoCambio> $motivosCambio */
         $motivosCambio = MotivoCambio::where('activo', true)->orderBy('nombre')->get();
 
         return view('panel.programaciones.Index', compact(
-            'lineas',
+            'filas',
+            'hayFiltros',
+            'gruposParaJs',
+            'tarjetasMasiva',
             'programaciones',
             'vehiculos',
             'conductores',
@@ -143,6 +163,118 @@ class ProgramacionController extends Controller
             'erroresDeFiltro',
             'motivosCambio'
         ));
+    }
+
+    /**
+     * Una tarjeta de la Programación Masiva: el grupo, su turno (para el filtro por turno), el color
+     * de la etiqueta del turno y los ayudantes con un select por cada uno (como mínimo dos).
+     *
+     * @return array{grupo: GrupoPersonal, turno: string, color_turno: string, ayudantes: \Illuminate\Support\Collection<int, ?int>}
+     */
+    private function tarjetaDeGrupo(GrupoPersonal $grupo): array
+    {
+        $turno = mb_strtolower($grupo->turno->nombre ?? '');
+
+        return [
+            'grupo' => $grupo,
+            'turno' => $turno,
+            'color_turno' => match (true) {
+                str_contains($turno, 'mañana') => 'bg-warning text-dark',
+                str_contains($turno, 'tarde') => 'bg-info text-dark',
+                str_contains($turno, 'noche') => 'bg-dark text-white',
+                default => 'bg-primary text-white',
+            },
+            'ayudantes' => $grupo->ayudantes->pluck('id')->pad(max(2, $grupo->ayudantes->count()), null),
+        ];
+    }
+
+    /**
+     * Una fila de la tabla (un día de una programación) con todo lo que la vista muestra ya calculado:
+     * textos, colores de las etiquetas, qué botones van y sus rutas.
+     *
+     * @return object{programacion_id: int, recorrido_id: int, posicion: int, total_dias: int, separar: bool, es_hoy: bool,
+     *     estado_programacion: string, color_estado_programacion: string, fecha: string, fecha_orden: string, dia_semana: string,
+     *     turno_id: ?int, turno: string, horario: string, vehiculo_id: ?int, placa: string, vehiculo: string,
+     *     conductor_id: ?int, conductor: string, ayudantes: array<int, array{id: int, nombre: string}>, zona: string,
+     *     estado_dia: string, color_estado_dia: string, horas_reales: ?string, nombre: string,
+     *     bloqueada: bool, motivo_bloqueo: string, se_puede_modificar: bool, se_puede_eliminar: bool,
+     *     url_ver: string, url_historial: string, url_finalizar: string, url_modificar: string, url_eliminar: string}
+     */
+    private function filaDeLaTabla(Recorrido $linea, ?Recorrido $anterior): object
+    {
+        $programacion = $linea->programacion;
+        $fecha = $linea->fecha_ejecucion;
+        $yaPaso = $fecha->isBefore(today());
+
+        [$estadoProgramacion, $colorEstadoProgramacion] = match ($programacion->estado) {
+            'finalizada' => ['Finalizada', 'etiqueta-verde'],
+            'iniciado' => ['Iniciada', 'etiqueta-azul'],
+            'reprogramado' => ['Reprogramado', 'etiqueta-ambar'],
+            default => ['Pendiente', 'etiqueta-gris'],
+        };
+
+        [$estadoDia, $colorEstadoDia] = match ($linea->estado) {
+            'en_curso' => ['En curso', 'etiqueta-azul'],
+            'completado' => ['Completado', 'etiqueta-verde'],
+            'cancelado' => ['Cancelado', 'etiqueta-roja'],
+            default => $yaPaso ? ['No realizado', 'etiqueta-ambar'] : ['Pendiente', 'etiqueta-gris'],
+        };
+
+        // Turno y vehículo son los de este día (un cambio individual puede haberlos cambiado solo aquí)
+        $horario = $linea->turno ? substr($linea->turno->hora_inicio, 0, 5).' - '.substr($linea->turno->hora_fin, 0, 5) : '';
+        $placa = $linea->vehiculo->placa ?? '—';
+        $finalizada = $programacion->estado === Programacion::ESTADO_FINALIZADA;
+
+        return (object) [
+            'programacion_id' => $programacion->id,
+            'recorrido_id' => $linea->id,
+            'posicion' => $programacion->recorridos->search(fn ($dia) => $dia->id === $linea->id) + 1,
+            'total_dias' => $programacion->recorridos->count(),
+            // Una línea gruesa separa una programación de la siguiente
+            'separar' => $anterior !== null && $anterior->programacion_id !== $linea->programacion_id,
+            'es_hoy' => $fecha->isToday(),
+            'estado_programacion' => $estadoProgramacion,
+            'color_estado_programacion' => $colorEstadoProgramacion,
+
+            'fecha' => $fecha->format('d/m/Y'),
+            'fecha_orden' => $fecha->format('Y-m-d'),
+            'dia_semana' => ucfirst($fecha->locale('es')->dayName),
+
+            'turno_id' => $linea->turno_id,
+            'turno' => $linea->turno->nombre ?? '—',
+            'horario' => $horario,
+            'vehiculo_id' => $linea->vehiculo_id,
+            'placa' => $placa,
+            'vehiculo' => $linea->vehiculo?->modelo ? $placa.' - '.$linea->vehiculo->modelo->nombre : $placa,
+            'conductor_id' => $linea->conductor_id,
+            'conductor' => $linea->conductor->nombre_completo ?? '—',
+            'ayudantes' => $linea->ayudantes->map(fn (Personal $ayudante): array => ['id' => $ayudante->id, 'nombre' => $ayudante->nombre_completo])->all(),
+            'zona' => $programacion->zona->nombre ?? 'Zona #'.$programacion->zona_id,
+
+            'estado_dia' => $estadoDia,
+            'color_estado_dia' => $colorEstadoDia,
+            'horas_reales' => $linea->hora_inicio_real
+                ? $linea->hora_inicio_real->format('H:i').' – '.($linea->hora_fin_real?->format('H:i') ?? '…')
+                : null,
+
+            // Nombre con que se pregunta al finalizar o eliminar
+            'nombre' => 'Programación #'.$programacion->id.' ('.($programacion->vehiculo->placa ?? '').' - '.($programacion->turno->nombre ?? '').')',
+            // Un día ya iniciado o terminado, o una programación finalizada, ya no se modifica
+            'bloqueada' => $finalizada || $linea->estado !== 'pendiente',
+            'motivo_bloqueo' => $finalizada
+                ? 'Programación finalizada: no se puede modificar ni eliminar'
+                : 'Este día ya se inició o terminó: no se puede modificar ni eliminar',
+            // El cambio individual no se ofrece en un día que ya pasó
+            'se_puede_modificar' => ! $yaPaso,
+            // Eliminar borra todos los días: solo si ninguno se inició (igual que en destroy)
+            'se_puede_eliminar' => $programacion->recorridos->every(fn ($dia) => $dia->estado === 'pendiente'),
+
+            'url_ver' => route('panel.programaciones.show', $programacion),
+            'url_historial' => route('panel.programaciones.historial', $programacion),
+            'url_finalizar' => route('panel.programaciones.finalizar', $programacion),
+            'url_modificar' => route('panel.programaciones.modificar-cesta', $programacion),
+            'url_eliminar' => route('panel.programaciones.destroy', $programacion),
+        ];
     }
 
     /**

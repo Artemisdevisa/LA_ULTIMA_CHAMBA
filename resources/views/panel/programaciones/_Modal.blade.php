@@ -342,16 +342,6 @@
         }
 
         // ============ GRUPOS DE PERSONAL Y VALIDAR DISPONIBILIDAD ============
-        @php
-            $gruposParaJs = $grupos->mapWithKeys(fn ($grupo) => [$grupo->id => [
-                'zona' => ['id' => $grupo->zona_id, 'texto' => $grupo->zona->nombre],
-                'turno' => ['id' => $grupo->turno_id, 'texto' => $grupo->turno->nombre],
-                'vehiculo' => ['id' => $grupo->vehiculo_id, 'texto' => $grupo->vehiculo->placa],
-                'conductor' => ['id' => $grupo->conductor_id, 'texto' => $grupo->conductor->nombre_completo],
-                'ayudantes' => $grupo->ayudantes->map(fn ($a) => ['id' => $a->id, 'texto' => $a->nombre_completo])->values(),
-                'dias' => $grupo->dias_semana,
-            ]]);
-        @endphp
         const gruposPersonal = @json($gruposParaJs);
 
         const modalProg = document.getElementById('modalProgramacion');

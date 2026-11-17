@@ -53,10 +53,6 @@
             </div>
         @endif
 
-        @php
-            $hayFiltros = collect($filtros)->filter()->isNotEmpty();
-        @endphp
-
         <form method="GET" action="{{ route('panel.programaciones.index') }}" class="row g-2 align-items-end mb-3">
             <div class="col-12 col-lg-3">
                 <label for="filtro_q" class="form-label small mb-1">Búsqueda</label>
@@ -169,125 +165,88 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach ($lineas as $linea)
-                        @php
-                            $prog = $linea->programacion;
-                            $posicion = $prog->recorridos->search(fn ($dia) => $dia->id === $linea->id) + 1;
-                            $iniciaProgramacion = $loop->first || $lineas[$loop->index - 1]->programacion_id !== $linea->programacion_id;
-                            $estadoProg = match ($prog->estado) {
-                                'finalizada' => ['etiqueta-verde', 'Finalizada'],
-                                'iniciado' => ['etiqueta-azul', 'Iniciada'],
-                                'reprogramado' => ['etiqueta-ambar', 'Reprogramado'],
-                                default => ['etiqueta-gris', 'Pendiente'],
-                            };
-                            $estadoDia = match ($linea->estado) {
-                                'en_curso' => ['etiqueta-azul', 'En curso'],
-                                'completado' => ['etiqueta-verde', 'Completado'],
-                                'cancelado' => ['etiqueta-roja', 'Cancelado'],
-                                default => $linea->fecha_ejecucion->isBefore(today())
-                                    ? ['etiqueta-ambar', 'No realizado']
-                                    : ['etiqueta-gris', 'Pendiente'],
-                            };
-                            // Un día ya iniciado o terminado, o una programación finalizada, ya no se modifica
-                            $bloqueada = $prog->estado === 'finalizada' || $linea->estado !== 'pendiente';
-                            // Eliminar borra todos los días: solo si ninguno se inició (igual que en el servidor)
-                            $sePuedeEliminar = $prog->recorridos->every(fn ($dia) => $dia->estado === 'pendiente');
-                        @endphp
-                        {{-- Una línea gruesa separa una programación de la siguiente --}}
-                        <tr @class(['table-primary' => $linea->fecha_ejecucion->isToday()])
-                            @style(['border-top: 2px solid #94a3b8' => $iniciaProgramacion && ! $loop->first])>
+                    {{-- Cada fila viene lista desde el controlador (ProgramacionController::filaDeLaTabla) --}}
+                    @foreach ($filas as $fila)
+                        <tr @class(['table-primary' => $fila->es_hoy]) @style(['border-top: 2px solid #94a3b8' => $fila->separar])>
                             <td class="text-nowrap">
-                                <div class="fw-bold">#{{ $prog->id }} <span class="texto-suave fw-normal">· día {{ $posicion }} de {{ $prog->recorridos->count() }}</span></div>
-                                <span class="etiqueta {{ $estadoProg[0] }}" style="font-size: 0.7rem;">{{ $estadoProg[1] }}</span>
+                                <div class="fw-bold">#{{ $fila->programacion_id }} <span class="texto-suave fw-normal">· día {{ $fila->posicion }} de {{ $fila->total_dias }}</span></div>
+                                <span class="etiqueta {{ $fila->color_estado_programacion }}" style="font-size: 0.7rem;">{{ $fila->estado_programacion }}</span>
                             </td>
-                            <td class="text-nowrap" data-order="{{ $linea->fecha_ejecucion->format('Y-m-d') }}">
-                                <div class="fw-semibold">{{ $linea->fecha_ejecucion->format('d/m/Y') }}</div>
-                                <div class="small texto-suave">{{ ucfirst($linea->fecha_ejecucion->locale('es')->dayName) }}</div>
-                            </td>
-                            {{-- Turno y vehículo de este día (un cambio individual puede haberlos cambiado solo aquí) --}}
-                            <td class="text-nowrap">
-                                <span class="fw-semibold">{{ $linea->turno->nombre ?? '—' }}</span>
-                                @if ($linea->turno)
-                                    <div class="small texto-suave">{{ substr($linea->turno->hora_inicio, 0, 5) }} - {{ substr($linea->turno->hora_fin, 0, 5) }}</div>
-                                @endif
+                            <td class="text-nowrap" data-order="{{ $fila->fecha_orden }}">
+                                <div class="fw-semibold">{{ $fila->fecha }}</div>
+                                <div class="small texto-suave">{{ $fila->dia_semana }}</div>
                             </td>
                             <td class="text-nowrap">
-                                <span class="badge bg-light text-dark border fw-bold">
-                                    <i class="bi bi-truck me-1"></i>{{ $linea->vehiculo->placa ?? '—' }}
-                                </span>
+                                <span class="fw-semibold">{{ $fila->turno }}</span>
+                                <div class="small texto-suave">{{ $fila->horario }}</div>
                             </td>
-                            <td class="small fw-semibold">{{ $linea->conductor?->nombre_completo ?? '—' }}</td>
+                            <td class="text-nowrap">
+                                <span class="badge bg-light text-dark border fw-bold"><i class="bi bi-truck me-1"></i>{{ $fila->placa }}</span>
+                            </td>
+                            <td class="small fw-semibold">{{ $fila->conductor }}</td>
                             <td class="small">
-                                @forelse ($linea->ayudantes as $ayu)
-                                    <div class="text-nowrap"><i class="bi bi-person me-1 texto-suave"></i>{{ $ayu->nombre_completo }}</div>
+                                @forelse ($fila->ayudantes as $ayudante)
+                                    <div class="text-nowrap"><i class="bi bi-person me-1 texto-suave"></i>{{ $ayudante['nombre'] }}</div>
                                 @empty
                                     <span class="texto-suave fst-italic">Sin ayudantes</span>
                                 @endforelse
                             </td>
-                            <td>
-                                <span class="etiqueta etiqueta-azul text-nowrap">{{ $prog->zona->nombre ?? ('Zona #' . $prog->zona_id) }}</span>
-                            </td>
+                            <td><span class="etiqueta etiqueta-azul text-nowrap">{{ $fila->zona }}</span></td>
                             <td class="text-nowrap">
-                                <span class="etiqueta {{ $estadoDia[0] }}">{{ $estadoDia[1] }}</span>
-                                @if ($linea->hora_inicio_real)
-                                    <div class="small texto-suave">{{ $linea->hora_inicio_real->format('H:i') }} – {{ $linea->hora_fin_real?->format('H:i') ?? '…' }}</div>
-                                @endif
+                                <span class="etiqueta {{ $fila->color_estado_dia }}">{{ $fila->estado_dia }}</span>
+                                <div class="small texto-suave">{{ $fila->horas_reales }}</div>
                             </td>
                             <td>
                                 <div class="d-flex gap-1 justify-content-end">
-                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-ver-prog"
-                                            title="Ver detalle de la programación #{{ $prog->id }}"
-                                            data-id="{{ $prog->id }}"
-                                            data-url="{{ route('panel.programaciones.show', $prog) }}">
+                                    {{-- Ver detalle --}}
+                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-ver-prog" title="Ver detalle de la programación #{{ $fila->programacion_id }}"
+                                            data-id="{{ $fila->programacion_id }}" data-url="{{ $fila->url_ver }}">
                                         <i class="bi bi-eye"></i>
                                     </button>
 
-                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-historial"
-                                            title="Ver historial de cambios"
-                                            data-url="{{ route('panel.programaciones.historial', $prog) }}"
-                                            data-titulo="Programación #{{ $prog->id }}">
+                                    {{-- Historial de cambios --}}
+                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-historial" title="Ver historial de cambios"
+                                            data-url="{{ $fila->url_historial }}" data-titulo="Programación #{{ $fila->programacion_id }}">
                                         <i class="bi bi-clock-history"></i>
                                     </button>
 
-                                    @if ($bloqueada)
-                                    <span class="btn btn-sm btn-light border disabled" title="{{ $prog->estado === 'finalizada' ? 'Programación finalizada: no se puede modificar ni eliminar' : 'Este día ya se inició o terminó: no se puede modificar ni eliminar' }}">
-                                        <i class="bi bi-lock"></i>
-                                    </span>
+                                    @if ($fila->bloqueada)
+                                        <span class="btn btn-sm btn-light border disabled" title="{{ $fila->motivo_bloqueo }}"><i class="bi bi-lock"></i></span>
                                     @else
-                                    <form method="POST" action="{{ route('panel.programaciones.finalizar', $prog) }}">
-                                        @csrf
-                                        @method('PATCH')
-                                        <button type="submit" class="btn btn-sm btn-outline-verde" title="Finalizar programación"
-                                                data-finalizar data-nombre="Programación #{{ $prog->id }} ({{ $prog->vehiculo->placa ?? '' }} - {{ $prog->turno->nombre ?? '' }})">
-                                            <i class="bi bi-check2-circle"></i>
-                                        </button>
-                                    </form>
+                                        {{-- Finalizar --}}
+                                        <form method="POST" action="{{ $fila->url_finalizar }}">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit" class="btn btn-sm btn-outline-verde" title="Finalizar programación"
+                                                    data-finalizar data-nombre="{{ $fila->nombre }}">
+                                                <i class="bi bi-check2-circle"></i>
+                                            </button>
+                                        </form>
 
-                                    {{-- Cambio individual: modifica solo este día (no se ofrece en un día que ya pasó) --}}
-                                    @unless ($linea->fecha_ejecucion->isBefore(today()))
-                                    <button type="button" class="btn btn-sm btn-outline-oscuro btn-modificar-prog"
-                                            title="Modificar solo el día {{ $linea->fecha_ejecucion->format('d/m/Y') }}"
-                                            data-id="{{ $prog->id }}"
-                                            data-url="{{ route('panel.programaciones.modificar-cesta', $prog) }}"
-                                            data-recorrido-id="{{ $linea->id }}"
-                                            data-fecha="{{ $linea->fecha_ejecucion->format('d/m/Y') }} - {{ ucfirst($linea->fecha_ejecucion->locale('es')->dayName) }}"
-                                            data-turno-id="{{ $linea->turno_id }}"
-                                            data-turno-nombre="{{ $linea->turno ? ($linea->turno->nombre . ' (' . substr($linea->turno->hora_inicio, 0, 5) . ' - ' . substr($linea->turno->hora_fin, 0, 5) . ')') : '—' }}"
-                                            data-vehiculo-id="{{ $linea->vehiculo_id }}"
-                                            data-vehiculo-placa="{{ $linea->vehiculo->placa ?? '—' }}@if ($linea->vehiculo?->modelo) - {{ $linea->vehiculo->modelo->nombre }}@endif"
-                                            data-conductor-id="{{ $linea->conductor_id }}"
-                                            data-conductor-nombre="{{ $linea->conductor->nombre_completo ?? '—' }}"
-                                            data-ayudantes="{{ json_encode($linea->ayudantes->map(fn ($a) => ['id' => $a->id, 'nombre' => $a->nombre_completo])->values()) }}"
-                                            data-zona="{{ $prog->zona->nombre ?? ('Zona #' . $prog->zona_id) }}"
-                                            data-estado="{{ $estadoProg[1] }}">
-                                        <i class="bi bi-pencil"></i>
-                                    </button>
-                                    @endunless
+                                        {{-- Cambio individual: modifica solo este día --}}
+                                        @if ($fila->se_puede_modificar)
+                                            <button type="button" class="btn btn-sm btn-outline-oscuro btn-modificar-prog" title="Modificar solo el día {{ $fila->fecha }}"
+                                                    data-id="{{ $fila->programacion_id }}"
+                                                    data-url="{{ $fila->url_modificar }}"
+                                                    data-recorrido-id="{{ $fila->recorrido_id }}"
+                                                    data-fecha="{{ $fila->fecha }} - {{ $fila->dia_semana }}"
+                                                    data-turno-id="{{ $fila->turno_id }}"
+                                                    data-turno-nombre="{{ $fila->turno }} ({{ $fila->horario }})"
+                                                    data-vehiculo-id="{{ $fila->vehiculo_id }}"
+                                                    data-vehiculo-placa="{{ $fila->vehiculo }}"
+                                                    data-conductor-id="{{ $fila->conductor_id }}"
+                                                    data-conductor-nombre="{{ $fila->conductor }}"
+                                                    data-ayudantes="{{ json_encode($fila->ayudantes) }}"
+                                                    data-zona="{{ $fila->zona }}"
+                                                    data-estado="{{ $fila->estado_programacion }}">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                        @endif
 
-                                    @if ($sePuedeEliminar)
-                                    <x-boton-eliminar :ruta="route('panel.programaciones.destroy', $prog)"
-                                                      :nombre="'Programación #' . $prog->id . ' (' . ($prog->vehiculo->placa ?? '') . ' - ' . ($prog->turno->nombre ?? '') . ') y todos sus días'" />
-                                    @endif
+                                        {{-- Eliminar (borra la programación con todos sus días) --}}
+                                        @if ($fila->se_puede_eliminar)
+                                            <x-boton-eliminar :ruta="$fila->url_eliminar" :nombre="$fila->nombre . ' y todos sus días'" />
+                                        @endif
                                     @endif
                                 </div>
                             </td>
