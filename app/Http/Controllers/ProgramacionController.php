@@ -231,14 +231,13 @@ class ProgramacionController extends Controller
         $programacion = $linea->programacion;
         $fecha = $linea->fecha_ejecucion;
         $yaPaso = $fecha->isBefore(today());
-        $iniciada = $programacion->recorridos->contains(fn ($dia) => in_array($dia->estado, ['en_curso', 'completado'], true));
-
-        // Estado que se ve en la fila. "Reprogramado" es de ESTE día (tuvo un cambio de turno, vehículo o
-        // personal), no de toda la programación: los demás días siguen como Pendiente o Iniciada.
+        // Estado que se ve en la fila: es el de ESTE día, no el de toda la programación. Iniciar, finalizar o
+        // reprogramar un día no cambia cómo se ven los demás.
         [$estadoClave, $estadoProgramacion, $colorEstadoProgramacion] = match (true) {
-            $programacion->estado === Programacion::ESTADO_FINALIZADA => ['finalizada', 'Finalizada', 'etiqueta-verde'],
+            $programacion->estado === Programacion::ESTADO_FINALIZADA, $linea->estado === 'completado' => ['finalizada', 'Finalizada', 'etiqueta-verde'],
+            $linea->estado === 'cancelado' => ['finalizada', 'Cancelado', 'etiqueta-roja'],
+            $linea->estado === 'en_curso' => ['iniciado', 'Iniciada', 'etiqueta-azul'],
             $reprogramado => ['reprogramado', 'Reprogramado', 'etiqueta-ambar'],
-            $iniciada => ['iniciado', 'Iniciada', 'etiqueta-azul'],
             default => ['pendiente', 'Pendiente', 'etiqueta-gris'],
         };
 
