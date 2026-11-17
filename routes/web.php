@@ -169,9 +169,9 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
     Route::delete('/programaciones/{programacion}/dias/{recorrido}', [ProgramacionController::class, 'eliminarDia'])
         ->name('programaciones.eliminar-dia')
         ->scopeBindings();
-    // Una programación no se edita entera: se modifica día por día (cesta) o con el cambio masivo
+    // Una programación no se edita ni se elimina entera: se trabaja día por día (modificar, finalizar o eliminar el día)
     Route::resource('programaciones', ProgramacionController::class)
-        ->only(['index', 'store', 'show', 'destroy'])
+        ->only(['index', 'store', 'show'])
         ->parameters(['programaciones' => 'programacion']);
     Route::get('/programacion', fn () => redirect()->route('panel.programaciones.index'))->name('programacion');
 

@@ -193,10 +193,9 @@ class ProgramacionController extends Controller
      *     estado_programacion: string, color_estado_programacion: string, fecha: string, fecha_orden: string, dia_semana: string,
      *     turno_id: ?int, turno: string, horario: string, vehiculo_id: ?int, placa: string, vehiculo: string,
      *     conductor_id: ?int, conductor: string, ayudantes: array<int, array{id: int, nombre: string}>, zona: string,
-     *     estado_dia: string, color_estado_dia: string, horas_reales: ?string, nombre: string,
-     *     dia_editable: bool, dia_finalizable: bool, motivo_bloqueo: string, se_puede_eliminar_programacion: bool,
-     *     url_ver: string, url_historial: string, url_modificar_dia: string, url_finalizar_dia: string,
-     *     url_eliminar_dia: string, url_eliminar_programacion: string}
+     *     estado_dia: string, color_estado_dia: string, horas_reales: ?string,
+     *     dia_editable: bool, dia_con_finalizar: bool, dia_finalizable: bool, motivo_bloqueo: string,
+     *     url_ver: string, url_historial: string, url_modificar_dia: string, url_finalizar_dia: string, url_eliminar_dia: string}
      */
     private function filaDeLaTabla(Recorrido $linea, ?Recorrido $anterior): object
     {
@@ -255,13 +254,11 @@ class ProgramacionController extends Controller
                 ? $linea->hora_inicio_real->format('H:i').' – '.($linea->hora_fin_real?->format('H:i') ?? '…')
                 : null,
 
-            // Nombre con que se pregunta al eliminar la programación
-            'nombre' => 'Programación #'.$programacion->id.' ('.($programacion->vehiculo->placa ?? '').' - '.($programacion->turno->nombre ?? '').')',
-
             // Acciones de ESTE DÍA (nada se puede en una programación finalizada):
             // ✏️ modificar y 🗑 eliminar: un día pendiente que no pasó
             'dia_editable' => ! $finalizada && $linea->estado === 'pendiente' && ! $yaPaso,
-            // 🏁 finalizar: un día pendiente o en curso que ya llegó (hoy o antes)
+            // 🏁 finalizar: se muestra en todo día pendiente o en curso, pero solo se puede usar si ya llegó (hoy o antes)
+            'dia_con_finalizar' => ! $finalizada && in_array($linea->estado, ['pendiente', 'en_curso'], true),
             'dia_finalizable' => ! $finalizada && in_array($linea->estado, ['pendiente', 'en_curso'], true) && ! $fecha->isFuture(),
             'motivo_bloqueo' => match (true) {
                 $finalizada => 'Programación finalizada: ya no admite cambios',
@@ -269,15 +266,11 @@ class ProgramacionController extends Controller
                 default => 'Este día ya no admite cambios',
             },
 
-            // Acción de TODA la programación: eliminarla borra todos sus días, así que solo si ninguno se inició
-            'se_puede_eliminar_programacion' => ! $finalizada && $programacion->recorridos->every(fn ($dia) => $dia->estado === 'pendiente'),
-
             'url_ver' => route('panel.programaciones.show', $programacion),
             'url_historial' => route('panel.programaciones.historial', $programacion),
             'url_modificar_dia' => route('panel.programaciones.modificar-cesta', $programacion),
             'url_finalizar_dia' => route('panel.programaciones.finalizar-dia', [$programacion, $linea]),
             'url_eliminar_dia' => route('panel.programaciones.eliminar-dia', [$programacion, $linea]),
-            'url_eliminar_programacion' => route('panel.programaciones.destroy', $programacion),
         ];
     }
 
@@ -1333,28 +1326,6 @@ class ProgramacionController extends Controller
         }
 
         return redirect()->route('panel.programaciones.index')->with('exito', $mensaje);
-    }
-
-    /**
-     * Eliminación de programación con validación defensiva de recorridos.
-     */
-    public function destroy(Programacion $programacion): RedirectResponse
-    {
-        if ($error = $this->errorSiEstaFinalizada($programacion)) {
-            return back()->with('error', $error);
-        }
-
-        if ($programacion->recorridos()->where('estado', '!=', 'pendiente')->exists()) {
-            return back()->with('error', 'No se puede eliminar una programación que tiene recorridos iniciados o completados.');
-        }
-
-        DB::transaction(function () use ($programacion) {
-            $programacion->recorridos()->get()->each->delete();
-            $programacion->ayudantes()->detach();
-            $programacion->delete();
-        });
-
-        return redirect()->route('panel.programaciones.index')->with('exito', "Se eliminó la programación #{$programacion->id} con todos sus días.");
     }
 
     /**

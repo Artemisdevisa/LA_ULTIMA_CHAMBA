@@ -109,24 +109,7 @@ it('exige estar autenticado para ver el historial', function () {
     $this->getJson(route('panel.programaciones.historial', $programacion))->assertUnauthorized();
 });
 
-it('el historial se elimina junto con la programación', function () {
-    [$programacion] = programacionRegistrada();
-
-    $this->delete(route('panel.programaciones.destroy', $programacion))->assertSessionHasNoErrors();
-
-    $this->assertDatabaseEmpty('historial_programaciones');
-});
-
 // Programación finalizada (termina sola cuando ya no le quedan días por hacer) --------
-
-it('una programación finalizada no se elimina', function () {
-    [$programacion] = programacionRegistrada();
-    $programacion->update(['estado' => Programacion::ESTADO_FINALIZADA]);
-
-    $this->delete(route('panel.programaciones.destroy', $programacion))->assertSessionHas('error');
-
-    expect(Programacion::count())->toBe(1);
-});
 
 it('una programación finalizada libera los recursos para programar de nuevo', function () {
     [$programacion, $datos] = programacionRegistrada();

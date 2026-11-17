@@ -133,15 +133,6 @@
 
     {{-- ============ TABLA DE PROGRAMACIONES: UNA FILA POR CADA DÍA (LÍNEA DEL DETALLE) ============ --}}
     <div class="tarjeta shadow-sm p-3 p-md-4">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-            <span class="small texto-suave">
-                <i class="bi bi-info-circle me-1"></i>Cada fila es un día de recolección. Las programaciones más recientes van primero y sus días en orden de fecha.
-            </span>
-            <span class="small texto-suave">
-                Solo este día: <i class="bi bi-pencil"></i> modificar · <i class="bi bi-flag text-success"></i> finalizar · <i class="bi bi-calendar-x text-danger"></i> eliminar
-                &nbsp;|&nbsp; Toda la programación: <i class="bi bi-trash3 text-danger"></i> eliminar
-            </span>
-        </div>
         <div class="table-responsive">
             <table id="tablaProgramaciones" class="table table-hover tabla-panel align-middle w-100">
                 <thead>
@@ -224,8 +215,8 @@
                                         </button>
                                     @endif
 
+                                    {{-- Finalizar solo este día (queda Completado): se ve en todos, se usa desde ese día --}}
                                     @if ($fila->dia_finalizable)
-                                        {{-- Finalizar solo este día (queda Completado) --}}
                                         <form method="POST" action="{{ $fila->url_finalizar_dia }}">
                                             @csrf
                                             @method('PATCH')
@@ -235,6 +226,12 @@
                                                 <i class="bi bi-flag"></i>
                                             </button>
                                         </form>
+                                    @elseif ($fila->dia_con_finalizar)
+                                        <span class="d-inline-block" tabindex="0" title="Se podrá finalizar desde el {{ $fila->fecha }}">
+                                            <button type="button" class="btn btn-sm btn-outline-verde" disabled style="pointer-events: none;">
+                                                <i class="bi bi-flag"></i>
+                                            </button>
+                                        </span>
                                     @endif
 
                                     @if ($fila->dia_editable)
@@ -250,22 +247,8 @@
                                         </form>
                                     @endif
 
-                                    @if (! $fila->dia_editable && ! $fila->dia_finalizable)
+                                    @if (! $fila->dia_editable && ! $fila->dia_con_finalizar)
                                         <span class="btn btn-sm btn-light border disabled" title="{{ $fila->motivo_bloqueo }}"><i class="bi bi-lock"></i></span>
-                                    @endif
-
-                                    {{-- ===== Acción de TODA LA PROGRAMACIÓN (borra todos sus días) ===== --}}
-                                    @if ($fila->se_puede_eliminar_programacion)
-                                        <span class="vr mx-1" title="A la derecha: acción de toda la programación"></span>
-                                        <form method="POST" action="{{ $fila->url_eliminar_programacion }}">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="btn btn-sm btn-danger" title="Eliminar TODA la programación #{{ $fila->programacion_id }} ({{ $fila->total_dias }} días)"
-                                                    data-eliminar-programacion data-nombre="{{ $fila->nombre }}" data-programacion="{{ $fila->programacion_id }}"
-                                                    data-dias="{{ $fila->total_dias }}">
-                                                <i class="bi bi-trash3"></i>
-                                            </button>
-                                        </form>
                                     @endif
                                 </div>
                             </td>
@@ -342,25 +325,6 @@
                 });
 
                 return;
-            }
-
-            // Eliminar TODA la programación: se pide escribir su número para no hacerlo por error
-            const botonProgramacion = evento.target.closest('[data-eliminar-programacion]');
-            if (botonProgramacion) {
-                evento.preventDefault();
-                const numero = botonProgramacion.dataset.programacion;
-                confirmarYEnviar(botonProgramacion, {
-                    icon: 'error',
-                    title: `¿Eliminar TODA la programación #${esc(numero)}?`,
-                    html: `No es solo este día: se eliminarán los <strong>${esc(botonProgramacion.dataset.dias)} días</strong>
-                        de <strong>${esc(botonProgramacion.dataset.nombre)}</strong> y su historial. No se puede deshacer.
-                        <br><br>Para eliminar solo un día usa el botón <i class="bi bi-calendar-x"></i> de esa fila.
-                        <br><br>Escribe <strong>${esc(numero)}</strong> para confirmar:`,
-                    input: 'text',
-                    inputValidator: (valor) => (valor.trim() === numero ? undefined : `Escribe ${numero} para confirmar.`),
-                    confirmButtonText: `Sí, eliminar los ${esc(botonProgramacion.dataset.dias)} días`,
-                    confirmButtonColor: '#DC2626',
-                });
             }
         });
     })();

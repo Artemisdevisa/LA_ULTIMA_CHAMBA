@@ -4,7 +4,6 @@ use App\Models\Contrato;
 use App\Models\Funcion;
 use App\Models\Personal;
 use App\Models\Programacion;
-use App\Models\Recorrido;
 use App\Models\Turno;
 use App\Models\Vacacion;
 use App\Models\Vehiculo;
@@ -304,56 +303,4 @@ it('endpoint datos-zona retorna vehiculos, personal y turnos en formato json', f
             'conductores',
             'ayudantes',
         ]);
-});
-
-it('elimina una programacion que no tiene recorridos y desvincula sus ayudantes', function () {
-    $user = Personal::factory()->conAccesoPanelWeb()->create();
-    $base = crearEntidadesBase();
-
-    $programacion = Programacion::create([
-        'zona_id' => $base['zona']->id,
-        'vehiculo_id' => $base['vehiculo']->id,
-        'conductor_id' => $base['conductor']->id,
-        'turno_id' => $base['turno']->id,
-        'dias_semana' => ['Lunes'],
-        'fecha_inicio' => '2026-10-01',
-        'fecha_termino' => '2026-10-31',
-    ]);
-    $programacion->ayudantes()->sync([$base['ayudante']->id]);
-
-    $this->actingAs($user)
-        ->delete(route('panel.programaciones.destroy', $programacion))
-        ->assertRedirect(route('panel.programaciones.index'))
-        ->assertSessionHas('exito', 'Programación eliminada correctamente.');
-
-    $this->assertDatabaseMissing('programaciones', ['id' => $programacion->id]);
-    $this->assertDatabaseMissing('ayudante_programacion', ['programacion_id' => $programacion->id]);
-});
-
-it('impide eliminar una programacion si tiene recorridos vinculados', function () {
-    $user = Personal::factory()->conAccesoPanelWeb()->create();
-    $base = crearEntidadesBase();
-
-    $programacion = Programacion::create([
-        'zona_id' => $base['zona']->id,
-        'vehiculo_id' => $base['vehiculo']->id,
-        'conductor_id' => $base['conductor']->id,
-        'turno_id' => $base['turno']->id,
-        'dias_semana' => ['Lunes'],
-        'fecha_inicio' => '2026-10-01',
-        'fecha_termino' => '2026-10-31',
-    ]);
-
-    Recorrido::create([
-        'programacion_id' => $programacion->id,
-        'fecha_ejecucion' => '2026-10-05',
-        'conductor_id' => $base['conductor']->id,
-        'estado' => 'completado',
-    ]);
-
-    $this->actingAs($user)
-        ->delete(route('panel.programaciones.destroy', $programacion))
-        ->assertSessionHas('error', 'No se puede eliminar una programación que tiene recorridos iniciados o completados.');
-
-    $this->assertDatabaseHas('programaciones', ['id' => $programacion->id]);
 });
