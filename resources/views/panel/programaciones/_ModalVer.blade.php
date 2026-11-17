@@ -71,6 +71,8 @@
                                     <tr>
                                         <th scope="col">FECHA</th>
                                         <th scope="col">DÍA</th>
+                                        <th scope="col">TURNO</th>
+                                        <th scope="col">VEHÍCULO</th>
                                         <th scope="col">CONDUCTOR</th>
                                         <th scope="col">AYUDANTES</th>
                                         <th scope="col">ESTADO</th>
@@ -78,7 +80,7 @@
                                 </thead>
                                 <tbody id="ver-tabla-dias-cuerpo">
                                     <tr>
-                                        <td colspan="5" class="text-center py-3 text-muted">Cargando días...</td>
+                                        <td colspan="7" class="text-center py-3 text-muted">Cargando días...</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -94,16 +96,17 @@
                             <table class="table table-sm table-hover align-middle mb-0">
                                 <thead class="table-light">
                                     <tr>
-                                        <th scope="col" style="width: 18%;">FECHA</th>
-                                        <th scope="col" style="width: 14%;">TIPO</th>
-                                        <th scope="col" style="width: 22%;">ANTERIOR</th>
-                                        <th scope="col" style="width: 22%;">NUEVO</th>
-                                        <th scope="col" style="width: 24%;">MOTIVO</th>
+                                        <th scope="col" style="width: 16%;">REGISTRADO</th>
+                                        <th scope="col" style="width: 14%;">DÍA MODIFICADO</th>
+                                        <th scope="col" style="width: 12%;">TIPO</th>
+                                        <th scope="col" style="width: 18%;">ANTERIOR</th>
+                                        <th scope="col" style="width: 18%;">NUEVO</th>
+                                        <th scope="col" style="width: 22%;">MOTIVO</th>
                                     </tr>
                                 </thead>
                                 <tbody id="ver-tabla-historial-cuerpo">
                                     <tr>
-                                        <td colspan="5" class="text-center py-3 text-muted">Cargando historial...</td>
+                                        <td colspan="6" class="text-center py-3 text-muted">Cargando historial...</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -125,6 +128,9 @@
         if (modalVerEl) {
             const modalVerInstance = bootstrap.Modal.getOrCreateInstance(modalVerEl);
 
+            /** Escapa un texto para insertarlo en HTML (los motivos los escribe el usuario). */
+            const esc = (texto) => String(texto ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
             document.querySelectorAll('.btn-ver-prog').forEach(btn => {
                 btn.addEventListener('click', async function () {
                     const url = this.dataset.url;
@@ -139,8 +145,8 @@
                     document.getElementById('ver-dias').textContent = 'Cargando...';
                     document.getElementById('ver-estado').textContent = 'Cargando...';
                     document.getElementById('ver-contenedor-personal').innerHTML = '<div class="col-12 text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-1"></span> Cargando personal...</div>';
-                    document.getElementById('ver-tabla-historial-cuerpo').innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cargando historial...</td></tr>';
-                    document.getElementById('ver-tabla-dias-cuerpo').innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cargando días...</td></tr>';
+                    document.getElementById('ver-tabla-historial-cuerpo').innerHTML = '<tr><td colspan="6" class="text-center py-3 text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cargando historial...</td></tr>';
+                    document.getElementById('ver-tabla-dias-cuerpo').innerHTML = '<tr><td colspan="7" class="text-center py-3 text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cargando días...</td></tr>';
                     document.getElementById('ver-dias-resumen').textContent = '';
 
                     modalVerInstance.show();
@@ -216,15 +222,17 @@
                         document.getElementById('ver-dias-resumen').textContent = `${hechos} de ${dias.length} días completados`;
 
                         tablaDias.innerHTML = dias.length === 0
-                            ? '<tr><td colspan="5" class="text-center py-3 text-muted fst-italic">Esta programación no tiene días generados.</td></tr>'
+                            ? '<tr><td colspan="7" class="text-center py-3 text-muted fst-italic">Esta programación no tiene días generados.</td></tr>'
                             : dias.map(d => {
                                 const [clase, texto] = etiquetasDia[d.estado] || ['etiqueta-gris', d.estado];
                                 return `
                                     <tr>
-                                        <td class="small fw-semibold text-nowrap">${d.fecha}</td>
-                                        <td class="small">${d.dia}</td>
-                                        <td class="small">${d.conductor}</td>
-                                        <td class="small">${d.ayudantes}</td>
+                                        <td class="small fw-semibold text-nowrap">${esc(d.fecha)}</td>
+                                        <td class="small">${esc(d.dia)}</td>
+                                        <td class="small text-nowrap">${esc(d.turno)}</td>
+                                        <td class="small text-nowrap">${esc(d.vehiculo)}</td>
+                                        <td class="small">${esc(d.conductor)}</td>
+                                        <td class="small">${esc(d.ayudantes)}</td>
                                         <td><span class="etiqueta ${clase}">${texto}</span></td>
                                     </tr>
                                 `;
@@ -235,27 +243,28 @@
                         tablaHistorial.innerHTML = '';
 
                         if (!data.historial || data.historial.length === 0) {
-                            tablaHistorial.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted fst-italic">No hay cambios registrados en el historial de esta programación.</td></tr>';
+                            tablaHistorial.innerHTML = '<tr><td colspan="6" class="text-center py-3 text-muted fst-italic">No hay cambios registrados en el historial de esta programación.</td></tr>';
                         } else {
                             data.historial.forEach(h => {
                                 const tr = document.createElement('tr');
                                 const badgeTipo = matchHistorialBadge(h.tipo);
                                 tr.innerHTML = `
                                     <td class="small fw-semibold text-nowrap">
-                                        <i class="bi bi-calendar-event me-1 text-muted"></i>${h.fecha}
-                                        <div class="texto-suave" style="font-size: 0.72rem;">${h.usuario}</div>
+                                        <i class="bi bi-calendar-event me-1 text-muted"></i>${esc(h.fecha)}
+                                        <div class="texto-suave" style="font-size: 0.72rem;">${esc(h.usuario)}</div>
                                     </td>
-                                    <td><span class="badge ${badgeTipo}">${h.tipo}</span></td>
-                                    <td class="small text-muted"><span class="text-decoration-line-through">${h.anterior}</span></td>
-                                    <td class="small fw-bold text-dark">${h.nuevo}</td>
-                                    <td class="small">${h.motivo}</td>
+                                    <td class="small text-nowrap ${h.dia === 'Toda la programación' ? 'texto-suave' : 'fw-semibold text-primary'}">${esc(h.dia)}</td>
+                                    <td><span class="badge ${badgeTipo}">${esc(h.tipo)}</span></td>
+                                    <td class="small text-muted"><span class="text-decoration-line-through">${esc(h.anterior)}</span></td>
+                                    <td class="small fw-bold text-dark">${esc(h.nuevo)}</td>
+                                    <td class="small">${esc(h.motivo)}</td>
                                 `;
                                 tablaHistorial.appendChild(tr);
                             });
                         }
                     } catch (e) {
                         document.getElementById('ver-contenedor-personal').innerHTML = `<div class="col-12 text-danger small py-2">${e.message}</div>`;
-                        document.getElementById('ver-tabla-historial-cuerpo').innerHTML = `<tr><td colspan="5" class="text-center text-danger small py-3">${e.message}</td></tr>`;
+                        document.getElementById('ver-tabla-historial-cuerpo').innerHTML = `<tr><td colspan="6" class="text-center text-danger small py-3">${e.message}</td></tr>`;
                     }
                 });
             });

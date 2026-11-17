@@ -25,6 +25,8 @@ class Recorrido extends Model
 
     protected $fillable = [
         'programacion_id',
+        'turno_id',
+        'vehiculo_id',
         'fecha_ejecucion',
         'estado',
         'hora_inicio_real',
@@ -50,6 +52,15 @@ class Recorrido extends Model
 
     protected static function booted(): void
     {
+        // Un día nuevo trabaja con el turno y el vehículo de su programación, salvo que se indiquen otros
+        static::creating(function (Recorrido $recorrido) {
+            if ($recorrido->turno_id === null || $recorrido->vehiculo_id === null) {
+                $programacion = Programacion::find($recorrido->programacion_id);
+                $recorrido->turno_id ??= $programacion?->turno_id;
+                $recorrido->vehiculo_id ??= $programacion?->vehiculo_id;
+            }
+        });
+
         static::saved(function (Recorrido $recorrido) {
             if ($recorrido->temporalAyudanteIds !== null) {
                 $recorrido->ayudantes()->sync($recorrido->temporalAyudanteIds);
@@ -61,6 +72,22 @@ class Recorrido extends Model
     public function programacion(): BelongsTo
     {
         return $this->belongsTo(Programacion::class, 'programacion_id');
+    }
+
+    /**
+     * Turno de este día: el de la programación, salvo que un cambio individual lo haya modificado.
+     */
+    public function turno(): BelongsTo
+    {
+        return $this->belongsTo(Turno::class, 'turno_id');
+    }
+
+    /**
+     * Vehículo de este día: el de la programación, salvo que un cambio individual lo haya modificado.
+     */
+    public function vehiculo(): BelongsTo
+    {
+        return $this->belongsTo(Vehiculo::class, 'vehiculo_id');
     }
 
     public function conductor(): BelongsTo
@@ -79,6 +106,23 @@ class Recorrido extends Model
     public function setAyudantesFinalesAttribute(array|int|null $value): void
     {
         $this->temporalAyudanteIds = $value === null ? [] : (array) $value;
+    }
+
+    /**
+     * Cómo está este día, para comparar antes y después de un cambio individual en el historial.
+     *
+     * @return array{Turno: string, Vehículo: string, Conductor: string, Ayudantes: string}
+     */
+    public function resumenParaHistorial(): array
+    {
+        $this->unsetRelations()->load(['turno', 'vehiculo', 'conductor', 'ayudantes']);
+
+        return [
+            'Turno' => $this->turno?->nombre ?? '—',
+            'Vehículo' => $this->vehiculo?->placa ?? '—',
+            'Conductor' => $this->conductor?->nombre_completo ?? '—',
+            'Ayudantes' => $this->ayudantes->map->nombre_completo->sort()->implode(', ') ?: '—',
+        ];
     }
 
     public function coordenadas(): HasMany

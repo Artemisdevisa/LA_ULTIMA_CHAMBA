@@ -23,11 +23,11 @@ class DashboardController extends Controller
         $turnoId = $request->filled('turno_id') ? (int) $request->input('turno_id') : null;
         $filtroEstado = $request->input('estado');
 
-        $consulta = Recorrido::with(['programacion.turno', 'programacion.zona', 'programacion.vehiculo', 'programacion.grupo', 'conductor', 'ayudantes'])
+        $consulta = Recorrido::with(['turno', 'vehiculo', 'programacion.zona', 'programacion.grupo', 'conductor', 'ayudantes'])
             ->whereDate('fecha_ejecucion', $hoy);
 
         if ($turnoId) {
-            $consulta->whereHas('programacion', fn ($q) => $q->where('turno_id', $turnoId));
+            $consulta->where('turno_id', $turnoId);
         }
 
         $recorridosHoy = $consulta->orderBy('programacion_id')->get();
@@ -41,7 +41,7 @@ class DashboardController extends Controller
         // Por cada día: cuántos hacen falta (lo que admite el vehículo), cuántos vinieron y cuántos faltan
         foreach ($recorridosHoy as $dia) {
             $asignados = $this->asignadosDe($dia);
-            $requeridos = max($dia->programacion->vehiculo?->capacidad_ocupantes ?? 3, $asignados->count());
+            $requeridos = max($dia->vehiculo?->capacidad_ocupantes ?? 3, $asignados->count());
             $dia->cantidad_presentes = $asignados->filter(fn ($id) => in_array($id, $presentesHoy, true))->count();
             $dia->faltantes = $requeridos - $dia->cantidad_presentes;
         }
@@ -79,7 +79,7 @@ class DashboardController extends Controller
      */
     public function personalDisponible(Recorrido $recorrido): JsonResponse
     {
-        $recorrido->load(['programacion.zona', 'programacion.turno', 'programacion.vehiculo', 'conductor', 'ayudantes']);
+        $recorrido->load(['programacion.zona', 'turno', 'vehiculo', 'conductor', 'ayudantes']);
         $fecha = $recorrido->fecha_ejecucion->toDateString();
 
         $presentes = Asistencia::entradasPresentes()
@@ -87,14 +87,14 @@ class DashboardController extends Controller
             ->pluck('personal_id')
             ->all();
 
-        $capacidadVehiculo = $recorrido->programacion->vehiculo?->capacidad_ocupantes ?? 3;
+        $capacidadVehiculo = $recorrido->vehiculo?->capacidad_ocupantes ?? 3;
 
         return response()->json([
             'recorrido' => [
                 'id' => $recorrido->id,
                 'programacion_id' => $recorrido->programacion_id,
                 'zona' => $recorrido->programacion->zona?->nombre ?? ('Zona #'.$recorrido->programacion->zona_id),
-                'turno' => $recorrido->programacion->turno?->nombre ?? '—',
+                'turno' => $recorrido->turno?->nombre ?? '—',
                 'fecha' => $recorrido->fecha_ejecucion->format('d/m/Y'),
                 'estado' => $recorrido->estado,
                 'conductor_actual' => $recorrido->conductor ? [
@@ -120,7 +120,7 @@ class DashboardController extends Controller
      */
     public function asignarPersonal(Request $request, Recorrido $recorrido): JsonResponse
     {
-        $recorrido->load(['programacion.vehiculo', 'conductor', 'ayudantes']);
+        $recorrido->load(['programacion', 'vehiculo', 'conductor', 'ayudantes']);
 
         if ($recorrido->estado !== 'pendiente') {
             return response()->json([
@@ -164,7 +164,7 @@ class DashboardController extends Controller
             $errores[] = 'El conductor no puede ser también ayudante.';
         }
 
-        $maxAyudantes = max(1, ($recorrido->programacion->vehiculo?->capacidad_ocupantes ?? 3) - 1);
+        $maxAyudantes = max(1, ($recorrido->vehiculo?->capacidad_ocupantes ?? 3) - 1);
         if (count($ayudantesIds) > $maxAyudantes) {
             $errores[] = "El vehículo solo admite {$maxAyudantes} ayudantes.";
         }
@@ -199,7 +199,8 @@ class DashboardController extends Controller
                 $recorrido->programacion->registrarHistorial(
                     'modificada',
                     'Intercambio de personal del día '.$recorrido->fecha_ejecucion->format('d/m/Y').' desde el Dashboard.',
-                    $cambios
+                    $cambios,
+                    $recorrido->fecha_ejecucion->toDateString(),
                 );
             }
         });
@@ -232,7 +233,7 @@ class DashboardController extends Controller
         $ocupados = Recorrido::with('ayudantes')
             ->where('id', '!=', $recorrido->id)
             ->whereDate('fecha_ejecucion', $recorrido->fecha_ejecucion->toDateString())
-            ->whereHas('programacion', fn ($q) => $q->where('turno_id', $recorrido->programacion->turno_id))
+            ->where('turno_id', $recorrido->turno_id)
             ->get()
             ->flatMap(fn (Recorrido $otro) => $this->asignadosDe($otro))
             ->all();

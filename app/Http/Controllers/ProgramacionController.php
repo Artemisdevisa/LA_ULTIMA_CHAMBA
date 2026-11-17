@@ -25,6 +25,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\MessageBag;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -59,6 +60,8 @@ class ProgramacionController extends Controller
             'programacion.turno',
             'programacion.zona',
             'programacion.recorridos' => fn ($consulta) => $consulta->select('id', 'programacion_id', 'fecha_ejecucion', 'estado')->orderBy('fecha_ejecucion'),
+            'turno',
+            'vehiculo.modelo',
             'conductor',
             'ayudantes',
         ])
@@ -357,6 +360,8 @@ class ProgramacionController extends Controller
                 'grupo',
                 'historial' => fn ($q) => $q->latest('id'),
                 'recorridos' => fn ($q) => $q->orderBy('fecha_ejecucion'),
+                'recorridos.turno',
+                'recorridos.vehiculo',
                 'recorridos.conductor',
                 'recorridos.ayudantes',
             ]);
@@ -364,6 +369,8 @@ class ProgramacionController extends Controller
             $historialFormateado = $programacion->historial->map(function ($registro) {
                 $cambios = collect($registro->cambios ?? []);
                 $items = [];
+                // A qué día se refiere: un cambio individual tiene fecha; crear o finalizar es de toda la programación
+                $dia = $registro->fecha ? $registro->fecha->format('d/m/Y') : 'Toda la programación';
 
                 if ($cambios->isNotEmpty()) {
                     foreach ($cambios as $campo => $detalle) {
@@ -377,6 +384,7 @@ class ProgramacionController extends Controller
 
                         $items[] = [
                             'fecha' => $registro->created_at->format('d/m/Y H:i'),
+                            'dia' => $dia,
                             'tipo' => $tipo,
                             'campo' => (string) $campo,
                             'anterior' => $detalle['antes'] ?? '—',
@@ -388,6 +396,7 @@ class ProgramacionController extends Controller
                 } else {
                     $items[] = [
                         'fecha' => $registro->created_at->format('d/m/Y H:i'),
+                        'dia' => $dia,
                         'tipo' => ucfirst($registro->accion),
                         'campo' => 'Estado',
                         'anterior' => '—',
@@ -446,6 +455,8 @@ class ProgramacionController extends Controller
                 'detalle_dias' => $programacion->recorridos->map(fn ($dia) => [
                     'fecha' => $dia->fecha_ejecucion->format('d/m/Y'),
                     'dia' => ucfirst($dia->fecha_ejecucion->locale('es')->dayName),
+                    'turno' => $dia->turno?->nombre ?? '—',
+                    'vehiculo' => $dia->vehiculo?->placa ?? '—',
                     'estado' => $dia->estado,
                     'conductor' => $dia->conductor?->nombre_completo ?? '—',
                     'ayudantes' => $dia->ayudantes->pluck('nombre_completo')->implode(', ') ?: '—',
@@ -494,16 +505,31 @@ class ProgramacionController extends Controller
     }
 
     /**
-     * Aplica la cesta de cambios sobre una programación individual, actualiza su estado
-     * a "reprogramado", valida disponibilidad operativa y registra el historial.
+     * Cambio individual: aplica la cesta de cambios (turno, vehículo o personal) a un solo día de la programación.
+     * Los demás días quedan igual. Se valida ese día, la programación pasa a "reprogramado" y el historial
+     * guarda el cambio con la fecha del día.
      */
     public function modificarCesta(Request $request, Programacion $programacion): JsonResponse
     {
         if ($error = $this->errorSiEstaFinalizada($programacion)) {
-            return response()->json([
-                'valido' => false,
-                'errores' => [$error],
-            ], 422);
+            return response()->json(['valido' => false, 'errores' => [$error]], 422);
+        }
+
+        /** @var Recorrido|null $dia */
+        $dia = $programacion->recorridos()->with(['turno', 'vehiculo', 'conductor', 'ayudantes'])->find($request->input('recorrido_id'));
+
+        if (! $dia) {
+            return response()->json(['valido' => false, 'errores' => ['Elija el día de la programación que quiere modificar.']], 422);
+        }
+
+        $fecha = $dia->fecha_ejecucion->toDateString();
+
+        if ($dia->estado !== 'pendiente') {
+            return response()->json(['valido' => false, 'errores' => ['El día '.$dia->fecha_ejecucion->format('d/m/Y').' ya se inició o terminó: no se puede modificar.']], 422);
+        }
+
+        if ($fecha < now()->toDateString()) {
+            return response()->json(['valido' => false, 'errores' => ['El día '.$dia->fecha_ejecucion->format('d/m/Y').' ya pasó: no se puede modificar.']], 422);
         }
 
         $cambios = (array) $request->input('cambios', []);
@@ -514,48 +540,44 @@ class ProgramacionController extends Controller
             ], 422);
         }
 
-        $nuevoTurnoId = $programacion->turno_id;
-        $nuevoVehiculoId = $programacion->vehiculo_id;
-        $nuevoConductorId = $programacion->conductor_id;
-        $nuevosAyudantesIds = $programacion->ayudantes->pluck('id')->all();
+        // Se parte de lo que tiene ese día y se le aplican los cambios de la cesta
+        $nuevoTurnoId = (int) $dia->turno_id;
+        $nuevoVehiculoId = (int) $dia->vehiculo_id;
+        $nuevoConductorId = $dia->conductor_id ? (int) $dia->conductor_id : null;
+        $nuevosAyudantesIds = $dia->ayudantes->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         foreach ($cambios as $item) {
             $tipo = strtolower((string) ($item['tipo'] ?? ''));
-            $nuevoId = ! empty($item['valor_nuevo_id']) ? (int) $item['valor_nuevo_id'] : (! empty($item['id']) ? (int) $item['id'] : null);
+            $nuevoId = ! empty($item['valor_nuevo_id']) ? (int) $item['valor_nuevo_id'] : null;
 
-            if ($tipo === 'turno' && $nuevoId) {
+            if (! $nuevoId) {
+                continue;
+            }
+
+            if ($tipo === 'turno') {
                 $nuevoTurnoId = $nuevoId;
-            } elseif (($tipo === 'vehiculo' || $tipo === 'vehículo') && $nuevoId) {
+            } elseif ($tipo === 'vehiculo' || $tipo === 'vehículo') {
                 $nuevoVehiculoId = $nuevoId;
-            } elseif ($tipo === 'personal' || $tipo === 'conductor' || $tipo === 'ayudante') {
-                $rol = strtolower((string) ($item['rol'] ?? ($tipo === 'conductor' ? 'conductor' : 'ayudante')));
-                if ($rol === 'conductor' && $nuevoId) {
-                    $nuevoConductorId = $nuevoId;
-                } elseif ($nuevoId) {
-                    $aReemplazar = ! empty($item['reemplazar_id']) ? (int) $item['reemplazar_id'] : (int) ($item['valor_anterior_id'] ?? 0);
-                    $indice = array_search($aReemplazar, $nuevosAyudantesIds, true);
-                    if ($indice !== false) {
-                        $nuevosAyudantesIds[$indice] = $nuevoId;
-                    } else {
-                        $nuevosAyudantesIds[] = $nuevoId;
-                    }
-                    $nuevosAyudantesIds = array_values(array_unique($nuevosAyudantesIds));
+            } elseif (strtolower((string) ($item['rol'] ?? '')) === 'conductor') {
+                $nuevoConductorId = $nuevoId;
+            } else {
+                $indice = array_search((int) ($item['reemplazar_id'] ?? 0), $nuevosAyudantesIds, true);
+                if ($indice !== false) {
+                    $nuevosAyudantesIds[$indice] = $nuevoId;
+                } else {
+                    $nuevosAyudantesIds[] = $nuevoId;
                 }
+                $nuevosAyudantesIds = array_values(array_unique($nuevosAyudantesIds));
             }
         }
 
         $errores = [];
-        $inicio = $programacion->fecha_inicio->toDateString();
-        $fin = $programacion->fecha_termino->toDateString();
-        $dias = (array) $programacion->dias_semana;
-        // La cesta solo rehace los días pendientes desde hoy: sobre esos se valida
-        $fechasEfectivas = $this->fechasQueCambian($programacion, $this->diasEfectivos($inicio, $fin, $dias));
 
-        if ($fechasEfectivas === []) {
-            $errores[] = 'Esta programación no tiene días de recolección desde hoy: no hay nada que modificar.';
+        if (! Turno::whereKey($nuevoTurnoId)->exists()) {
+            $errores[] = 'El turno seleccionado no existe.';
         }
 
-        if ($nuevoConductorId && in_array((int) $nuevoConductorId, array_map('intval', $nuevosAyudantesIds), true)) {
+        if ($nuevoConductorId && in_array($nuevoConductorId, $nuevosAyudantesIds, true)) {
             $errores[] = 'El conductor no puede ser asignado también como ayudante.';
         }
 
@@ -571,7 +593,7 @@ class ProgramacionController extends Controller
         }
 
         $vehiculo = Vehiculo::find($nuevoVehiculoId);
-        if (! $vehiculo || (! $vehiculo->estado && $programacion->vehiculo_id !== $vehiculo->id)) {
+        if (! $vehiculo || (! $vehiculo->estado && $dia->vehiculo_id !== $vehiculo->id)) {
             $errores[] = 'El vehículo seleccionado está inactivo.';
         }
 
@@ -580,68 +602,61 @@ class ProgramacionController extends Controller
             $errores[] = "El vehículo {$vehiculo->placa} solo admite {$vehiculo->capacidad_ocupantes} personas y se intentaron asignar {$personasTotal}.";
         }
 
-        $problemasPersonal = $this->problemasDePersonal($nuevoConductorId, $nuevosAyudantesIds, $fechasEfectivas);
-        foreach ($problemasPersonal as $problema) {
+        foreach ($this->problemasDePersonal($nuevoConductorId, $nuevosAyudantesIds, [$fecha]) as $problema) {
             $errores[] = $problema['mensaje'];
         }
 
-        /** @var Programacion $existente */
-        foreach ($this->programacionesQueCruzan($nuevoTurnoId, $fechasEfectivas, [$programacion->id]) as $existente) {
-            $diasCruzan = array_intersect($fechasEfectivas, $this->fechasDeTrabajo($existente)) !== [];
-            foreach ($this->choques($nuevoVehiculoId, $nuevoConductorId, $nuevosAyudantesIds, $existente, $diasCruzan) as [, $msj]) {
-                $errores[] = $msj;
-            }
+        foreach ($this->choquesDelDia($dia, $nuevoTurnoId, $nuevoVehiculoId, $nuevoConductorId, $nuevosAyudantesIds) as $choque) {
+            $errores[] = $choque;
         }
 
         $errores = array_values(array_unique($errores));
 
         if ($errores !== []) {
-            return response()->json([
-                'valido' => false,
-                'errores' => $errores,
-            ], 422);
+            return response()->json(['valido' => false, 'errores' => $errores], 422);
         }
 
-        DB::transaction(function () use ($programacion, $nuevoTurnoId, $nuevoVehiculoId, $nuevoConductorId, $nuevosAyudantesIds, $cambios) {
-            $antes = $programacion->resumenParaHistorial();
+        DB::transaction(function () use ($programacion, $dia, $fecha, $nuevoTurnoId, $nuevoVehiculoId, $nuevoConductorId, $nuevosAyudantesIds, $cambios) {
+            $antes = $dia->resumenParaHistorial();
 
-            $programacion->update([
+            $dia->update([
                 'turno_id' => $nuevoTurnoId,
                 'vehiculo_id' => $nuevoVehiculoId,
                 'conductor_id' => $nuevoConductorId,
-                'estado' => Programacion::ESTADO_REPROGRAMADO,
+                'ayudantes_finales' => $nuevosAyudantesIds,
             ]);
 
-            $programacion->ayudantes()->sync($nuevosAyudantesIds);
-            $programacion->generarDias(now()->toDateString());
+            $diferencias = Programacion::diferencias($antes, $dia->resumenParaHistorial());
 
-            $despues = $programacion->resumenParaHistorial();
-            $diferencias = Programacion::diferencias($antes, $despues);
-
+            // Cada cambio guarda su motivo junto al campo que modificó
             foreach ($cambios as $c) {
-                $t = strtolower((string) ($c['tipo'] ?? ''));
-                $motivoStr = trim(($c['motivo_predefinido'] ?? '').' '.($c['motivo_detalle'] ?? $c['motivo_texto'] ?? ''));
-                if ($t === 'turno' && isset($diferencias['Turno'])) {
-                    $diferencias['Turno']['motivo'] = $motivoStr;
-                } elseif (($t === 'vehiculo' || $t === 'vehículo') && isset($diferencias['Vehículo'])) {
-                    $diferencias['Vehículo']['motivo'] = $motivoStr;
-                } elseif ($t === 'conductor' && isset($diferencias['Conductor'])) {
-                    $diferencias['Conductor']['motivo'] = $motivoStr;
+                $tipo = strtolower((string) ($c['tipo'] ?? ''));
+                $rol = strtolower((string) ($c['rol'] ?? ''));
+                $campo = match (true) {
+                    $tipo === 'turno' => 'Turno',
+                    $tipo === 'vehiculo' || $tipo === 'vehículo' => 'Vehículo',
+                    $rol === 'conductor' => 'Conductor',
+                    default => 'Ayudantes',
+                };
+
+                if (isset($diferencias[$campo])) {
+                    $diferencias[$campo]['motivo'] = trim(($c['motivo_predefinido'] ?? '').' '.($c['motivo_detalle'] ?? ''));
                 }
             }
 
             $resumenMotivos = collect($cambios)->map(function ($c) {
                 $tipo = ucfirst($c['tipo'] ?? 'Cambio');
-                $pre = $c['motivo_predefinido'] ?? 'Imprevistos';
-                $det = ! empty($c['motivo_detalle']) ? " - {$c['motivo_detalle']}" : (! empty($c['motivo_texto']) ? " - {$c['motivo_texto']}" : '');
+                $detalle = ! empty($c['motivo_detalle']) ? " - {$c['motivo_detalle']}" : '';
 
-                return "{$tipo}: {$pre}{$det}";
+                return "{$tipo}: ".($c['motivo_predefinido'] ?? 'Imprevistos').$detalle;
             })->implode('; ');
 
+            $programacion->update(['estado' => Programacion::ESTADO_REPROGRAMADO]);
             $programacion->registrarHistorial(
                 'modificada',
-                $resumenMotivos ?: 'Reprogramación aplicada desde cesta de cambios.',
-                $diferencias
+                Str::limit('Cambio del día '.$dia->fecha_ejecucion->format('d/m/Y').'. '.$resumenMotivos, 255),
+                $diferencias,
+                $fecha,
             );
         });
 
@@ -649,8 +664,44 @@ class ProgramacionController extends Controller
             'valido' => true,
             'success' => true,
             'estado' => Programacion::ESTADO_REPROGRAMADO,
-            'mensaje' => 'La programación se actualizó correctamente y pasó al estado Reprogramado.',
+            'mensaje' => 'El día '.$dia->fecha_ejecucion->format('d/m/Y').' se actualizó correctamente. Los demás días quedan igual.',
         ]);
+    }
+
+    /**
+     * Choques de un solo día: otros días de recolección de esa misma fecha y turno (de cualquier programación)
+     * que ya usan ese vehículo o a alguna de esas personas. Se mira el detalle día por día, que tiene su propio
+     * turno, vehículo y personal.
+     *
+     * @param  array<int, int>  $ayudanteIds
+     * @return array<int, string>
+     */
+    private function choquesDelDia(Recorrido $dia, int $turnoId, int $vehiculoId, ?int $conductorId, array $ayudanteIds): array
+    {
+        $otros = Recorrido::with('ayudantes')
+            ->where('id', '!=', $dia->id)
+            ->whereDate('fecha_ejecucion', $dia->fecha_ejecucion->toDateString())
+            ->where('turno_id', $turnoId)
+            ->where('estado', '!=', 'cancelado')
+            ->get();
+
+        $choques = [];
+
+        foreach ($otros as $otro) {
+            $ocupados = $otro->ayudantes->pluck('id')->push($otro->conductor_id)->filter()->map(fn ($id) => (int) $id)->all();
+
+            if ((int) $otro->vehiculo_id === $vehiculoId) {
+                $choques[] = "El vehículo ya está asignado ese día y turno a la programación #{$otro->programacion_id}.";
+            }
+
+            foreach (array_filter([$conductorId, ...$ayudanteIds]) as $personalId) {
+                if (in_array((int) $personalId, $ocupados, true)) {
+                    $choques[] = $this->nombreDe($personalId).": ya está asignado ese día y turno a la programación #{$otro->programacion_id}.";
+                }
+            }
+        }
+
+        return $choques;
     }
 
     public function edit(Programacion $programacion): RedirectResponse
@@ -722,6 +773,7 @@ class ProgramacionController extends Controller
     {
         return response()->json($programacion->historial->map(fn ($registro) => [
             'accion' => $registro->accion,
+            'dia' => $registro->fecha?->format('d/m/Y'),
             'detalle' => $registro->detalle,
             'usuario' => $registro->usuario_nombre ?? 'Sistema',
             'fecha' => $registro->created_at->format('d/m/Y H:i'),

@@ -8,6 +8,8 @@ use App\Models\CoordenadaRecorrido;
 use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Recorrido;
+use App\Models\Turno;
+use App\Models\Vehiculo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -124,7 +126,7 @@ class ConductorController extends Controller
         ];
 
         // 1. Si ya hay un recorrido de hoy en curso o terminado, se muestra ese
-        $recorrido = Recorrido::with(['programacion.zona', 'programacion.vehiculo', 'programacion.turno', 'conductor', 'ayudantes'])
+        $recorrido = Recorrido::with(['programacion.zona', 'turno', 'vehiculo', 'conductor', 'ayudantes'])
             ->where('conductor_id', $conductor->id)
             ->whereDate('fecha_ejecucion', $hoy)
             ->whereIn('estado', [self::ESTADO_EN_CURSO, self::ESTADO_COMPLETADO])
@@ -229,7 +231,7 @@ class ConductorController extends Controller
 
         return response()->json([
             'mensaje' => 'Recorrido iniciado correctamente.',
-            'recorrido' => $this->datosDeRecorrido($recorrido->fresh(['programacion.zona', 'programacion.vehiculo', 'programacion.turno', 'ayudantes'])),
+            'recorrido' => $this->datosDeRecorrido($recorrido->fresh(['programacion.zona', 'turno', 'vehiculo', 'ayudantes'])),
         ], 201);
     }
 
@@ -329,7 +331,7 @@ class ConductorController extends Controller
 
         return response()->json([
             'mensaje' => 'Recorrido finalizado correctamente.',
-            'recorrido' => $this->datosDeRecorrido($recorrido->fresh(['programacion.zona', 'programacion.vehiculo', 'programacion.turno', 'ayudantes'])),
+            'recorrido' => $this->datosDeRecorrido($recorrido->fresh(['programacion.zona', 'turno', 'vehiculo', 'ayudantes'])),
         ]);
     }
 
@@ -338,7 +340,7 @@ class ConductorController extends Controller
      */
     public function historial(Request $request): JsonResponse
     {
-        $recorridos = Recorrido::with(['programacion.zona', 'programacion.vehiculo', 'programacion.turno', 'ayudantes'])
+        $recorridos = Recorrido::with(['programacion.zona', 'turno', 'vehiculo', 'ayudantes'])
             ->where('conductor_id', $request->user()->id)
             ->where('estado', '!=', 'pendiente')
             ->orderByDesc('fecha_ejecucion')
@@ -360,7 +362,7 @@ class ConductorController extends Controller
             return $respuesta;
         }
 
-        $recorrido->load(['programacion.zona', 'programacion.vehiculo', 'programacion.turno', 'ayudantes']);
+        $recorrido->load(['programacion.zona', 'turno', 'vehiculo', 'ayudantes']);
 
         $coordenadas = $recorrido->coordenadas()
             ->orderBy('registrado_en')
@@ -458,9 +460,14 @@ class ConductorController extends Controller
     {
         $personal = $this->personalConAsistencia($recorrido->conductor, $recorrido->ayudantes, $conductor->id, $hoy);
 
+        // La programación se muestra con el turno y el vehículo de este día (un cambio individual pudo cambiarlos)
+        $programacion = $recorrido->programacion;
+        $programacion->setRelation('turno', $recorrido->turno);
+        $programacion->setRelation('vehiculo', $recorrido->vehiculo);
+
         return array_merge($respuesta, [
             'hay_programacion' => true,
-            'programacion' => $this->datosDeProgramacion($recorrido->programacion),
+            'programacion' => $this->datosDeProgramacion($programacion),
             'recorrido' => $this->datosDeRecorrido($recorrido),
             'personal' => $personal->values(),
             'todos_asistieron' => $personal->every(fn (array $persona) => $persona['asistio']),
@@ -490,8 +497,8 @@ class ConductorController extends Controller
             'fecha_termino' => $programacion->fecha_termino?->toDateString(),
             'dias_semana' => array_values((array) $programacion->dias_semana),
             'zona' => $programacion->zona ? ['id' => $programacion->zona->id, 'nombre' => $programacion->zona->nombre] : null,
-            'vehiculo' => $this->datosDeVehiculo($programacion),
-            'turno' => $this->datosDeTurno($programacion),
+            'vehiculo' => $this->datosDeVehiculo($programacion->vehiculo),
+            'turno' => $this->datosDeTurno($programacion->turno),
             'ayudantes' => $programacion->ayudantes->map(fn (Personal $ayudante) => [
                 'id' => $ayudante->id,
                 'nombre' => $ayudante->nombre_legible,
@@ -515,8 +522,8 @@ class ConductorController extends Controller
             'hora_fin' => $recorrido->hora_fin_real?->toIso8601String(),
             'observacion' => $recorrido->observacion,
             'zona' => $programacion?->zona ? ['id' => $programacion->zona->id, 'nombre' => $programacion->zona->nombre] : null,
-            'vehiculo' => $programacion ? $this->datosDeVehiculo($programacion) : null,
-            'turno' => $programacion ? $this->datosDeTurno($programacion) : null,
+            'vehiculo' => $this->datosDeVehiculo($recorrido->vehiculo),
+            'turno' => $this->datosDeTurno($recorrido->turno),
             'ayudantes' => $recorrido->ayudantes->map(fn (Personal $ayudante) => [
                 'id' => $ayudante->id,
                 'nombre' => $ayudante->nombre_legible,
@@ -527,9 +534,8 @@ class ConductorController extends Controller
     /**
      * @return array<string, mixed>|null
      */
-    private function datosDeVehiculo(Programacion $programacion): ?array
+    private function datosDeVehiculo(?Vehiculo $vehiculo): ?array
     {
-        $vehiculo = $programacion->vehiculo;
 
         return $vehiculo ? ['id' => $vehiculo->id, 'nombre' => $vehiculo->nombre, 'placa' => $vehiculo->placa] : null;
     }
@@ -537,9 +543,8 @@ class ConductorController extends Controller
     /**
      * @return array<string, mixed>|null
      */
-    private function datosDeTurno(Programacion $programacion): ?array
+    private function datosDeTurno(?Turno $turno): ?array
     {
-        $turno = $programacion->turno;
 
         return $turno ? [
             'id' => $turno->id,

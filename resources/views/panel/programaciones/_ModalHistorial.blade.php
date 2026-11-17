@@ -36,6 +36,11 @@
             cabecera.append(insignia, linea(`${registro.fecha} · ${registro.usuario}`, 'small texto-suave'));
             caja.appendChild(cabecera);
 
+            // Día al que se refiere: un cambio individual es de un solo día
+            caja.appendChild(registro.dia
+                ? linea(`Día modificado: ${registro.dia}`, 'small fw-semibold text-primary')
+                : linea('Toda la programación', 'small texto-suave'));
+
             if (registro.detalle) {
                 caja.appendChild(linea(registro.detalle, 'small'));
             }

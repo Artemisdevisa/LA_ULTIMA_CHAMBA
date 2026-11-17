@@ -204,15 +204,16 @@
                                 <div class="fw-semibold">{{ $linea->fecha_ejecucion->format('d/m/Y') }}</div>
                                 <div class="small texto-suave">{{ ucfirst($linea->fecha_ejecucion->locale('es')->dayName) }}</div>
                             </td>
+                            {{-- Turno y vehículo de este día (un cambio individual puede haberlos cambiado solo aquí) --}}
                             <td class="text-nowrap">
-                                <span class="fw-semibold">{{ $prog->turno->nombre ?? '—' }}</span>
-                                @if ($prog->turno)
-                                    <div class="small texto-suave">{{ substr($prog->turno->hora_inicio, 0, 5) }} - {{ substr($prog->turno->hora_fin, 0, 5) }}</div>
+                                <span class="fw-semibold">{{ $linea->turno->nombre ?? '—' }}</span>
+                                @if ($linea->turno)
+                                    <div class="small texto-suave">{{ substr($linea->turno->hora_inicio, 0, 5) }} - {{ substr($linea->turno->hora_fin, 0, 5) }}</div>
                                 @endif
                             </td>
                             <td class="text-nowrap">
                                 <span class="badge bg-light text-dark border fw-bold">
-                                    <i class="bi bi-truck me-1"></i>{{ $prog->vehiculo->placa ?? '—' }}
+                                    <i class="bi bi-truck me-1"></i>{{ $linea->vehiculo->placa ?? '—' }}
                                 </span>
                             </td>
                             <td class="small fw-semibold">{{ $linea->conductor?->nombre_completo ?? '—' }}</td>
@@ -262,36 +263,26 @@
                                         </button>
                                     </form>
 
-                                    {{-- Botón Modificar Programación (Cesta de Cambios) --}}
+                                    {{-- Cambio individual: modifica solo este día (no se ofrece en un día que ya pasó) --}}
+                                    @unless ($linea->fecha_ejecucion->isBefore(today()))
                                     <button type="button" class="btn btn-sm btn-outline-oscuro btn-modificar-prog"
-                                            title="Modificar programación (Cesta de Cambios)"
+                                            title="Modificar solo el día {{ $linea->fecha_ejecucion->format('d/m/Y') }}"
                                             data-id="{{ $prog->id }}"
                                             data-url="{{ route('panel.programaciones.modificar-cesta', $prog) }}"
-                                            data-turno-id="{{ $prog->turno_id }}"
-                                            data-turno-nombre="{{ $prog->turno ? ($prog->turno->nombre . ' (' . substr($prog->turno->hora_inicio, 0, 5) . ' - ' . substr($prog->turno->hora_fin, 0, 5) . ')') : '—' }}"
-                                            data-vehiculo-id="{{ $prog->vehiculo_id }}"
-                                            data-vehiculo-placa="{{ $prog->vehiculo->placa ?? '—' }}@if ($prog->vehiculo?->modelo) - {{ $prog->vehiculo->modelo->nombre }}@endif"
-                                            data-conductor-id="{{ $prog->conductor_id }}"
-                                            data-conductor-nombre="{{ $prog->conductor->nombre_completo ?? '—' }}"
-                                            data-ayudantes="{{ json_encode($prog->ayudantes->map(fn ($a) => ['id' => $a->id, 'nombre' => $a->nombre_completo])->values()) }}"
+                                            data-recorrido-id="{{ $linea->id }}"
+                                            data-fecha="{{ $linea->fecha_ejecucion->format('d/m/Y') }} - {{ ucfirst($linea->fecha_ejecucion->locale('es')->dayName) }}"
+                                            data-turno-id="{{ $linea->turno_id }}"
+                                            data-turno-nombre="{{ $linea->turno ? ($linea->turno->nombre . ' (' . substr($linea->turno->hora_inicio, 0, 5) . ' - ' . substr($linea->turno->hora_fin, 0, 5) . ')') : '—' }}"
+                                            data-vehiculo-id="{{ $linea->vehiculo_id }}"
+                                            data-vehiculo-placa="{{ $linea->vehiculo->placa ?? '—' }}@if ($linea->vehiculo?->modelo) - {{ $linea->vehiculo->modelo->nombre }}@endif"
+                                            data-conductor-id="{{ $linea->conductor_id }}"
+                                            data-conductor-nombre="{{ $linea->conductor->nombre_completo ?? '—' }}"
+                                            data-ayudantes="{{ json_encode($linea->ayudantes->map(fn ($a) => ['id' => $a->id, 'nombre' => $a->nombre_completo])->values()) }}"
                                             data-zona="{{ $prog->zona->nombre ?? ('Zona #' . $prog->zona_id) }}"
-                                            data-dias="{{ is_array($prog->dias_semana) ? implode(', ', $prog->dias_semana) : $prog->dias_semana }}"
-                                            data-periodo="{{ $prog->fecha_inicio->format('d/m/Y') . ' al ' . $prog->fecha_termino->format('d/m/Y') }}"
-                                            data-estado="{{ $estadoProg[1] }}"
-                                            data-prog="{{ json_encode([
-                                                'id' => $prog->id,
-                                                'turno_id' => $prog->turno_id,
-                                                'vehiculo_id' => $prog->vehiculo_id,
-                                                'conductor_id' => $prog->conductor_id,
-                                                'zona_id' => $prog->zona_id,
-                                                'grupo_personal_id' => $prog->grupo_personal_id,
-                                                'dias_semana' => $prog->dias_semana,
-                                                'fecha_inicio' => $prog->fecha_inicio->format('Y-m-d'),
-                                                'fecha_termino' => $prog->fecha_termino->format('Y-m-d'),
-                                                'ayudantes' => $prog->ayudantes->pluck('id')->all(),
-                                            ]) }}">
+                                            data-estado="{{ $estadoProg[1] }}">
                                         <i class="bi bi-pencil"></i>
                                     </button>
+                                    @endunless
 
                                     @if ($sePuedeEliminar)
                                     <x-boton-eliminar :ruta="route('panel.programaciones.destroy', $prog)"

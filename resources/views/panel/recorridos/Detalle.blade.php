@@ -131,10 +131,10 @@
                 <div class="dato-recorrido py-2">
                     <span class="texto-suave small d-block">Turno</span>
                     <span class="fw-semibold">
-                        {{ $programacion?->turno?->nombre ?? '—' }}
-                        @if ($programacion?->turno)
+                        {{ $recorrido->turno?->nombre ?? '—' }}
+                        @if ($recorrido->turno)
                             <span class="texto-suave fw-normal">
-                                ({{ substr((string) $programacion->turno->hora_inicio, 0, 5) }} - {{ substr((string) $programacion->turno->hora_fin, 0, 5) }})
+                                ({{ substr((string) $recorrido->turno->hora_inicio, 0, 5) }} - {{ substr((string) $recorrido->turno->hora_fin, 0, 5) }})
                             </span>
                         @endif
                     </span>
@@ -142,9 +142,9 @@
                 <div class="dato-recorrido py-2">
                     <span class="texto-suave small d-block">Vehículo</span>
                     <span class="fw-semibold">
-                        {{ $programacion?->vehiculo?->placa ?? '—' }}
-                        @if ($programacion?->vehiculo?->modelo)
-                            <span class="texto-suave fw-normal">({{ $programacion->vehiculo->modelo->nombre }})</span>
+                        {{ $recorrido->vehiculo?->placa ?? '—' }}
+                        @if ($recorrido->vehiculo?->modelo)
+                            <span class="texto-suave fw-normal">({{ $recorrido->vehiculo->modelo->nombre }})</span>
                         @endif
                     </span>
                 </div>

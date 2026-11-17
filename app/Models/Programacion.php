@@ -178,15 +178,17 @@ class Programacion extends Model
     }
 
     /**
-     * Deja constancia de lo ocurrido con esta programación, con el usuario que lo hizo.
+     * Deja constancia de lo ocurrido con esta programación, con el usuario que lo hizo. Con $fecha, el registro
+     * es de ese día en particular (un cambio individual); sin ella, es de toda la programación.
      *
      * @param  array<string, array{antes: ?string, despues: string}>  $cambios
      */
-    public function registrarHistorial(string $accion, ?string $detalle = null, array $cambios = []): void
+    public function registrarHistorial(string $accion, ?string $detalle = null, array $cambios = [], ?string $fecha = null): void
     {
         $usuario = Auth::user();
 
         $this->historial()->create([
+            'fecha' => $fecha,
             'usuario_nombre' => $usuario ? ($usuario->nombre_completo ?? $usuario->name ?? null) : null,
             'accion' => $accion,
             'detalle' => $detalle,

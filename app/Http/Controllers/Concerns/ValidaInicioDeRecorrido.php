@@ -52,13 +52,13 @@ trait ValidaInicioDeRecorrido
     }
 
     /**
-     * Si ese día ya tiene su registro en detalle (recorrido pendiente), su personal manda sobre el
-     * de la programación general: así se respeta un intercambio hecho desde el Dashboard.
-     * Solo cambia lo que se lee en memoria; la programación general no se guarda distinta.
+     * Si ese día ya tiene su registro en detalle (recorrido pendiente), su personal, turno y vehículo mandan
+     * sobre los de la programación general: así se respeta un intercambio hecho desde el Dashboard o un cambio
+     * individual de ese día. Solo cambia lo que se lee en memoria; la programación general no se guarda distinta.
      */
     protected function usarPersonalDelDia(Programacion $programacion, string $fecha): void
     {
-        $dia = Recorrido::with(['conductor', 'ayudantes'])
+        $dia = Recorrido::with(['conductor', 'ayudantes', 'turno', 'vehiculo.modelo'])
             ->where('programacion_id', $programacion->id)
             ->whereDate('fecha_ejecucion', $fecha)
             ->where('estado', 'pendiente')
@@ -72,6 +72,18 @@ trait ValidaInicioDeRecorrido
         $programacion->syncOriginalAttribute('conductor_id');
         $programacion->setRelation('conductor', $dia->conductor);
         $programacion->setRelation('ayudantes', $dia->ayudantes);
+
+        if ($dia->turno_id) {
+            $programacion->turno_id = $dia->turno_id;
+            $programacion->syncOriginalAttribute('turno_id');
+            $programacion->setRelation('turno', $dia->turno);
+        }
+
+        if ($dia->vehiculo_id) {
+            $programacion->vehiculo_id = $dia->vehiculo_id;
+            $programacion->syncOriginalAttribute('vehiculo_id');
+            $programacion->setRelation('vehiculo', $dia->vehiculo);
+        }
     }
 
     /**

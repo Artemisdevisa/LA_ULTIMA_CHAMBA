@@ -5,9 +5,9 @@
                 <div class="modal-header">
                     <div>
                         <h5 class="modal-title fw-bold mb-0">
-                            <i class="bi bi-pencil-square text-primary me-2"></i>Modificar Programación
+                            <i class="bi bi-pencil-square text-primary me-2"></i>Modificar un día de la Programación
                         </h5>
-                        <span class="small text-muted" id="mod-prog-subtitulo">Ajuste de recursos y registro en historial</span>
+                        <span class="small text-muted" id="mod-prog-subtitulo">El cambio se aplica solo a este día; los demás días quedan igual</span>
                     </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
                 </div>
@@ -15,9 +15,8 @@
                     {{-- Barra resumen superior --}}
                     <div class="alert alert-light border py-2 px-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small">
                         <div>
-                            <span class="text-muted">Zona:</span> <strong id="mod-resumen-zona">—</strong> |
-                            <span class="text-muted">Período:</span> <strong id="mod-resumen-periodo">—</strong> |
-                            <span class="text-muted">Días:</span> <strong id="mod-resumen-dias">—</strong>
+                            <span class="text-muted">Día a modificar:</span> <strong id="mod-resumen-fecha" class="text-primary">—</strong> |
+                            <span class="text-muted">Zona:</span> <strong id="mod-resumen-zona">—</strong>
                         </div>
                         <div>
                             <span class="badge bg-secondary" id="mod-resumen-estado">Pendiente</span>
@@ -234,16 +233,15 @@
                         conductorNombre: this.dataset.conductorNombre,
                         ayudantes: JSON.parse(this.dataset.ayudantes || '[]'),
                         zona: this.dataset.zona,
-                        dias: this.dataset.dias,
-                        periodo: this.dataset.periodo,
+                        recorridoId: this.dataset.recorridoId,
+                        fecha: this.dataset.fecha,
                         estado: this.dataset.estado,
                     };
 
-                    // Rellenar cabecera y resumen
-                    document.getElementById('mod-prog-subtitulo').textContent = `Programación #${programacionActiva.id} (${programacionActiva.zona})`;
+                    // Rellenar cabecera y resumen: se modifica solo el día de la fila elegida
+                    document.getElementById('mod-prog-subtitulo').textContent = `Programación #${programacionActiva.id}: el cambio se aplica solo al ${programacionActiva.fecha}; los demás días quedan igual`;
+                    document.getElementById('mod-resumen-fecha').textContent = programacionActiva.fecha;
                     document.getElementById('mod-resumen-zona').textContent = programacionActiva.zona;
-                    document.getElementById('mod-resumen-periodo').textContent = programacionActiva.periodo;
-                    document.getElementById('mod-resumen-dias').textContent = programacionActiva.dias;
                     document.getElementById('mod-resumen-estado').textContent = programacionActiva.estado;
 
                     // Columna 1: Turno actual
@@ -519,7 +517,7 @@
 
                 const confirmacion = await Swal.fire({
                     title: '¿Guardar y reprogramar?',
-                    text: `Se aplicarán ${cestaCambios.length} cambio(s) y el estado de la programación cambiará a Reprogramado.`,
+                    text: `Se aplicarán ${cestaCambios.length} cambio(s) solo al ${programacionActiva.fecha}. Los demás días quedan igual y la programación pasará a Reprogramado.`,
                     icon: 'question',
                     showCancelButton: true,
                     confirmButtonText: 'Sí, guardar y reprogramar',
@@ -542,7 +540,7 @@
                             'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}',
                             'X-Requested-With': 'XMLHttpRequest',
                         },
-                        body: JSON.stringify({ cambios: cestaCambios }),
+                        body: JSON.stringify({ recorrido_id: programacionActiva.recorridoId, cambios: cestaCambios }),
                     });
 
                     const datos = await resp.json();
@@ -559,7 +557,7 @@
 
                     Swal.fire({
                         icon: 'success',
-                        title: '¡Programación Reprogramada!',
+                        title: '¡Día Reprogramado!',
                         text: datos.mensaje || 'Los cambios se aplicaron exitosamente y quedaron registrados en el historial.',
                         confirmButtonColor: '#16A34A',
                     }).then(() => {

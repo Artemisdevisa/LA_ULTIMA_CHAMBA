@@ -12,7 +12,7 @@ class HistorialProgramacion extends Model
 {
     protected $table = 'historial_programaciones';
 
-    protected $fillable = ['programacion_id', 'usuario_nombre', 'accion', 'detalle', 'cambios'];
+    protected $fillable = ['programacion_id', 'fecha', 'usuario_nombre', 'accion', 'detalle', 'cambios'];
 
     /**
      * @return array<string, string>
@@ -20,6 +20,7 @@ class HistorialProgramacion extends Model
     protected function casts(): array
     {
         return [
+            'fecha' => 'date',
             'cambios' => 'array',
         ];
     }

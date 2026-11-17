@@ -145,7 +145,7 @@
                                     <div class="col-4">
                                         <div class="dato-recorrido">
                                             <div class="etiqueta">Turno</div>
-                                            <div class="fw-semibold small text-truncate">{{ $prog->turno?->nombre ?? '—' }}</div>
+                                            <div class="fw-semibold small text-truncate">{{ $dia->turno?->nombre ?? '—' }}</div>
                                         </div>
                                     </div>
                                     <div class="col-4">
@@ -157,7 +157,7 @@
                                     <div class="col-4">
                                         <div class="dato-recorrido">
                                             <div class="etiqueta">Vehículo</div>
-                                            <div class="fw-semibold small text-truncate">{{ $prog->vehiculo?->placa ?? '—' }}</div>
+                                            <div class="fw-semibold small text-truncate">{{ $dia->vehiculo?->placa ?? '—' }}</div>
                                         </div>
                                     </div>
                                 </div>

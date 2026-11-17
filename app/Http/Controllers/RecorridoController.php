@@ -75,8 +75,8 @@ class RecorridoController extends Controller
 
         // Recorridos de hoy (en curso o completados). Son pocos por día: DataTables los pagina en la vista
         $recorridosHoy = Recorrido::with([
-            'programacion.vehiculo.modelo',
-            'programacion.turno',
+            'turno',
+            'vehiculo.modelo',
             'programacion.zona',
             'conductor',
             'ayudantes',
@@ -358,7 +358,7 @@ class RecorridoController extends Controller
     public function show(Recorrido $recorrido): JsonResponse|View
     {
         $recorrido->load([
-            'programacion.vehiculo.modelo', 'programacion.turno', 'programacion.zona', 'programacion.ayudantes',
+            'turno', 'vehiculo.modelo', 'programacion.zona', 'programacion.ayudantes',
             'conductor', 'ayudantes',
             'coordenadas' => fn ($consulta) => $consulta->orderBy('registrado_en')->orderBy('id'),
         ]);
@@ -404,7 +404,7 @@ class RecorridoController extends Controller
 
         // DataTables pagina, busca y ordena en el navegador; el tope evita traer años de golpe
         $recorridos = $consulta
-            ->with(['programacion.vehiculo', 'programacion.turno', 'programacion.zona', 'conductor', 'ayudantes'])
+            ->with(['turno', 'vehiculo', 'programacion.zona', 'conductor', 'ayudantes'])
             ->withCount('coordenadas')
             ->orderByDesc('fecha_ejecucion')
             ->orderByDesc('hora_inicio_real')
@@ -479,13 +479,13 @@ class RecorridoController extends Controller
         $programacion = $recorrido->programacion;
         $titulares = $programacion?->ayudantes->pluck('id') ?? collect();
         $esTitular = $recorrido->conductor_id === $programacion?->conductor_id;
-        $vehiculo = ($programacion?->vehiculo?->placa ?? '—').' ('.($programacion?->vehiculo?->modelo?->nombre ?? '').')';
+        $vehiculo = ($recorrido->vehiculo?->placa ?? '—').' ('.($recorrido->vehiculo?->modelo?->nombre ?? '').')';
 
         return [
             'id' => $recorrido->id,
             'codigo' => $this->codigoDe($recorrido),
-            'turno' => $programacion?->turno?->nombre ?? '—',
-            'placa' => $programacion?->vehiculo?->placa ?? '—',
+            'turno' => $recorrido->turno?->nombre ?? '—',
+            'placa' => $recorrido->vehiculo?->placa ?? '—',
             'zona' => $programacion?->zona?->nombre ?? '—',
             'conductor' => $recorrido->conductor?->nombre_completo ?? '—',
             'conductor_titular' => $esTitular,
@@ -502,7 +502,7 @@ class RecorridoController extends Controller
             'eliminar_url' => route('panel.recorridos.destroy', $recorrido),
             'detalle' => [
                 'codigo' => $this->codigoDe($recorrido),
-                'turno' => $programacion?->turno?->nombre ?? '—',
+                'turno' => $recorrido->turno?->nombre ?? '—',
                 'vehiculo' => $vehiculo,
                 'zona' => $programacion?->zona?->nombre ?? '—',
                 'conductor' => ($recorrido->conductor?->nombre_completo ?? '—').($esTitular ? ' (Titular)' : ' (Retén Asignado)'),
@@ -528,9 +528,9 @@ class RecorridoController extends Controller
                 'mostrar' => $recorrido->fecha_ejecucion?->format('d/m/Y') ?? '',
                 'ordenar' => ($recorrido->fecha_ejecucion?->format('Y-m-d') ?? '').' '.($recorrido->hora_inicio_real?->format('H:i') ?? ''),
             ],
-            'turno' => $recorrido->programacion?->turno?->nombre ?? '—',
+            'turno' => $recorrido->turno?->nombre ?? '—',
             'zona' => $recorrido->programacion?->zona?->nombre ?? '—',
-            'placa' => $recorrido->programacion?->vehiculo?->placa ?? '—',
+            'placa' => $recorrido->vehiculo?->placa ?? '—',
             'conductor' => $recorrido->conductor?->nombre_completo ?? '—',
             'ayudantes_texto' => $ayudantes === 0 ? 'Sin ayudantes' : $ayudantes.' '.Str::plural('ayudante', $ayudantes),
             'horario' => ($recorrido->hora_inicio_real?->format('H:i') ?? '—').' – '

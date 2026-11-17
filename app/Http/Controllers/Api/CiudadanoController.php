@@ -26,7 +26,7 @@ class CiudadanoController extends Controller
 
     public const ESTADO_EN_CURSO = 'en_curso';
 
-    private const RELACIONES_RECORRIDO = ['programacion.zona', 'programacion.vehiculo', 'programacion.turno', 'conductor', 'ayudantes'];
+    private const RELACIONES_RECORRIDO = ['programacion.zona', 'vehiculo', 'turno', 'conductor', 'ayudantes'];
 
     /**
      * Zonas activas con su perímetro, para elegir la zona al registrarse o verla en el mapa.
@@ -91,7 +91,7 @@ class CiudadanoController extends Controller
             ->whereBetween('fecha_ejecucion', [$mes->toDateString(), $mes->copy()->endOfMonth()->toDateString().' 23:59:59'])
             ->where('estado', '!=', 'cancelado')
             ->get()
-            ->sortBy(fn (Recorrido $dia) => $dia->fecha_ejecucion->toDateString().' '.$dia->programacion?->turno?->hora_inicio)
+            ->sortBy(fn (Recorrido $dia) => $dia->fecha_ejecucion->toDateString().' '.$dia->turno?->hora_inicio)
             ->values();
 
         return response()->json([
@@ -293,8 +293,8 @@ class CiudadanoController extends Controller
     private function datosDelDia(Recorrido $dia): array
     {
         $programacion = $dia->programacion;
-        $vehiculo = $programacion?->vehiculo;
-        $turno = $programacion?->turno;
+        $vehiculo = $dia->vehiculo;
+        $turno = $dia->turno;
 
         return [
             'id' => $dia->id,

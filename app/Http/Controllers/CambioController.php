@@ -412,7 +412,7 @@ class CambioController extends Controller
             $ocupado = Recorrido::where('estado', 'pendiente')
                 ->whereIn('fecha_ejecucion', $fechas)
                 ->where('programacion_id', '!=', $programacion->id)
-                ->whereHas('programacion', fn ($consulta) => $consulta->where('turno_id', $programacion->turno_id))
+                ->where('turno_id', $programacion->turno_id)
                 ->where(fn ($consulta) => $consulta->where('conductor_id', $conductorId)
                     ->orWhereHas('ayudantes', fn ($ayudantes) => $ayudantes->whereKey($conductorId)))
                 ->orderBy('fecha_ejecucion')
