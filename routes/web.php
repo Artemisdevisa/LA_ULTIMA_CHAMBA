@@ -164,6 +164,9 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
         ->name('programaciones.generacion-masiva');
     Route::post('/programaciones/{programacion}/modificar-cesta', [ProgramacionController::class, 'modificarCesta'])
         ->name('programaciones.modificar-cesta');
+    Route::delete('/programaciones/{programacion}/dias/{recorrido}', [ProgramacionController::class, 'eliminarDia'])
+        ->name('programaciones.eliminar-dia')
+        ->scopeBindings();
     // Una programación no se edita entera: se modifica día por día (cesta) o con el cambio masivo
     Route::resource('programaciones', ProgramacionController::class)
         ->only(['index', 'store', 'show', 'destroy'])

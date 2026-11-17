@@ -62,6 +62,8 @@ class MarcarAusentes extends Command
             ->where('turno_id', $turno->id)
             ->where('fecha_inicio', '<=', $fecha)
             ->where(fn ($consulta) => $consulta->whereNull('fecha_termino')->orWhere('fecha_termino', '>=', $fecha))
+            // Un día eliminado (cancelado) no se trabaja: su personal no falta
+            ->whereDoesntHave('recorridos', fn ($dias) => $dias->whereDate('fecha_ejecucion', $fecha)->where('estado', 'cancelado'))
             ->get()
             ->filter(fn (Programacion $programacion) => in_array($dia, $programacion->dias_semana ?? [], true))
             ->flatMap(fn (Programacion $programacion) => [
