@@ -503,7 +503,6 @@ class RecorridoController extends Controller
             'puede_finalizar' => $recorrido->estado === 'en_curso',
             'ver_url' => route('panel.recorridos.show', $recorrido),
             'actualizar_url' => route('panel.recorridos.update', $recorrido),
-            'eliminar_url' => route('panel.recorridos.destroy', $recorrido),
             'detalle' => [
                 'codigo' => $this->codigoDe($recorrido),
                 'turno' => $recorrido->turno?->nombre ?? '—',
@@ -619,21 +618,5 @@ class RecorridoController extends Controller
         $recorrido->programacion->finalizarSiTerminoTodo();
 
         return $this->responderPanel($request, 'Recorrido actualizado correctamente.', 'panel.recorridos.index');
-    }
-
-    /**
-     * Elimina un recorrido si no tiene coordenadas vinculadas.
-     */
-    public function destroy(Request $request, Recorrido $recorrido): RedirectResponse|JsonResponse
-    {
-        if ($recorrido->coordenadas()->exists()) {
-            return $this->rechazar($request, [
-                'error' => 'No se puede eliminar el recorrido porque contiene coordenadas de monitoreo registradas.',
-            ]);
-        }
-
-        $recorrido->delete();
-
-        return $this->responderPanel($request, 'Recorrido eliminado correctamente.', 'panel.recorridos.index');
     }
 }

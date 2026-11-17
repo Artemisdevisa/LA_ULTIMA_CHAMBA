@@ -327,53 +327,6 @@ it('permite actualizar el estado de un recorrido a completado', function () {
         ->and($recorrido->fresh()->hora_fin_real)->not->toBeNull();
 });
 
-it('elimina un recorrido sin coordenadas vinculadas', function () {
-    $user = Personal::factory()->conAccesoPanelWeb()->create();
-    $base = setupOperacionBase();
-
-    $recorrido = Recorrido::create([
-        'programacion_id' => $base['programacion']->id,
-        'fecha_ejecucion' => now()->toDateString(),
-        'estado' => 'en_curso',
-        'conductor_id' => $base['conductor']->id,
-        'ayudantes_finales' => [$base['ayudante']->id],
-    ]);
-
-    $this->actingAs($user)
-        ->delete(route('panel.recorridos.destroy', $recorrido))
-        ->assertRedirect(route('panel.recorridos.index'))
-        ->assertSessionHas('exito');
-
-    $this->assertDatabaseMissing('recorridos', ['id' => $recorrido->id]);
-});
-
-it('bloquea eliminar un recorrido si contiene coordenadas vinculadas', function () {
-    $user = Personal::factory()->conAccesoPanelWeb()->create();
-    $base = setupOperacionBase();
-
-    $recorrido = Recorrido::create([
-        'programacion_id' => $base['programacion']->id,
-        'fecha_ejecucion' => now()->toDateString(),
-        'estado' => 'en_curso',
-        'conductor_id' => $base['conductor']->id,
-        'ayudantes_finales' => [$base['ayudante']->id],
-    ]);
-
-    CoordenadaRecorrido::create([
-        'recorrido_id' => $recorrido->id,
-        'latitud' => -12.046374,
-        'longitud' => -77.042793,
-        'orden' => 1,
-        'registrado_en' => now(),
-    ]);
-
-    $this->actingAs($user)
-        ->delete(route('panel.recorridos.destroy', $recorrido))
-        ->assertSessionHasErrors(['error']);
-
-    $this->assertDatabaseHas('recorridos', ['id' => $recorrido->id]);
-});
-
 it('renderiza el listado sin errores cuando hay varios ayudantes, titulares y retenes', function () {
     $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
@@ -505,7 +458,7 @@ it('muestra el detalle del recorrido con su trayecto y la observacion', function
         ->assertJsonCount(2, 'coordenadas');
 });
 
-it('inicia, finaliza y elimina por JSON y devuelve los errores como JSON', function () {
+it('inicia y finaliza por JSON y devuelve los errores como JSON', function () {
     $user = Personal::factory()->conAccesoPanelWeb()->create();
     $base = setupOperacionBase();
 
@@ -528,8 +481,7 @@ it('inicia, finaliza y elimina por JSON y devuelve los errores como JSON', funct
 
     $fila = $this->actingAs($user)->getJson(route('panel.recorridos.index'))->json('recorridos.0');
     expect($fila['puede_finalizar'])->toBeTrue()
-        ->and($fila['actualizar_url'])->toBe(route('panel.recorridos.update', $recorrido))
-        ->and($fila['eliminar_url'])->toBe(route('panel.recorridos.destroy', $recorrido));
+        ->and($fila['actualizar_url'])->toBe(route('panel.recorridos.update', $recorrido));
 
     $this->actingAs($user)
         ->putJson(route('panel.recorridos.update', $recorrido), ['estado' => 'completado'])
@@ -541,28 +493,4 @@ it('inicia, finaliza y elimina por JSON y devuelve los errores como JSON', funct
         ->putJson(route('panel.recorridos.update', $recorrido), ['estado' => 'cancelado'])
         ->assertStatus(422)
         ->assertJsonValidationErrors(['estado']);
-
-    $this->actingAs($user)
-        ->deleteJson(route('panel.recorridos.destroy', $recorrido))
-        ->assertOk()
-        ->assertJsonStructure(['message']);
-
-    expect(Recorrido::find($recorrido->id))->toBeNull();
-});
-
-it('no elimina por JSON un recorrido con coordenadas y lo explica', function () {
-    $user = Personal::factory()->conAccesoPanelWeb()->create();
-    $base = setupOperacionBase();
-    $recorrido = Recorrido::create([
-        'programacion_id' => $base['programacion']->id,
-        'fecha_ejecucion' => now()->toDateString(),
-        'estado' => 'en_curso',
-        'conductor_id' => $base['conductor']->id,
-    ]);
-    CoordenadaRecorrido::create(['recorrido_id' => $recorrido->id, 'latitud' => -6.77, 'longitud' => -79.84, 'registrado_en' => now()]);
-
-    $this->actingAs($user)
-        ->deleteJson(route('panel.recorridos.destroy', $recorrido))
-        ->assertStatus(422)
-        ->assertJsonValidationErrors(['error']);
 });

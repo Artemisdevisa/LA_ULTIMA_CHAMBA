@@ -209,7 +209,9 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
     Route::patch('/feriados/{feriado}/estado', [FeriadoController::class, 'cambiarEstado'])->name('feriados.estado');
 
     Route::get('/recorridos/realizados', [RecorridoController::class, 'historial'])->name('recorridos.historial');
+    // Un recorrido no se elimina desde el panel: se finaliza o se cancela
     Route::resource('recorridos', RecorridoController::class)
+        ->except(['destroy'])
         ->parameters(['recorridos' => 'recorrido']);
     Route::get('/recorrido', fn () => redirect()->route('panel.recorridos.index'))->name('recorridos');
 

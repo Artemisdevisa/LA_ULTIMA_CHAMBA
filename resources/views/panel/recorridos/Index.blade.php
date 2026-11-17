@@ -546,7 +546,6 @@
             ],
         });
 
-        const puedeEliminar = T.tienePermiso('recorridos', 'eliminar');
         const puedeEditar = T.tienePermiso('recorridos', 'editar');
 
         const tablaHoy = new DataTable('#tabla-recorridos-hoy', {
@@ -573,7 +572,6 @@
                         ${T.botonAccion('ver', 'bi-eye', 'Ver detalle', 'btn-outline-oscuro', true)}
                         <a href="${esc(f.ver_url)}" class="btn btn-sm btn-outline-primary" title="Ver trayecto en el mapa"><i class="bi bi-map"></i></a>
                         ${f.puede_finalizar ? T.botonAccion('finalizar', 'bi-flag-fill', 'Finalizar Recorrido', 'btn-outline-verde', puedeEditar) : ''}
-                        ${T.botonAccion('eliminar', 'bi-trash', 'Eliminar', 'btn-outline-rojo', puedeEliminar)}
                     </div>`,
                     () => '') },
             ],
@@ -780,27 +778,20 @@
                 return;
             }
 
-            const finalizar = boton.dataset.accion === 'finalizar';
-            const confirmar = await Swal.fire(finalizar ? {
+            if (boton.dataset.accion !== 'finalizar') return;
+
+            const confirmar = await Swal.fire({
                 title: '¿Finalizar recorrido?', text: `${fila.codigo} pasará a Completado.`, icon: 'question',
                 showCancelButton: true, confirmButtonText: 'Sí, finalizar', cancelButtonText: 'Cancelar', confirmButtonColor: '#16A34A',
-            } : {
-                title: '¿Eliminar recorrido?', text: `Se eliminará ${fila.codigo}. Esta acción no se puede deshacer.`, icon: 'warning',
-                showCancelButton: true, confirmButtonText: 'Sí, eliminar', cancelButtonText: 'Cancelar', confirmButtonColor: '#DC2626',
             });
             if (!confirmar.isConfirmed) return;
 
             boton.disabled = true;
             try {
-                let datos;
-                if (finalizar) {
-                    const cuerpo = new FormData();
-                    cuerpo.append('_method', 'PUT');
-                    cuerpo.append('estado', 'completado');
-                    datos = await T.pedirJson(fila.actualizar_url, { method: 'POST', body: cuerpo });
-                } else {
-                    datos = await T.pedirJson(fila.eliminar_url, { method: 'DELETE' });
-                }
+                const cuerpo = new FormData();
+                cuerpo.append('_method', 'PUT');
+                cuerpo.append('estado', 'completado');
+                const datos = await T.pedirJson(fila.actualizar_url, { method: 'POST', body: cuerpo });
                 await cargar();
                 T.exito(datos.message);
             } catch (error) {
