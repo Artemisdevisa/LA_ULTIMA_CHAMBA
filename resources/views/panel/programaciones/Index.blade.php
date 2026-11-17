@@ -539,11 +539,11 @@
                                 <input type="date" name="fecha_termino" id="masiva_fecha_termino" class="form-control form-control-sm" min="{{ today()->toDateString() }}" required>
                             </div>
                             <div class="col-12 col-md-6">
-                                <label for="masiva_feriados_rango" class="form-label small fw-semibold">Días Feriados en el Rango Seleccionado</label>
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-white text-muted"><i class="bi bi-flag"></i></span>
-                                    <input type="text" id="masiva_feriados_rango" class="form-control form-control-sm bg-white" readonly
-                                           placeholder="Elija fechas para consultar feriados...">
+                                <span class="form-label small fw-semibold d-block">
+                                    Días Feriados en el Rango Seleccionado <span id="masiva_feriados_total" class="texto-suave fw-normal"></span>
+                                </span>
+                                <div id="masiva_feriados_rango" class="d-flex flex-wrap gap-1 small" aria-live="polite">
+                                    <span class="texto-suave fst-italic">Elija fechas para consultar feriados...</span>
                                 </div>
                             </div>
                         </div>
@@ -1443,7 +1443,8 @@
         if (formMasiva) {
             const inputMasivaInicio = document.getElementById('masiva_fecha_inicio');
             const inputMasivaFin = document.getElementById('masiva_fecha_termino');
-            const inputMasivaFeriados = document.getElementById('masiva_feriados_rango');
+            const cajaMasivaFeriados = document.getElementById('masiva_feriados_rango');
+            const totalMasivaFeriados = document.getElementById('masiva_feriados_total');
             const btnValidarMasiva = document.getElementById('btn-validar-disponibilidad-masiva');
             const btnGuardarMasiva = document.getElementById('btn-guardar-masiva');
             const resValidacionMasiva = document.getElementById('resultado-validacion-masiva');
@@ -1490,27 +1491,49 @@
                 });
             });
 
-            // Consulta Asíncrona de Feriados en el Rango Seleccionado
+            /** Deja en la caja de feriados un solo mensaje en gris (o en rojo si es un error). */
+            function mensajeFeriados(texto, clase = 'texto-suave fst-italic') {
+                const span = document.createElement('span');
+                span.className = clase;
+                span.textContent = texto;
+                cajaMasivaFeriados.replaceChildren(span);
+                totalMasivaFeriados.textContent = '';
+            }
+
+            // Consulta Asíncrona de Feriados en el Rango Seleccionado: un badge por feriado
             async function consultarFeriadosRango() {
                 const inicio = inputMasivaInicio.value;
                 const fin = inputMasivaFin.value;
 
                 if (!inicio || !fin) {
-                    inputMasivaFeriados.value = '';
-                    inputMasivaFeriados.placeholder = 'Elija fechas para consultar feriados...';
+                    mensajeFeriados('Elija fechas para consultar feriados...');
                     return;
                 }
 
-                inputMasivaFeriados.value = 'Consultando feriados...';
+                mensajeFeriados('Consultando feriados...');
 
                 try {
                     const url = `{{ route('panel.programaciones.feriados-rango') }}?inicio=${encodeURIComponent(inicio)}&fin=${encodeURIComponent(fin)}`;
                     const res = await fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } });
                     if (!res.ok) throw new Error('Error al consultar feriados');
                     const datos = await res.json();
-                    inputMasivaFeriados.value = datos.texto || 'Sin feriados en el rango';
+                    const feriados = datos.feriados || [];
+
+                    if (feriados.length === 0) {
+                        mensajeFeriados('Sin feriados en el rango');
+                        return;
+                    }
+
+                    cajaMasivaFeriados.replaceChildren(...feriados.map(feriado => {
+                        const badge = document.createElement('span');
+                        badge.className = 'badge bg-warning-subtle text-dark border fw-normal';
+                        badge.title = feriado.fecha_texto;
+                        badge.textContent = `🚩 ${feriado.fecha_texto.slice(0, 5)} · ${feriado.descripcion}`;
+                        return badge;
+                    }));
+                    totalMasivaFeriados.textContent = `(${feriados.length})`;
                 } catch (e) {
-                    inputMasivaFeriados.value = 'No se pudo verificar feriados';
+                    mensajeFeriados('No se pudo verificar feriados', 'text-danger');
                 }
             }
 
