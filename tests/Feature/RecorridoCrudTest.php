@@ -54,10 +54,15 @@ it('muestra rutas pendientes de hoy y recorridos en curso para usuario autentica
         ->assertOk()
         ->assertSee('Rutas de Hoy')
         ->assertSee('Rutas Pendientes de Hoy')
-        ->assertSee('Recorridos en Curso (Hoy)')
-        ->assertSee($base['turno']->nombre)
-        ->assertSee($base['vehiculo']->placa)
-        ->assertSee($base['conductor']->nombre_completo);
+        ->assertSee('Recorridos en Curso (Hoy)');
+
+    // Las filas de las tablas llegan por AJAX
+    $this->actingAs($user)
+        ->getJson(route('panel.recorridos.index'))
+        ->assertOk()
+        ->assertJsonStructure(['pendientes', 'recorridos', 'retenes' => ['conductores', 'ayudantes']])
+        ->assertJsonCount(1, 'pendientes')
+        ->assertJsonFragment(['turno' => $base['turno']->nombre, 'placa' => $base['vehiculo']->placa, 'conductor' => $base['conductor']->nombre_completo]);
 });
 
 it('detecta correctamente si el personal programado asistio hoy o falto', function () {
@@ -397,7 +402,7 @@ it('renderiza el listado sin errores cuando hay varios ayudantes, titulares y re
     $otraProgramacion->ayudantes()->attach($base['ayudante']->id);
 
     $this->actingAs($user)
-        ->get(route('panel.recorridos.index'))
+        ->getJson(route('panel.recorridos.index'))
         ->assertOk()
         ->assertSee('Segundo Titular')
         ->assertSee('Reten Del Dia');
@@ -448,22 +453,24 @@ it('lista los recorridos realizados con filtros y sin los pendientes', function 
 
     $codigo = fn (Recorrido $r) => '#REC-'.str_pad($r->id, 4, '0', STR_PAD_LEFT);
 
+    $this->actingAs($user)->get(route('panel.recorridos.historial'))->assertOk()->assertSee('Recorridos realizados');
+
     $this->actingAs($user)
-        ->get(route('panel.recorridos.historial'))
+        ->getJson(route('panel.recorridos.historial'))
         ->assertOk()
-        ->assertSee('Recorridos realizados')
+        ->assertJsonPath('conteos.total', 1)
         ->assertSee($codigo($completado))
         ->assertDontSee($codigo($pendiente))
         ->assertDontSee($codigo($antiguo));
 
     $this->actingAs($user)
-        ->get(route('panel.recorridos.historial', ['desde' => now()->subDays(90)->toDateString(), 'estado' => 'completado']))
+        ->getJson(route('panel.recorridos.historial', ['desde' => now()->subDays(90)->toDateString(), 'estado' => 'completado']))
         ->assertOk()
         ->assertSee($codigo($antiguo))
         ->assertSee($codigo($completado));
 
     $this->actingAs($user)
-        ->get(route('panel.recorridos.historial', ['estado' => 'cancelado']))
+        ->getJson(route('panel.recorridos.historial', ['estado' => 'cancelado']))
         ->assertOk()
         ->assertDontSee($codigo($completado));
 });
@@ -497,4 +504,66 @@ it('muestra el detalle del recorrido con su trayecto y la observacion', function
         ->getJson(route('panel.recorridos.show', $recorrido))
         ->assertOk()
         ->assertJsonCount(2, 'coordenadas');
+});
+
+it('inicia, finaliza y elimina por JSON y devuelve los errores como JSON', function () {
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
+    $base = setupOperacionBase();
+
+    // Sin asistencia del titular y sin retén: error 422 con el campo
+    $this->actingAs($user)
+        ->postJson(route('panel.recorridos.store'), ['programacion_id' => $base['programacion']->id])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['conductor_sustituto_id']);
+
+    foreach ([$base['conductor'], $base['ayudante']] as $persona) {
+        Asistencia::factory()->create(['personal_id' => $persona->id, 'fecha' => now()->toDateString(), 'estado' => 'presente']);
+    }
+
+    $this->actingAs($user)
+        ->postJson(route('panel.recorridos.store'), ['programacion_id' => $base['programacion']->id])
+        ->assertCreated()
+        ->assertJsonStructure(['message']);
+
+    $recorrido = Recorrido::where('programacion_id', $base['programacion']->id)->firstOrFail();
+
+    $fila = $this->actingAs($user)->getJson(route('panel.recorridos.index'))->json('recorridos.0');
+    expect($fila['puede_finalizar'])->toBeTrue()
+        ->and($fila['actualizar_url'])->toBe(route('panel.recorridos.update', $recorrido))
+        ->and($fila['eliminar_url'])->toBe(route('panel.recorridos.destroy', $recorrido));
+
+    $this->actingAs($user)
+        ->putJson(route('panel.recorridos.update', $recorrido), ['estado' => 'completado'])
+        ->assertOk()
+        ->assertJsonStructure(['message']);
+
+    // Ya completado: no puede cambiar de estado
+    $this->actingAs($user)
+        ->putJson(route('panel.recorridos.update', $recorrido), ['estado' => 'cancelado'])
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['estado']);
+
+    $this->actingAs($user)
+        ->deleteJson(route('panel.recorridos.destroy', $recorrido))
+        ->assertOk()
+        ->assertJsonStructure(['message']);
+
+    expect(Recorrido::find($recorrido->id))->toBeNull();
+});
+
+it('no elimina por JSON un recorrido con coordenadas y lo explica', function () {
+    $user = Personal::factory()->conAccesoPanelWeb()->create();
+    $base = setupOperacionBase();
+    $recorrido = Recorrido::create([
+        'programacion_id' => $base['programacion']->id,
+        'fecha_ejecucion' => now()->toDateString(),
+        'estado' => 'en_curso',
+        'conductor_id' => $base['conductor']->id,
+    ]);
+    CoordenadaRecorrido::create(['recorrido_id' => $recorrido->id, 'latitud' => -6.77, 'longitud' => -79.84, 'registrado_en' => now()]);
+
+    $this->actingAs($user)
+        ->deleteJson(route('panel.recorridos.destroy', $recorrido))
+        ->assertStatus(422)
+        ->assertJsonValidationErrors(['error']);
 });

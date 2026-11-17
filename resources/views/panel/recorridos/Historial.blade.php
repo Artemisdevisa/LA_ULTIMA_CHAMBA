@@ -17,7 +17,7 @@
     @include('panel.recorridos._pestanas')
 
     {{-- ============ FILTROS ============ --}}
-    <form method="GET" action="{{ route('panel.recorridos.historial') }}" class="tarjeta shadow-sm p-3 mb-4">
+    <form method="GET" action="{{ route('panel.recorridos.historial') }}" id="filtrosHistorial" class="tarjeta shadow-sm p-3 mb-4">
         <div class="row g-2 align-items-end">
             <div class="col-6 col-lg-2">
                 <label for="desde" class="form-label small fw-semibold mb-1">Desde</label>
@@ -70,18 +70,18 @@
     {{-- ============ RESUMEN DEL RANGO (x-tarjeta-metrica) ============ --}}
     <div class="row g-3 mb-4">
         <div class="col-6 col-md-3">
-            <x-tarjeta-metrica titulo="En el rango" :valor="$conteos->sum()" icono="bi-signpost-2">
+            <x-tarjeta-metrica titulo="En el rango" :valor="$conteos->sum()" icono="bi-signpost-2" clave="total">
                 Recorridos realizados
             </x-tarjeta-metrica>
         </div>
         <div class="col-6 col-md-3">
-            <x-tarjeta-metrica titulo="Completados" :valor="$conteos['completado'] ?? 0" icono="bi-check2-circle" color="verde" />
+            <x-tarjeta-metrica titulo="Completados" :valor="$conteos['completado'] ?? 0" icono="bi-check2-circle" color="verde" clave="completado" />
         </div>
         <div class="col-6 col-md-3">
-            <x-tarjeta-metrica titulo="En curso" :valor="$conteos['en_curso'] ?? 0" icono="bi-broadcast" color="azul" />
+            <x-tarjeta-metrica titulo="En curso" :valor="$conteos['en_curso'] ?? 0" icono="bi-broadcast" color="azul" clave="en_curso" />
         </div>
         <div class="col-6 col-md-3">
-            <x-tarjeta-metrica titulo="Cancelados" :valor="$conteos['cancelado'] ?? 0" icono="bi-x-circle" color="rojo" />
+            <x-tarjeta-metrica titulo="Cancelados" :valor="$conteos['cancelado'] ?? 0" icono="bi-x-circle" color="rojo" clave="cancelado" />
         </div>
     </div>
 
@@ -91,12 +91,12 @@
             <div>
                 <h5 class="fw-bold mb-1">Recorridos realizados</h5>
                 <p class="texto-suave small mb-0">
-                    Del {{ \Carbon\Carbon::parse($filtros['desde'])->format('d/m/Y') }}
-                    al {{ \Carbon\Carbon::parse($filtros['hasta'])->format('d/m/Y') }}.
+                    Del <span id="rangoDesde">{{ \Carbon\Carbon::parse($filtros['desde'])->format('d/m/Y') }}</span>
+                    al <span id="rangoHasta">{{ \Carbon\Carbon::parse($filtros['hasta'])->format('d/m/Y') }}</span>.
                     Abre un recorrido para ver su trayecto en el mapa y la observación del conductor.
                 </p>
             </div>
-            <span class="etiqueta etiqueta-verde fs-6 px-3 py-2">{{ $recorridos->count() }} registros</span>
+            <span class="etiqueta etiqueta-verde fs-6 px-3 py-2"><span id="totalRegistros">{{ $recorridos->count() }}</span> registros</span>
         </div>
 
         <div class="table-responsive">
@@ -114,46 +114,7 @@
                         <th scope="col" class="text-end">Detalle</th>
                     </tr>
                 </thead>
-                <tbody>
-                    @foreach ($recorridos as $rec)
-                        <tr>
-                            <td>
-                                <span class="fw-bold font-monospace text-primary">#REC-{{ str_pad($rec->id, 4, '0', STR_PAD_LEFT) }}</span>
-                            </td>
-                            <td data-order="{{ $rec->fecha_ejecucion?->format('Y-m-d') }} {{ $rec->hora_inicio_real?->format('H:i') }}">
-                                <div class="fw-semibold">{{ $rec->fecha_ejecucion?->format('d/m/Y') }}</div>
-                                <div class="small texto-suave">{{ $rec->programacion?->turno?->nombre ?? '—' }}</div>
-                            </td>
-                            <td><span class="etiqueta etiqueta-azul">{{ $rec->programacion?->zona?->nombre ?? '—' }}</span></td>
-                            <td><span class="fw-bold text-dark">{{ $rec->programacion?->vehiculo?->placa ?? '—' }}</span></td>
-                            <td>
-                                <div class="fw-semibold">{{ $rec->conductor?->nombre_completo ?? '—' }}</div>
-                                <div class="small texto-suave">
-                                    {{ $rec->ayudantes->isEmpty() ? 'Sin ayudantes' : $rec->ayudantes->count().' '.\Illuminate\Support\Str::plural('ayudante', $rec->ayudantes->count()) }}
-                                </div>
-                            </td>
-                            <td class="small fw-semibold text-nowrap">
-                                {{ $rec->hora_inicio_real?->format('H:i') ?? '—' }}
-                                –
-                                {{ $rec->hora_fin_real?->format('H:i') ?? ($rec->estado === 'en_curso' ? 'en ruta' : '—') }}
-                            </td>
-                            <td>
-                                @if ($rec->coordenadas_count > 0)
-                                    <span class="small fw-semibold"><i class="bi bi-geo-alt text-success me-1"></i>{{ $rec->coordenadas_count }}</span>
-                                @else
-                                    <span class="small texto-suave">Sin GPS</span>
-                                @endif
-                            </td>
-                            <td>@include('panel.recorridos._estado', ['estado' => $rec->estado])</td>
-                            <td class="text-end">
-                                <a href="{{ route('panel.recorridos.show', $rec) }}" class="btn btn-sm btn-outline-verde text-nowrap"
-                                   title="Ver detalle y trayecto">
-                                    <i class="bi bi-map me-1"></i> Ver
-                                </a>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
+                <tbody></tbody>
             </table>
         </div>
     </div>
@@ -162,12 +123,66 @@
 
 @push('scripts')
     <script>
-        new DataTable('#tablaHistorialRecorridos', {
-            order: [[1, 'desc']],
-            pageLength: 20,
-            lengthMenu: [20, 50, 100],
-            columnDefs: [{ targets: -1, orderable: false, searchable: false }],
-            language: { ...TablasPanel.idioma, emptyTable: 'No hay recorridos realizados con estos filtros.' },
-        });
+        (() => {
+            const T = TablasPanel;
+            const texto = DataTable.render.text();
+            const esc = (valor) => texto.display(valor ?? '');
+            const RUTA = @json(route('panel.recorridos.historial'));
+            const formulario = document.getElementById('filtrosHistorial');
+            const clasesEstado = { en_curso: 'etiqueta-azul', completado: 'etiqueta-verde', cancelado: 'etiqueta-roja' };
+
+            const tabla = new DataTable('#tablaHistorialRecorridos', {
+                data: [],
+                order: [[1, 'desc']],
+                pageLength: 20,
+                lengthMenu: [20, 50, 100],
+                language: { ...T.idioma, emptyTable: 'No hay recorridos realizados con estos filtros.' },
+                columns: [
+                    { data: 'codigo', render: (valor, tipo) => tipo === 'display' ? `<span class="fw-bold font-monospace text-primary">${esc(valor)}</span>` : valor },
+                    { data: 'fecha', render: (valor, tipo, fila) => tipo === 'display'
+                        ? `<div class="fw-semibold">${esc(valor.mostrar)}</div><div class="small texto-suave">${esc(fila.turno)}</div>`
+                        : (tipo === 'filter' ? `${valor.mostrar} ${fila.turno}` : valor.ordenar) },
+                    { data: 'zona', render: (valor, tipo) => tipo === 'display' ? `<span class="etiqueta etiqueta-azul">${esc(valor)}</span>` : valor },
+                    { data: 'placa', render: (valor, tipo) => tipo === 'display' ? `<span class="fw-bold text-dark">${esc(valor)}</span>` : valor },
+                    { data: 'conductor', render: (valor, tipo, fila) => tipo === 'display'
+                        ? `<div class="fw-semibold">${esc(valor)}</div><div class="small texto-suave">${esc(fila.ayudantes_texto)}</div>`
+                        : valor },
+                    { data: 'horario', render: (valor, tipo) => tipo === 'display' ? `<span class="small fw-semibold text-nowrap">${esc(valor)}</span>` : valor },
+                    { data: 'puntos_gps', render: (valor, tipo) => tipo === 'display'
+                        ? (valor > 0 ? `<span class="small fw-semibold"><i class="bi bi-geo-alt text-success me-1"></i>${valor}</span>` : '<span class="small texto-suave">Sin GPS</span>')
+                        : valor },
+                    { data: 'estado', render: (valor, tipo, fila) => tipo === 'display'
+                        ? `<span class="etiqueta ${clasesEstado[valor] ?? 'etiqueta-gris'}">${esc(fila.estado_texto)}</span>` : fila.estado_texto },
+                    { data: null, orderable: false, searchable: false, className: 'text-end', render: (_valor, tipo, fila) => tipo === 'display'
+                        ? `<a href="${esc(fila.ver_url)}" class="btn btn-sm btn-outline-verde text-nowrap" title="Ver detalle y trayecto"><i class="bi bi-map me-1"></i> Ver</a>` : '' },
+                ],
+            });
+
+            async function cargar() {
+                const filtros = new URLSearchParams(new FormData(formulario));
+                // Los filtros vacíos no se mandan: así el servidor usa el rango por defecto
+                [...filtros.keys()].forEach((clave) => { if (filtros.get(clave) === '') filtros.delete(clave); });
+                try {
+                    const datos = await T.pedirJson(`${RUTA}?${filtros}`);
+                    tabla.clear().rows.add(datos.data).draw();
+                    for (const [clave, valor] of Object.entries(datos.conteos)) {
+                        document.querySelectorAll(`[data-tarjeta="${clave}"]`).forEach((e) => { e.textContent = valor; });
+                    }
+                    document.getElementById('totalRegistros').textContent = datos.data.length;
+                    document.getElementById('rangoDesde').textContent = datos.desde;
+                    document.getElementById('rangoHasta').textContent = datos.hasta;
+                    history.replaceState(null, '', filtros.size ? `${RUTA}?${filtros}` : RUTA);
+                } catch (error) {
+                    T.avisarError(error);
+                }
+            }
+
+            formulario.addEventListener('submit', (evento) => {
+                evento.preventDefault();
+                cargar();
+            });
+
+            cargar();
+        })();
     </script>
 @endpush

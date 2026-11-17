@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Http\Controllers\Concerns\ValidaInicioDeRecorrido;
 use App\Models\Asistencia;
 use App\Models\Feriado;
@@ -13,10 +14,14 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class RecorridoController extends Controller
 {
+    use RespondeTabla;
     use ValidaInicioDeRecorrido;
 
     /** Cuántos recorridos realizados se muestran como máximo en el historial (por rango de fechas). */
@@ -25,7 +30,7 @@ class RecorridoController extends Controller
     /**
      * Muestra las rutas pendientes de hoy y los recorridos en curso.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
         $hoy = $request->query('fecha', now()->toDateString());
         $feriadoHoy = Feriado::activos()->whereDate('fecha', $hoy)->first();
@@ -103,6 +108,17 @@ class RecorridoController extends Controller
 
                 return $personal;
             });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'pendientes' => $programacionesPendientes->map(fn (Programacion $programacion): array => $this->filaPendiente($programacion))->values(),
+                'recorridos' => $recorridosHoy->map(fn (Recorrido $recorrido): array => $this->filaDeHoy($recorrido))->values(),
+                'retenes' => [
+                    'conductores' => $conductoresReten->map(fn (Personal $persona): array => $this->filaReten($persona))->values(),
+                    'ayudantes' => $ayudantesReten->map(fn (Personal $persona): array => $this->filaReten($persona))->values(),
+                ],
+            ]);
+        }
 
         return view('panel.recorridos.Index', [
             'programacionesPendientes' => $programacionesPendientes,
@@ -201,7 +217,7 @@ class RecorridoController extends Controller
 
         // 0. La programación debe aplicar a ese día, con vehículo en condiciones
         if ($errorDeProgramacion = $this->errorDeProgramacion($programacion, $hoy)) {
-            return back()->withErrors($errorDeProgramacion)->withInput();
+            return $this->rechazar($request, $errorDeProgramacion);
         }
 
         // 1. Validar que no exista ya un recorrido hoy para esta programación
@@ -211,9 +227,9 @@ class RecorridoController extends Controller
             ->exists();
 
         if ($yaExiste) {
-            return back()->withErrors([
+            return $this->rechazar($request, [
                 'programacion_id' => 'Esta programación ya tiene un recorrido iniciado hoy.',
-            ])->withInput();
+            ]);
         }
 
         // 2. Determinar conductor asignado y validar asistencia
@@ -225,10 +241,10 @@ class RecorridoController extends Controller
         $conductorAsistio = $programacion->conductor_id && $this->asistioHoy($programacion->conductor_id, $hoy);
 
         if (! $conductorAsistio && ! $conductorSustitutoId) {
-            return back()->withErrors([
+            return $this->rechazar($request, [
                 'conductor_sustituto_id' => 'El conductor titular no marcó asistencia hoy. Debe asignar un retén obligatorio.',
                 'conductor_id' => 'El conductor titular no marcó asistencia hoy. Debe asignar un retén obligatorio.',
-            ])->withInput();
+            ]);
         }
 
         $conductorFinalId = $conductorSustitutoId ?: $programacion->conductor_id;
@@ -239,15 +255,15 @@ class RecorridoController extends Controller
                 ->exists();
 
             if (! $esConductor) {
-                return back()->withErrors([
+                return $this->rechazar($request, [
                     'conductor_sustituto_id' => 'El personal seleccionado como retén debe tener la función de Conductor.',
-                ])->withInput();
+                ]);
             }
 
             if (! $this->asistioHoy((int) $conductorSustitutoId, $hoy)) {
-                return back()->withErrors([
+                return $this->rechazar($request, [
                     'conductor_sustituto_id' => 'El conductor retén tampoco marcó asistencia hoy.',
-                ])->withInput();
+                ]);
             }
         }
 
@@ -267,15 +283,15 @@ class RecorridoController extends Controller
             $sustitutoId = $retenesAyudantes[$titular->id] ?? null;
 
             if (! $sustitutoId) {
-                return back()->withErrors([
+                return $this->rechazar($request, [
                     "ayudantes_retenes.{$titular->id}" => "El ayudante {$titular->nombre_completo} no marcó asistencia hoy. Debe asignarle un retén.",
-                ])->withInput();
+                ]);
             }
 
             if (in_array((int) $sustitutoId, $sustitutosUsados, true)) {
-                return back()->withErrors([
+                return $this->rechazar($request, [
                     "ayudantes_retenes.{$titular->id}" => 'Ese retén ya fue asignado a otro ayudante.',
-                ])->withInput();
+                ]);
             }
 
             $esAyudante = Personal::whereKey($sustitutoId)
@@ -283,15 +299,15 @@ class RecorridoController extends Controller
                 ->exists();
 
             if (! $esAyudante) {
-                return back()->withErrors([
+                return $this->rechazar($request, [
                     "ayudantes_retenes.{$titular->id}" => 'El personal seleccionado como retén debe tener la función de Ayudante.',
-                ])->withInput();
+                ]);
             }
 
             if (! $this->asistioHoy((int) $sustitutoId, $hoy)) {
-                return back()->withErrors([
+                return $this->rechazar($request, [
                     "ayudantes_retenes.{$titular->id}" => 'Ese retén tampoco marcó asistencia hoy.',
-                ])->withInput();
+                ]);
             }
 
             $ayudantesFinales[] = (int) $sustitutoId;
@@ -300,9 +316,9 @@ class RecorridoController extends Controller
 
         // 4. El conductor no puede repetirse como ayudante
         if ($conductorFinalId && in_array((int) $conductorFinalId, $ayudantesFinales, true)) {
-            return back()->withErrors([
+            return $this->rechazar($request, [
                 'ayudantes_retenes' => 'El conductor no puede ser también uno de los ayudantes.',
-            ])->withInput();
+            ]);
         }
 
         // 5. Iniciar el día: se usa el recorrido pendiente que generó la programación (o uno nuevo si no lo hay)
@@ -327,6 +343,7 @@ class RecorridoController extends Controller
         if ($request->wantsJson()) {
             return response()->json([
                 'exito' => true,
+                'message' => 'Recorrido iniciado correctamente.',
                 'mensaje' => 'Recorrido iniciado correctamente.',
                 'recorrido' => $recorrido,
             ], 201);
@@ -360,7 +377,7 @@ class RecorridoController extends Controller
     /**
      * Recorridos ya ejecutados (en curso, completados o cancelados) de un rango de fechas, con filtros.
      */
-    public function historial(Request $request): View
+    public function historial(Request $request): View|JsonResponse
     {
         $filtros = $request->validate([
             'desde' => ['nullable', 'date'],
@@ -395,6 +412,15 @@ class RecorridoController extends Controller
             ->limit(self::MAXIMO_EN_HISTORIAL)
             ->get();
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => $recorridos->map(fn (Recorrido $recorrido): array => $this->filaDeHistorial($recorrido))->values(),
+                'conteos' => $this->resumenDeConteos($conteos),
+                'desde' => Carbon::parse($desde)->format('d/m/Y'),
+                'hasta' => Carbon::parse($hasta)->format('d/m/Y'),
+            ]);
+        }
+
         return view('panel.recorridos.Historial', [
             'recorridos' => $recorridos,
             'conteos' => $conteos,
@@ -402,6 +428,148 @@ class RecorridoController extends Controller
             'conductores' => Personal::whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))->ordenado()->get(),
             'zonas' => Zona::orderBy('nombre')->get(['id', 'nombre']),
         ]);
+    }
+
+    /**
+     * Un rechazo de validación: en JSON es un 422 con los errores; en un formulario clásico, vuelve con ellos.
+     *
+     * @param  array<string, string>  $errores
+     */
+    private function rechazar(Request $request, array $errores): RedirectResponse
+    {
+        if ($request->expectsJson()) {
+            throw ValidationException::withMessages($errores);
+        }
+
+        return back()->withErrors($errores)->withInput();
+    }
+
+    private function codigoDe(Recorrido $recorrido): string
+    {
+        return '#REC-'.str_pad((string) $recorrido->id, 4, '0', STR_PAD_LEFT);
+    }
+
+    /** @return array<string, mixed> */
+    private function filaPendiente(Programacion $programacion): array
+    {
+        $modelo = $programacion->vehiculo?->modelo?->nombre ?? '';
+
+        return [
+            'id' => $programacion->id,
+            'turno' => $programacion->turno?->nombre ?? '—',
+            'horario' => $programacion->turno ? substr($programacion->turno->hora_inicio, 0, 5).' - '.substr($programacion->turno->hora_fin, 0, 5) : '',
+            'placa' => $programacion->vehiculo?->placa ?? '—',
+            'vehiculo' => ($programacion->vehiculo?->placa ?? 'Vehículo').' ('.$modelo.')',
+            'modelo' => $programacion->vehiculo ? ($modelo !== '' ? $modelo : 'Vehículo') : '',
+            'zona' => $programacion->zona?->nombre ?? '—',
+            'conductor' => $programacion->conductor?->nombre_completo,
+            'conductor_asistio' => (bool) $programacion->conductor_asistio,
+            'ayudantes' => $programacion->ayudantes->map(fn (Personal $ayudante): array => [
+                'id' => $ayudante->id,
+                'nombre' => $ayudante->nombre_completo,
+                'asistio' => (bool) $ayudante->asistio_hoy,
+            ])->values(),
+            'requiere_reten' => (bool) $programacion->requiere_reten,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function filaDeHoy(Recorrido $recorrido): array
+    {
+        $programacion = $recorrido->programacion;
+        $titulares = $programacion?->ayudantes->pluck('id') ?? collect();
+        $esTitular = $recorrido->conductor_id === $programacion?->conductor_id;
+        $vehiculo = ($programacion?->vehiculo?->placa ?? '—').' ('.($programacion?->vehiculo?->modelo?->nombre ?? '').')';
+
+        return [
+            'id' => $recorrido->id,
+            'codigo' => $this->codigoDe($recorrido),
+            'turno' => $programacion?->turno?->nombre ?? '—',
+            'placa' => $programacion?->vehiculo?->placa ?? '—',
+            'zona' => $programacion?->zona?->nombre ?? '—',
+            'conductor' => $recorrido->conductor?->nombre_completo ?? '—',
+            'conductor_titular' => $esTitular,
+            'ayudantes' => $recorrido->ayudantes->map(fn (Personal $ayudante): array => [
+                'nombre' => $ayudante->nombre_completo,
+                'titular' => $titulares->contains($ayudante->id),
+            ])->values(),
+            'inicio' => $recorrido->hora_inicio_real?->format('H:i') ?? '—',
+            'estado' => $recorrido->estado,
+            'estado_texto' => $this->textoDeEstado($recorrido->estado),
+            'puede_finalizar' => $recorrido->estado === 'en_curso',
+            'ver_url' => route('panel.recorridos.show', $recorrido),
+            'actualizar_url' => route('panel.recorridos.update', $recorrido),
+            'eliminar_url' => route('panel.recorridos.destroy', $recorrido),
+            'detalle' => [
+                'codigo' => $this->codigoDe($recorrido),
+                'turno' => $programacion?->turno?->nombre ?? '—',
+                'vehiculo' => $vehiculo,
+                'zona' => $programacion?->zona?->nombre ?? '—',
+                'conductor' => ($recorrido->conductor?->nombre_completo ?? '—').($esTitular ? ' (Titular)' : ' (Retén Asignado)'),
+                'ayudante' => $recorrido->ayudantes->isEmpty()
+                    ? 'Sin ayudante'
+                    : $recorrido->ayudantes->map(fn (Personal $ayudante): string => $ayudante->nombre_completo.($titulares->contains($ayudante->id) ? '' : ' (Retén)'))->implode(', '),
+                'hora_inicio' => $recorrido->hora_inicio_real?->format('d/m/Y H:i:s') ?? '—',
+                'hora_fin' => $recorrido->hora_fin_real?->format('d/m/Y H:i:s') ?? 'En ejecución',
+                'estado' => $this->textoDeEstado($recorrido->estado),
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function filaDeHistorial(Recorrido $recorrido): array
+    {
+        $ayudantes = $recorrido->ayudantes->count();
+
+        return [
+            'id' => $recorrido->id,
+            'codigo' => $this->codigoDe($recorrido),
+            'fecha' => [
+                'mostrar' => $recorrido->fecha_ejecucion?->format('d/m/Y') ?? '',
+                'ordenar' => ($recorrido->fecha_ejecucion?->format('Y-m-d') ?? '').' '.($recorrido->hora_inicio_real?->format('H:i') ?? ''),
+            ],
+            'turno' => $recorrido->programacion?->turno?->nombre ?? '—',
+            'zona' => $recorrido->programacion?->zona?->nombre ?? '—',
+            'placa' => $recorrido->programacion?->vehiculo?->placa ?? '—',
+            'conductor' => $recorrido->conductor?->nombre_completo ?? '—',
+            'ayudantes_texto' => $ayudantes === 0 ? 'Sin ayudantes' : $ayudantes.' '.Str::plural('ayudante', $ayudantes),
+            'horario' => ($recorrido->hora_inicio_real?->format('H:i') ?? '—').' – '
+                .($recorrido->hora_fin_real?->format('H:i') ?? ($recorrido->estado === 'en_curso' ? 'en ruta' : '—')),
+            'puntos_gps' => (int) $recorrido->coordenadas_count,
+            'estado' => $recorrido->estado,
+            'estado_texto' => $this->textoDeEstado($recorrido->estado),
+            'ver_url' => route('panel.recorridos.show', $recorrido),
+        ];
+    }
+
+    /** @return array{id: int, nombre: string, presente: bool} */
+    private function filaReten(Personal $persona): array
+    {
+        return ['id' => $persona->id, 'nombre' => $persona->nombre_completo, 'presente' => (bool) $persona->asistio_hoy];
+    }
+
+    /**
+     * @param  Collection<string, int>  $conteos
+     * @return array<string, int>
+     */
+    private function resumenDeConteos($conteos): array
+    {
+        return [
+            'total' => (int) $conteos->sum(),
+            'completado' => (int) ($conteos['completado'] ?? 0),
+            'en_curso' => (int) ($conteos['en_curso'] ?? 0),
+            'cancelado' => (int) ($conteos['cancelado'] ?? 0),
+        ];
+    }
+
+    private function textoDeEstado(string $estado): string
+    {
+        return match ($estado) {
+            'en_curso' => 'En Curso',
+            'completado' => 'Completado',
+            'cancelado' => 'Cancelado',
+            default => ucfirst($estado),
+        };
     }
 
     /**
@@ -426,7 +594,7 @@ class RecorridoController extends Controller
     /**
      * Actualiza el estado del recorrido (ej. marcar como completado o cancelado).
      */
-    public function update(Request $request, Recorrido $recorrido): RedirectResponse
+    public function update(Request $request, Recorrido $recorrido): RedirectResponse|JsonResponse
     {
         $datos = $request->validate([
             'estado' => ['required', 'string', 'in:en_curso,completado,cancelado'],
@@ -434,7 +602,7 @@ class RecorridoController extends Controller
         ]);
 
         if ($recorrido->estado !== 'en_curso' && $datos['estado'] !== $recorrido->estado) {
-            return back()->withErrors([
+            return $this->rechazar($request, [
                 'estado' => "Un recorrido {$recorrido->estado} ya no puede cambiar de estado.",
             ]);
         }
@@ -446,22 +614,22 @@ class RecorridoController extends Controller
         $recorrido->update($datos);
         $recorrido->programacion->finalizarSiTerminoTodo();
 
-        return redirect()->route('panel.recorridos.index')->with('exito', 'Recorrido actualizado correctamente.');
+        return $this->responderPanel($request, 'Recorrido actualizado correctamente.', 'panel.recorridos.index');
     }
 
     /**
      * Elimina un recorrido si no tiene coordenadas vinculadas.
      */
-    public function destroy(Recorrido $recorrido): RedirectResponse
+    public function destroy(Request $request, Recorrido $recorrido): RedirectResponse|JsonResponse
     {
         if ($recorrido->coordenadas()->exists()) {
-            return back()->withErrors([
+            return $this->rechazar($request, [
                 'error' => 'No se puede eliminar el recorrido porque contiene coordenadas de monitoreo registradas.',
             ]);
         }
 
         $recorrido->delete();
 
-        return redirect()->route('panel.recorridos.index')->with('exito', 'Recorrido eliminado correctamente.');
+        return $this->responderPanel($request, 'Recorrido eliminado correctamente.', 'panel.recorridos.index');
     }
 }

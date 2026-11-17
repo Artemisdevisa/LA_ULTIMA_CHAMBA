@@ -89,12 +89,12 @@
     {{-- ============ RESUMEN OPERATIVO DE HOY (x-tarjeta-metrica) ============ --}}
     <div class="row g-3 mb-4">
         <div class="col-12 col-md-4">
-            <x-tarjeta-metrica titulo="Rutas pendientes hoy" :valor="$programacionesPendientes->count()" icono="bi-hourglass-split" color="ambar">
+            <x-tarjeta-metrica titulo="Rutas pendientes hoy" :valor="$programacionesPendientes->count()" icono="bi-hourglass-split" color="ambar" clave="pendientes">
                 Programaciones que aún no inician su recorrido
             </x-tarjeta-metrica>
         </div>
         <div class="col-12 col-md-4">
-            <x-tarjeta-metrica titulo="Recorridos de hoy" :valor="$recorridosHoy->count()" icono="bi-truck" color="verde">
+            <x-tarjeta-metrica titulo="Recorridos de hoy" :valor="$recorridosHoy->count()" icono="bi-truck" color="verde" clave="recorridos">
                 En curso o completados
             </x-tarjeta-metrica>
         </div>
@@ -128,13 +128,13 @@
                         data-bs-toggle="tab" data-bs-target="#vista-pendientes" role="tab"
                         data-descripcion="Programaciones vigentes para la fecha actual que aún no han iniciado su recorrido.">
                     <i class="bi bi-hourglass-split me-1"></i> Rutas Pendientes de Hoy
-                    <span class="badge rounded-pill ms-1 contador-vista">{{ $programacionesPendientes->count() }}</span>
+                    <span class="badge rounded-pill ms-1 contador-vista" data-contador="pendientes">{{ $programacionesPendientes->count() }}</span>
                 </button>
                 <button type="button" class="btn {{ $vistaInicial === 'recorridos' ? 'active' : '' }}"
                         data-bs-toggle="tab" data-bs-target="#vista-recorridos" role="tab"
                         data-descripcion="Rutas iniciadas durante el día actual en monitoreo operativo.">
                     <i class="bi bi-broadcast me-1"></i> Recorridos en Curso (Hoy)
-                    <span class="badge rounded-pill ms-1 contador-vista">{{ $totalRecorridosHoy }}</span>
+                    <span class="badge rounded-pill ms-1 contador-vista" data-contador="recorridos">{{ $totalRecorridosHoy }}</span>
                 </button>
             </div>
         </div>
@@ -155,92 +155,7 @@
                         <th scope="col" class="text-end">Acción</th>
                     </tr>
                 </thead>
-                <tbody>
-                    @foreach ($programacionesPendientes as $prog)
-                        <tr>
-                            <td>
-                                <span class="fw-bold text-dark">{{ $prog->turno->nombre ?? '—' }}</span>
-                                @if ($prog->turno)
-                                    <div class="small texto-suave">{{ substr($prog->turno->hora_inicio, 0, 5) }} - {{ substr($prog->turno->hora_fin, 0, 5) }}</div>
-                                @endif
-                            </td>
-                            <td>
-                                @if ($prog->vehiculo)
-                                    <span class="fw-bold text-dark">{{ $prog->vehiculo->placa }}</span>
-                                    <div class="small texto-suave">{{ $prog->vehiculo->modelo?->nombre ?? 'Vehículo' }}</div>
-                                @else
-                                    <span class="texto-suave">—</span>
-                                @endif
-                            </td>
-                            <td>
-                                <span class="etiqueta etiqueta-azul">{{ $prog->zona->nombre ?? '—' }}</span>
-                            </td>
-                            <td>
-                                @if ($prog->conductor)
-                                    <div>
-                                        <span class="fw-semibold">{{ $prog->conductor->nombre_completo }}</span>
-                                    </div>
-                                    @if ($prog->conductor_asistio)
-                                        <span class="etiqueta etiqueta-verde mt-1">
-                                            Asistió Hoy
-                                        </span>
-                                    @else
-                                        <span class="etiqueta etiqueta-roja mt-1">
-                                            No Asistió
-                                        </span>
-                                    @endif
-                                @else
-                                    <span class="texto-suave">Sin conductor</span>
-                                @endif
-                            </td>
-                            <td>
-                                @forelse ($prog->ayudantes as $ayudanteProg)
-                                    <div class="mb-1">
-                                        <span class="fw-semibold">{{ $ayudanteProg->nombre_completo }}</span>
-                                        <div>
-                                            @if ($ayudanteProg->asistio_hoy)
-                                                <span class="etiqueta etiqueta-verde">
-                                                    Asistió Hoy
-                                                </span>
-                                            @else
-                                                <span class="etiqueta etiqueta-roja">
-                                                    No Asistió
-                                                </span>
-                                            @endif
-                                        </div>
-                                    </div>
-                                @empty
-                                    <span class="texto-suave">No asignado</span>
-                                @endforelse
-                            </td>
-                            <td>
-                                @if (! $prog->requiere_reten)
-                                    <span class="etiqueta etiqueta-verde px-2 py-1">
-                                        Personal Completo
-                                    </span>
-                                @else
-                                    <span class="etiqueta etiqueta-roja px-2 py-1">
-                                        Requiere Retén
-                                    </span>
-                                @endif
-                            </td>
-                            <td class="text-end">
-                                <button type="button"
-                                        class="btn btn-sm {{ $prog->requiere_reten ? 'btn-outline-rojo' : 'btn-verde' }} btn-iniciar-ruta"
-                                        data-crear="modalIniciarRecorrido"
-                                        data-prog-id="{{ $prog->id }}"
-                                        data-prog-turno="{{ $prog->turno->nombre ?? 'Turno' }}"
-                                        data-prog-vehiculo="{{ $prog->vehiculo->placa ?? 'Vehículo' }} ({{ $prog->vehiculo->modelo?->nombre ?? '' }})"
-                                        data-prog-zona="{{ $prog->zona->nombre ?? 'Zona' }}"
-                                        data-prog-conductor="{{ $prog->conductor?->nombre_completo ?? '—' }}"
-                                        data-prog-conductor-asistio="{{ $prog->conductor_asistio ? '1' : '0' }}"
-                                        data-prog-ayudantes="{{ $prog->ayudantes->map(fn ($a) => ['id' => $a->id, 'nombre' => $a->nombre_completo, 'asistio' => $a->asistio_hoy])->toJson() }}">
-                                    <i class="bi bi-play-circle me-1"></i> Iniciar Recorrido
-                                </button>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
+                <tbody></tbody>
             </table>
         </div>
         </div>
@@ -262,111 +177,7 @@
                         <th scope="col" class="text-end">Acciones</th>
                     </tr>
                 </thead>
-                <tbody>
-                    @foreach ($recorridosHoy as $rec)
-                        <tr>
-                            <td>
-                                <span class="fw-bold font-monospace text-primary text-nowrap">#REC-{{ str_pad($rec->id, 4, '0', STR_PAD_LEFT) }}</span>
-                            </td>
-                            <td>
-                                <span class="fw-semibold">{{ $rec->programacion?->turno?->nombre ?? '—' }}</span>
-                            </td>
-                            <td>
-                                <span class="fw-bold text-dark text-nowrap">{{ $rec->programacion?->vehiculo?->placa ?? '—' }}</span>
-                            </td>
-                            <td>
-                                <span class="etiqueta etiqueta-azul">{{ $rec->programacion?->zona?->nombre ?? '—' }}</span>
-                            </td>
-                            <td>
-                                <div>
-                                    <span class="fw-semibold">{{ $rec->conductor?->nombre_completo ?? '—' }}</span>
-                                </div>
-                                @if ($rec->conductor_id === $rec->programacion?->conductor_id)
-                                    <span class="etiqueta etiqueta-gris">Titular</span>
-                                @else
-                                    <span class="etiqueta etiqueta-ambar">
-                                        Retén
-                                    </span>
-                                @endif
-                            </td>
-                            <td>
-                                @php
-                                    $ayudantesTitulares = $rec->programacion?->ayudantes->pluck('id') ?? collect();
-                                @endphp
-                                @forelse ($rec->ayudantes as $ayudanteRec)
-                                    <div class="mb-1">
-                                        <span class="fw-semibold">{{ $ayudanteRec->nombre_completo }}</span>
-                                        @if ($ayudantesTitulares->contains($ayudanteRec->id))
-                                            <span class="etiqueta etiqueta-gris">Titular</span>
-                                        @else
-                                            <span class="etiqueta etiqueta-ambar">
-                                                Retén
-                                            </span>
-                                        @endif
-                                    </div>
-                                @empty
-                                    <span class="texto-suave">Sin ayudante</span>
-                                @endforelse
-                            </td>
-                            <td>
-                                <div class="small fw-semibold">
-                                    {{ $rec->hora_inicio_real ? $rec->hora_inicio_real->format('H:i') : '—' }}
-                                </div>
-                            </td>
-                            <td>
-                                @if ($rec->estado === 'en_curso')
-                                    <span class="etiqueta etiqueta-azul">
-                                        En Curso
-                                    </span>
-                                @elseif ($rec->estado === 'completado')
-                                    <span class="etiqueta etiqueta-verde">
-                                        Completado
-                                    </span>
-                                @else
-                                    <span class="etiqueta etiqueta-gris">{{ ucfirst($rec->estado) }}</span>
-                                @endif
-                            </td>
-                            <td class="text-end">
-                                <div class="d-flex gap-2 justify-content-end align-items-center">
-                                    {{-- Botón Ver Detalle --}}
-                                    <x-boton-ver modal="modalRecorridoDetalle" :registro="[
-                                        'codigo' => '#REC-' . str_pad($rec->id, 4, '0', STR_PAD_LEFT),
-                                        'turno' => $rec->programacion?->turno?->nombre ?? '—',
-                                        'vehiculo' => ($rec->programacion?->vehiculo?->placa ?? '—') . ' (' . ($rec->programacion?->vehiculo?->modelo?->nombre ?? '') . ')',
-                                        'zona' => $rec->programacion?->zona?->nombre ?? '—',
-                                        'conductor' => ($rec->conductor?->nombre_completo ?? '—') . ($rec->conductor_id !== $rec->programacion?->conductor_id ? ' (Retén Asignado)' : ' (Titular)'),
-                                        'ayudante' => $rec->ayudantes->isEmpty()
-                                            ? 'Sin ayudante'
-                                            : $rec->ayudantes->map(fn ($a) => $a->nombre_completo . ($ayudantesTitulares->contains($a->id) ? '' : ' (Retén)'))->implode(', '),
-                                        'hora_inicio' => $rec->hora_inicio_real ? $rec->hora_inicio_real->format('d/m/Y H:i:s') : '—',
-                                        'hora_fin' => $rec->hora_fin_real ? $rec->hora_fin_real->format('d/m/Y H:i:s') : 'En ejecución',
-                                        'estado' => ucfirst($rec->estado),
-                                    ]" />
-
-                                    {{-- Detalle completo con el trayecto GPS en el mapa --}}
-                                    <a href="{{ route('panel.recorridos.show', $rec) }}" class="btn btn-sm btn-outline-primary" title="Ver trayecto en el mapa">
-                                        <i class="bi bi-map"></i>
-                                    </a>
-
-                                    {{-- Finalizar ruta si está en curso --}}
-                                    @if ($rec->estado === 'en_curso')
-                                        <form method="POST" action="{{ route('panel.recorridos.update', $rec) }}" class="d-inline">
-                                            @csrf
-                                            @method('PUT')
-                                            <input type="hidden" name="estado" value="completado">
-                                            <button type="submit" class="btn btn-sm btn-outline-verde" title="Finalizar Recorrido">
-                                                <i class="bi bi-flag-fill"></i>
-                                            </button>
-                                        </form>
-                                    @endif
-
-                                    {{-- Eliminar recorrido --}}
-                                    <x-boton-eliminar :ruta="route('panel.recorridos.destroy', $rec)" :nombre="'Recorrido #'.$rec->id" />
-                                </div>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
+                <tbody></tbody>
             </table>
         </div>
 
@@ -691,218 +502,315 @@
 
 @push('scripts')
 <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        // ============ SELECTOR DE VISTA: PENDIENTES / EN CURSO ============
-        document.querySelectorAll('.selector-vista [data-bs-toggle="tab"]').forEach(function (boton) {
-            boton.addEventListener('shown.bs.tab', function () {
-                document.getElementById('descripcion-vista').textContent = boton.dataset.descripcion;
-            });
-        });
+    (() => {
+        const T = TablasPanel;
+        const texto = DataTable.render.text();
+        const esc = (valor) => texto.display(valor ?? '');
+        const RUTA = @json(route('panel.recorridos.index'));
 
-        // ============ MODAL 1: INICIAR RUTA DESDE FILA ============
-        const botonesIniciar = document.querySelectorAll('.btn-iniciar-ruta');
-        botonesIniciar.forEach(function (btn) {
-            btn.addEventListener('click', function (evento) {
-                // Este botón llena el modal a mano (no con el mecanismo genérico de
-                // data-crear); si el clic sigue subiendo, modal-crear-editar también lo
-                // atrapa y "limpia" el formulario, borrando el programacion_id de aquí abajo.
-                evento.stopPropagation();
+        /** Una celda: el HTML solo se arma para mostrar; para buscar y ordenar va el texto plano. */
+        const celda = (html, plano) => (_valor, tipo, fila) => tipo === 'display' ? html(fila) : plano(fila);
+        const etiqueta = (clase, contenido) => `<span class="etiqueta ${clase}">${contenido}</span>`;
+        const asistio = (si) => si ? etiqueta('etiqueta-verde mt-1', 'Asistió Hoy') : etiqueta('etiqueta-roja mt-1', 'No Asistió');
 
-                const progId = btn.dataset.progId;
-                const turno = btn.dataset.progTurno;
-                const vehiculo = btn.dataset.progVehiculo;
-                const zona = btn.dataset.progZona;
-                const conductor = btn.dataset.progConductor;
-                const conductorAsistio = btn.dataset.progConductorAsistio === '1';
-                const ayudantes = JSON.parse(btn.dataset.progAyudantes || '[]');
-
-                // Rellenar cabecera del modal
-                const inputProgId = document.getElementById('input_programacion_id');
-                if (inputProgId) inputProgId.value = progId;
-
-                const resTurno = document.getElementById('resumen_turno');
-                if (resTurno) resTurno.textContent = turno;
-
-                const resVehiculo = document.getElementById('resumen_vehiculo');
-                if (resVehiculo) resVehiculo.textContent = vehiculo;
-
-                const resZona = document.getElementById('resumen_zona');
-                if (resZona) resZona.textContent = zona;
-
-                // Conductor
-                const nomCond = document.getElementById('nombre_conductor_titular');
-                if (nomCond) nomCond.textContent = conductor;
-
-                const alertaCondOk = document.getElementById('alerta_conductor_ok');
-                const alertaCondFalta = document.getElementById('alerta_conductor_falta');
-                const grupoCondReten = document.getElementById('grupo_conductor_reten');
-                const selCondReten = document.getElementById('select_conductor_reten');
-
-                if (conductorAsistio) {
-                    if (alertaCondOk) alertaCondOk.classList.remove('d-none');
-                    if (alertaCondFalta) alertaCondFalta.classList.add('d-none');
-                    if (selCondReten) {
-                        selCondReten.required = false;
-                        selCondReten.value = '';
-                    }
-                    if (grupoCondReten) grupoCondReten.classList.add('d-none');
-                } else {
-                    if (alertaCondOk) alertaCondOk.classList.add('d-none');
-                    if (alertaCondFalta) alertaCondFalta.classList.remove('d-none');
-                    if (selCondReten) selCondReten.required = true;
-                    if (grupoCondReten) grupoCondReten.classList.remove('d-none');
-                }
-
-                // Ayudantes dinámicos clonados desde la plantilla
-                const contenedorAyudantes = document.getElementById('contenedor_ayudantes');
-                const plantillaAyudante = document.getElementById('plantilla_ayudante');
-                if (contenedorAyudantes && plantillaAyudante) {
-                    contenedorAyudantes.innerHTML = '';
-
-                    ayudantes.forEach(function (ayudante) {
-                        const tarjeta = plantillaAyudante.content.cloneNode(true);
-
-                        tarjeta.querySelector('.nombre-ayudante').textContent = ayudante.nombre;
-
-                        const alertaOk = tarjeta.querySelector('.alerta-ayudante-ok');
-                        const alertaFalta = tarjeta.querySelector('.alerta-ayudante-falta');
-                        const grupoReten = tarjeta.querySelector('.grupo-ayudante-reten');
-                        const selectReten = tarjeta.querySelector('.select-ayudante-reten');
-
-                        selectReten.name = `ayudantes_retenes[${ayudante.id}]`;
-
-                        if (ayudante.asistio) {
-                            alertaOk.classList.remove('d-none');
-                            grupoReten.classList.add('d-none');
-                            selectReten.required = false;
-                        } else {
-                            alertaFalta.classList.remove('d-none');
-                            grupoReten.classList.remove('d-none');
-                            selectReten.required = true;
-                        }
-
-                        contenedorAyudantes.appendChild(tarjeta);
-                    });
-                }
-
-                bootstrap.Modal.getOrCreateInstance(document.getElementById('modalIniciarRecorrido')).show();
-            });
-        });
-
-        // ============ MODAL 2: SELECCIÓN DINÁMICA DE PROGRAMACIÓN MANUAL ============
-        const selectProgManual = document.getElementById('manual_programacion_id');
-        if (selectProgManual) {
-            selectProgManual.addEventListener('change', function () {
-                const opt = this.options[this.selectedIndex];
-                const contenedorResumen = document.getElementById('manual_resumen_contenedor');
-                const contenedorAyudantes = document.getElementById('manual_contenedor_ayudantes');
-                const plantillaAyudanteManual = document.getElementById('plantilla_ayudante_manual');
-
-                if (!opt || !opt.value) {
-                    if (contenedorResumen) contenedorResumen.classList.add('d-none');
-                    if (contenedorAyudantes) contenedorAyudantes.innerHTML = '';
-                    const nomCond = document.getElementById('manual_nombre_conductor');
-                    if (nomCond) nomCond.textContent = '—';
-                    const alOk = document.getElementById('manual_alerta_conductor_ok');
-                    if (alOk) alOk.classList.add('d-none');
-                    const alFalta = document.getElementById('manual_alerta_conductor_falta');
-                    if (alFalta) alFalta.classList.add('d-none');
-                    return;
-                }
-
-                if (contenedorResumen) contenedorResumen.classList.remove('d-none');
-
-                const turno = opt.dataset.turno || '—';
-                const vehiculo = opt.dataset.vehiculo || '—';
-                const zona = opt.dataset.zona || '—';
-                const conductor = opt.dataset.conductor || '—';
-                const conductorAsistio = opt.dataset.conductorAsistio === '1';
-                const ayudantes = JSON.parse(opt.dataset.ayudantes || '[]');
-
-                const elTurno = document.getElementById('manual_resumen_turno');
-                if (elTurno) elTurno.textContent = turno;
-                const elVehiculo = document.getElementById('manual_resumen_vehiculo');
-                if (elVehiculo) elVehiculo.textContent = vehiculo;
-                const elZona = document.getElementById('manual_resumen_zona');
-                if (elZona) elZona.textContent = zona;
-
-                const nomCond = document.getElementById('manual_nombre_conductor');
-                if (nomCond) nomCond.textContent = conductor;
-
-                const alOk = document.getElementById('manual_alerta_conductor_ok');
-                const alFalta = document.getElementById('manual_alerta_conductor_falta');
-                const selReten = document.getElementById('manual_select_conductor_reten');
-
-                if (conductorAsistio) {
-                    if (alOk) alOk.classList.remove('d-none');
-                    if (alFalta) alFalta.classList.add('d-none');
-                    if (selReten) selReten.required = false;
-                } else {
-                    if (alOk) alOk.classList.add('d-none');
-                    if (alFalta) alFalta.classList.remove('d-none');
-                    if (selReten) selReten.required = true;
-                }
-
-                // Renderizar ayudantes
-                if (contenedorAyudantes && plantillaAyudanteManual) {
-                    contenedorAyudantes.innerHTML = '';
-                    ayudantes.forEach(function (ayu) {
-                        const tarjeta = plantillaAyudanteManual.content.cloneNode(true);
-                        tarjeta.querySelector('.nombre-ayudante-manual').textContent = ayu.nombre;
-
-                        const aOk = tarjeta.querySelector('.alerta-ayudante-manual-ok');
-                        const aFalta = tarjeta.querySelector('.alerta-ayudante-manual-falta');
-                        const sReten = tarjeta.querySelector('.select-ayudante-manual-reten');
-
-                        sReten.name = `ayudantes_retenes[${ayu.id}]`;
-
-                        if (ayu.asistio) {
-                            aOk.classList.remove('d-none');
-                            sReten.required = false;
-                        } else {
-                            aFalta.classList.remove('d-none');
-                            sReten.required = true;
-                        }
-
-                        contenedorAyudantes.appendChild(tarjeta);
-                    });
-                }
-            });
-        }
-    });
-</script>
-@endpush
-
-@push('scripts')
-<script>
-    /*
-     * DataTables para las dos vistas de "Rutas de Hoy". Se inicia DESPUÉS del script anterior
-     * (que engancha los botones de cada fila), así los botones de todas las páginas ya tienen
-     * su evento. El buscador de arriba busca en las dos tablas a la vez.
-     */
-    document.addEventListener('DOMContentLoaded', function () {
-        const opciones = (vacio, ordenInicial) => ({
-            autoWidth: false,
-            pageLength: 10,
-            lengthMenu: [10, 25, 50],
-            order: ordenInicial,
-            columnDefs: [{ targets: -1, orderable: false, searchable: false }],
+        const opciones = (vacio) => ({
+            autoWidth: false, pageLength: 10, lengthMenu: [10, 25, 50], data: [],
             layout: { topStart: 'pageLength', topEnd: null },
-            language: { ...TablasPanel.idioma, emptyTable: vacio },
+            language: { ...T.idioma, emptyTable: vacio },
         });
 
-        const tablas = [
-            new DataTable('#tabla-rutas-pendientes', opciones('No hay programaciones pendientes para iniciar hoy.', [])),
-            new DataTable('#tabla-recorridos-hoy', opciones('Aún no se han iniciado recorridos hoy.', [])),
-        ];
+        const tablaPendientes = new DataTable('#tabla-rutas-pendientes', {
+            ...opciones('No hay programaciones pendientes para iniciar hoy.'),
+            columns: [
+                { data: 'turno', render: celda(
+                    (f) => `<span class="fw-bold text-dark">${esc(f.turno)}</span>${f.horario ? `<div class="small texto-suave">${esc(f.horario)}</div>` : ''}`,
+                    (f) => `${f.turno} ${f.horario}`) },
+                { data: 'placa', render: celda(
+                    (f) => f.modelo ? `<span class="fw-bold text-dark">${esc(f.placa)}</span><div class="small texto-suave">${esc(f.modelo)}</div>` : '<span class="texto-suave">—</span>',
+                    (f) => `${f.placa} ${f.modelo}`) },
+                { data: 'zona', render: celda((f) => etiqueta('etiqueta-azul', esc(f.zona)), (f) => f.zona) },
+                { data: 'conductor', render: celda(
+                    (f) => f.conductor ? `<div><span class="fw-semibold">${esc(f.conductor)}</span></div>${asistio(f.conductor_asistio)}` : '<span class="texto-suave">Sin conductor</span>',
+                    (f) => f.conductor ?? 'Sin conductor') },
+                { data: 'ayudantes', render: celda(
+                    (f) => f.ayudantes.length
+                        ? f.ayudantes.map((a) => `<div class="mb-1"><span class="fw-semibold">${esc(a.nombre)}</span><div>${asistio(a.asistio).replace(' mt-1', '')}</div></div>`).join('')
+                        : '<span class="texto-suave">No asignado</span>',
+                    (f) => f.ayudantes.map((a) => a.nombre).join(' ')) },
+                { data: 'requiere_reten', render: celda(
+                    (f) => f.requiere_reten ? etiqueta('etiqueta-roja px-2 py-1', 'Requiere Retén') : etiqueta('etiqueta-verde px-2 py-1', 'Personal Completo'),
+                    (f) => f.requiere_reten ? 'Requiere Retén' : 'Personal Completo') },
+                { data: null, orderable: false, searchable: false, className: 'text-end', render: celda(
+                    (f) => `<button type="button" data-accion="iniciar" class="btn btn-sm ${f.requiere_reten ? 'btn-outline-rojo' : 'btn-verde'}"><i class="bi bi-play-circle me-1"></i> Iniciar Recorrido</button>`,
+                    () => '') },
+            ],
+        });
 
+        const puedeEliminar = T.tienePermiso('recorridos', 'eliminar');
+        const puedeEditar = T.tienePermiso('recorridos', 'editar');
+
+        const tablaHoy = new DataTable('#tabla-recorridos-hoy', {
+            ...opciones('Aún no se han iniciado recorridos hoy.'),
+            columns: [
+                { data: 'codigo', render: celda((f) => `<span class="fw-bold font-monospace text-primary text-nowrap">${esc(f.codigo)}</span>`, (f) => f.codigo) },
+                { data: 'turno', render: celda((f) => `<span class="fw-semibold">${esc(f.turno)}</span>`, (f) => f.turno) },
+                { data: 'placa', render: celda((f) => `<span class="fw-bold text-dark text-nowrap">${esc(f.placa)}</span>`, (f) => f.placa) },
+                { data: 'zona', render: celda((f) => etiqueta('etiqueta-azul', esc(f.zona)), (f) => f.zona) },
+                { data: 'conductor', render: celda(
+                    (f) => `<div><span class="fw-semibold">${esc(f.conductor)}</span></div>${f.conductor_titular ? etiqueta('etiqueta-gris', 'Titular') : etiqueta('etiqueta-ambar', 'Retén')}`,
+                    (f) => f.conductor) },
+                { data: 'ayudantes', render: celda(
+                    (f) => f.ayudantes.length
+                        ? f.ayudantes.map((a) => `<div class="mb-1"><span class="fw-semibold">${esc(a.nombre)}</span> ${a.titular ? etiqueta('etiqueta-gris', 'Titular') : etiqueta('etiqueta-ambar', 'Retén')}</div>`).join('')
+                        : '<span class="texto-suave">Sin ayudante</span>',
+                    (f) => f.ayudantes.map((a) => a.nombre).join(' ')) },
+                { data: 'inicio', render: celda((f) => `<div class="small fw-semibold">${esc(f.inicio)}</div>`, (f) => f.inicio) },
+                { data: 'estado', render: celda(
+                    (f) => etiqueta({ en_curso: 'etiqueta-azul', completado: 'etiqueta-verde' }[f.estado] ?? 'etiqueta-gris', esc(f.estado_texto)),
+                    (f) => f.estado_texto) },
+                { data: null, orderable: false, searchable: false, className: 'text-end', render: celda(
+                    (f) => `<div class="d-flex gap-2 justify-content-end align-items-center">
+                        ${T.botonAccion('ver', 'bi-eye', 'Ver detalle', 'btn-outline-oscuro', true)}
+                        <a href="${esc(f.ver_url)}" class="btn btn-sm btn-outline-primary" title="Ver trayecto en el mapa"><i class="bi bi-map"></i></a>
+                        ${f.puede_finalizar ? T.botonAccion('finalizar', 'bi-flag-fill', 'Finalizar Recorrido', 'btn-outline-verde', puedeEditar) : ''}
+                        ${T.botonAccion('eliminar', 'bi-trash', 'Eliminar', 'btn-outline-rojo', puedeEliminar)}
+                    </div>`,
+                    () => '') },
+            ],
+        });
+
+        // El buscador de arriba busca en las dos tablas a la vez
         const buscador = document.getElementById('buscador-recorridos');
-        buscador?.addEventListener('input', () => tablas.forEach((tabla) => tabla.search(buscador.value).draw()));
+        buscador?.addEventListener('input', () => [tablaPendientes, tablaHoy].forEach((tabla) => tabla.search(buscador.value).draw()));
 
-        // Una tabla que estaba oculta en otra pestaña recalcula sus columnas al mostrarse
+        // Selector de vista: pendientes / en curso
         document.querySelectorAll('.selector-vista [data-bs-toggle="tab"]').forEach((boton) => {
-            boton.addEventListener('shown.bs.tab', () => tablas.forEach((tabla) => tabla.columns.adjust()));
+            boton.addEventListener('shown.bs.tab', () => {
+                document.getElementById('descripcion-vista').textContent = boton.dataset.descripcion;
+                [tablaPendientes, tablaHoy].forEach((tabla) => tabla.columns.adjust());
+            });
         });
-    });
+
+        // ============ CARGA DE LOS DATOS DEL DÍA ============
+        const selectConductor = document.getElementById('select_conductor_reten');
+        const selectConductorManual = document.getElementById('manual_select_conductor_reten');
+        const selectProgramacionManual = document.getElementById('manual_programacion_id');
+        const plantillaAyudante = document.getElementById('plantilla_ayudante');
+        const plantillaAyudanteManual = document.getElementById('plantilla_ayudante_manual');
+
+        /** Deja la primera opción (el texto "Seleccione...") y vuelve a poner los retenes con su asistencia de hoy. */
+        function llenarRetenes(select, personas) {
+            const valor = select.value;
+            [...select.options].slice(1).forEach((opcion) => opcion.remove());
+            personas.forEach((persona) => {
+                select.add(new Option(`${persona.nombre} ${persona.presente ? '— (Presente hoy)' : '— (Disponible)'}`, persona.id));
+            });
+            select.value = valor;
+        }
+
+        function llenarProgramacionesManual(pendientes) {
+            const valor = selectProgramacionManual.value;
+            [...selectProgramacionManual.options].slice(1).forEach((opcion) => opcion.remove());
+            pendientes.forEach((f) => {
+                const opcion = new Option(`#${f.id} — ${f.turno} | ${f.placa} | Conductor: ${f.conductor ?? 'Sin conductor'} (${f.zona})`, f.id);
+                opcion.dataset.turno = f.turno;
+                opcion.dataset.vehiculo = f.vehiculo;
+                opcion.dataset.zona = f.zona;
+                opcion.dataset.conductor = f.conductor ?? '—';
+                opcion.dataset.conductorAsistio = f.conductor_asistio ? '1' : '0';
+                opcion.dataset.ayudantes = JSON.stringify(f.ayudantes);
+                selectProgramacionManual.add(opcion);
+            });
+            selectProgramacionManual.value = valor;
+        }
+
+        let retenes = { conductores: [], ayudantes: [] };
+
+        async function cargar() {
+            try {
+                const datos = await T.pedirJson(RUTA);
+                tablaPendientes.clear().rows.add(datos.pendientes).draw(false);
+                tablaHoy.clear().rows.add(datos.recorridos).draw(false);
+                document.querySelectorAll('[data-contador="pendientes"], [data-tarjeta="pendientes"]').forEach((e) => { e.textContent = datos.pendientes.length; });
+                document.querySelectorAll('[data-contador="recorridos"], [data-tarjeta="recorridos"]').forEach((e) => { e.textContent = datos.recorridos.length; });
+
+                retenes = datos.retenes;
+                llenarRetenes(selectConductor, retenes.conductores);
+                llenarRetenes(selectConductorManual, retenes.conductores);
+                llenarRetenes(plantillaAyudante.content.querySelector('.select-ayudante-reten'), retenes.ayudantes);
+                llenarRetenes(plantillaAyudanteManual.content.querySelector('.select-ayudante-manual-reten'), retenes.ayudantes);
+                llenarProgramacionesManual(datos.pendientes);
+            } catch (error) {
+                T.avisarError(error);
+            }
+        }
+
+        // ============ MODAL 1: INICIAR RUTA DESDE LA FILA ============
+        const modalIniciar = document.getElementById('modalIniciarRecorrido');
+        const formularioIniciar = modalIniciar.querySelector('form');
+
+        function abrirIniciar(fila) {
+            formularioIniciar.reset();
+            avisos.get(formularioIniciar).limpiar();
+            document.getElementById('input_programacion_id').value = fila.id;
+            document.getElementById('resumen_turno').textContent = fila.turno;
+            document.getElementById('resumen_vehiculo').textContent = fila.vehiculo;
+            document.getElementById('resumen_zona').textContent = fila.zona;
+            document.getElementById('nombre_conductor_titular').textContent = fila.conductor ?? '—';
+
+            const alertaOk = document.getElementById('alerta_conductor_ok');
+            const alertaFalta = document.getElementById('alerta_conductor_falta');
+            const grupo = document.getElementById('grupo_conductor_reten');
+            alertaOk.classList.toggle('d-none', !fila.conductor_asistio);
+            alertaFalta.classList.toggle('d-none', fila.conductor_asistio);
+            grupo.classList.toggle('d-none', fila.conductor_asistio);
+            selectConductor.required = !fila.conductor_asistio;
+            selectConductor.value = '';
+
+            const contenedor = document.getElementById('contenedor_ayudantes');
+            contenedor.innerHTML = '';
+            fila.ayudantes.forEach((ayudante) => {
+                const tarjeta = plantillaAyudante.content.cloneNode(true);
+                tarjeta.querySelector('.nombre-ayudante').textContent = ayudante.nombre;
+                const select = tarjeta.querySelector('.select-ayudante-reten');
+                select.name = `ayudantes_retenes[${ayudante.id}]`;
+                select.required = !ayudante.asistio;
+                tarjeta.querySelector('.alerta-ayudante-ok').classList.toggle('d-none', !ayudante.asistio);
+                tarjeta.querySelector('.alerta-ayudante-falta').classList.toggle('d-none', ayudante.asistio);
+                tarjeta.querySelector('.grupo-ayudante-reten').classList.toggle('d-none', ayudante.asistio);
+                contenedor.appendChild(tarjeta);
+            });
+
+            bootstrap.Modal.getOrCreateInstance(modalIniciar).show();
+        }
+
+        // ============ MODAL 2: RECORRIDO MANUAL / CONTINGENCIA ============
+        const modalManual = document.getElementById('modalNuevoRecorridoManual');
+        const formularioManual = modalManual.querySelector('form');
+
+        selectProgramacionManual.addEventListener('change', function () {
+            const opcion = this.options[this.selectedIndex];
+            const resumen = document.getElementById('manual_resumen_contenedor');
+            const contenedor = document.getElementById('manual_contenedor_ayudantes');
+            const alertaOk = document.getElementById('manual_alerta_conductor_ok');
+            const alertaFalta = document.getElementById('manual_alerta_conductor_falta');
+
+            contenedor.innerHTML = '';
+            if (!opcion?.value) {
+                resumen.classList.add('d-none');
+                document.getElementById('manual_nombre_conductor').textContent = '—';
+                alertaOk.classList.add('d-none');
+                alertaFalta.classList.add('d-none');
+                selectConductorManual.required = false;
+                return;
+            }
+
+            resumen.classList.remove('d-none');
+            document.getElementById('manual_resumen_turno').textContent = opcion.dataset.turno || '—';
+            document.getElementById('manual_resumen_vehiculo').textContent = opcion.dataset.vehiculo || '—';
+            document.getElementById('manual_resumen_zona').textContent = opcion.dataset.zona || '—';
+            document.getElementById('manual_nombre_conductor').textContent = opcion.dataset.conductor || '—';
+
+            const conductorAsistio = opcion.dataset.conductorAsistio === '1';
+            alertaOk.classList.toggle('d-none', !conductorAsistio);
+            alertaFalta.classList.toggle('d-none', conductorAsistio);
+            selectConductorManual.required = !conductorAsistio;
+
+            JSON.parse(opcion.dataset.ayudantes || '[]').forEach((ayudante) => {
+                const tarjeta = plantillaAyudanteManual.content.cloneNode(true);
+                tarjeta.querySelector('.nombre-ayudante-manual').textContent = ayudante.nombre;
+                const select = tarjeta.querySelector('.select-ayudante-manual-reten');
+                select.name = `ayudantes_retenes[${ayudante.id}]`;
+                select.required = !ayudante.asistio;
+                tarjeta.querySelector('.alerta-ayudante-manual-ok').classList.toggle('d-none', !ayudante.asistio);
+                tarjeta.querySelector('.alerta-ayudante-manual-falta').classList.toggle('d-none', ayudante.asistio);
+                contenedor.appendChild(tarjeta);
+            });
+        });
+
+        // ============ ENVÍO POR AJAX DE LOS DOS FORMULARIOS (sin recargar la página) ============
+        /** Un cuadro rojo arriba del formulario con los errores del servidor. */
+        const avisos = new Map();
+        [formularioIniciar, formularioManual].forEach((formulario) => {
+            const caja = document.createElement('div');
+            caja.className = 'alert alert-danger d-none';
+            caja.setAttribute('role', 'alert');
+            formulario.querySelector('.modal-body').prepend(caja);
+            avisos.set(formulario, {
+                mostrar: (mensaje) => { caja.textContent = mensaje; caja.classList.remove('d-none'); },
+                limpiar: () => { caja.textContent = ''; caja.classList.add('d-none'); },
+            });
+
+            formulario.addEventListener('submit', async (evento) => {
+                evento.preventDefault();
+                const boton = formulario.querySelector('[type="submit"]');
+                if (boton.disabled) return;
+                avisos.get(formulario).limpiar();
+                boton.disabled = true;
+                try {
+                    const datos = await T.pedirJson(formulario.action, { method: 'POST', body: new FormData(formulario) });
+                    bootstrap.Modal.getOrCreateInstance(formulario.closest('.modal')).hide();
+                    await cargar();
+                    T.exito(datos.message);
+                } catch (error) {
+                    avisos.get(formulario).mostrar(error.errores ? Object.values(error.errores).flat().join(' ') : error.message);
+                } finally {
+                    boton.disabled = false;
+                }
+            });
+        });
+
+        // ============ ACCIONES DE LAS FILAS ============
+        document.querySelector('#tabla-rutas-pendientes').addEventListener('click', (evento) => {
+            const boton = evento.target.closest('[data-accion="iniciar"]');
+            if (!boton) return;
+            abrirIniciar(tablaPendientes.row(boton.closest('tr')).data());
+        });
+
+        document.querySelector('#tabla-recorridos-hoy').addEventListener('click', async (evento) => {
+            const boton = evento.target.closest('[data-accion]');
+            if (!boton || boton.disabled) return;
+            const fila = tablaHoy.row(boton.closest('tr')).data();
+            if (!fila) return;
+
+            if (boton.dataset.accion === 'ver') {
+                const ventana = document.getElementById('modalRecorridoDetalle');
+                llenarCampos(ventana, fila.detalle);
+                bootstrap.Modal.getOrCreateInstance(ventana).show();
+                return;
+            }
+
+            const finalizar = boton.dataset.accion === 'finalizar';
+            const confirmar = await Swal.fire(finalizar ? {
+                title: '¿Finalizar recorrido?', text: `${fila.codigo} pasará a Completado.`, icon: 'question',
+                showCancelButton: true, confirmButtonText: 'Sí, finalizar', cancelButtonText: 'Cancelar', confirmButtonColor: '#16A34A',
+            } : {
+                title: '¿Eliminar recorrido?', text: `Se eliminará ${fila.codigo}. Esta acción no se puede deshacer.`, icon: 'warning',
+                showCancelButton: true, confirmButtonText: 'Sí, eliminar', cancelButtonText: 'Cancelar', confirmButtonColor: '#DC2626',
+            });
+            if (!confirmar.isConfirmed) return;
+
+            boton.disabled = true;
+            try {
+                let datos;
+                if (finalizar) {
+                    const cuerpo = new FormData();
+                    cuerpo.append('_method', 'PUT');
+                    cuerpo.append('estado', 'completado');
+                    datos = await T.pedirJson(fila.actualizar_url, { method: 'POST', body: cuerpo });
+                } else {
+                    datos = await T.pedirJson(fila.eliminar_url, { method: 'DELETE' });
+                }
+                await cargar();
+                T.exito(datos.message);
+            } catch (error) {
+                T.avisarError(error);
+            } finally {
+                boton.disabled = false;
+            }
+        });
+
+        cargar();
+    })();
 </script>
 @endpush
