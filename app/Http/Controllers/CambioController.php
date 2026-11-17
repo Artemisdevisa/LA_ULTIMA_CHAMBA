@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Feriado;
+use App\Models\Contrato;
 use App\Models\HistorialProgramacion;
 use App\Models\MotivoCambio;
 use App\Models\Personal;
@@ -12,15 +12,28 @@ use App\Models\Turno;
 use App\Models\Vacacion;
 use App\Models\Vehiculo;
 use App\Models\Zona;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class CambioController extends Controller
 {
+    /**
+     * Tipos de cambio masivo: lo que se reemplaza en cada día del rango.
+     */
+    private const TIPOS_DE_CAMBIO = [
+        'turno' => 'Turno',
+        'conductor' => 'Conductor',
+        'ocupante' => 'Ocupante',
+        'vehiculo' => 'Vehículo',
+    ];
+
     /**
      * La vista carga el historial por AJAX y DataTables lo pagina en el navegador.
      * Los filtros de fecha y tipo llegan por la URL y se aplican aquí.
@@ -82,6 +95,7 @@ class CambioController extends Controller
                         'ordenar' => $item->created_at?->getTimestamp() ?? 0,
                     ],
                     'programacion_id' => $item->programacion_id,
+                    'dia' => $item->fecha?->format('d/m/Y'),
                     'programacion_url' => $item->programacion
                         ? route('panel.programaciones.index', ['buscar' => $item->programacion_id])
                         : null,
@@ -104,6 +118,10 @@ class CambioController extends Controller
             ->whereHas('funcion', fn ($q) => $q->where('nombre', 'Conductor'))
             ->ordenado()
             ->get();
+        $ayudantes = Personal::where('activo', true)
+            ->whereHas('funcion', fn ($q) => $q->where('nombre', 'Ayudante'))
+            ->ordenado()
+            ->get();
         $motivos = MotivoCambio::where('activo', true)->orderBy('nombre')->get();
 
         return view('panel.cambios.historial.Index', compact(
@@ -111,6 +129,7 @@ class CambioController extends Controller
             'turnos',
             'vehiculos',
             'conductores',
+            'ayudantes',
             'motivos',
             'fechaInicio',
             'fechaFin',
@@ -146,6 +165,7 @@ class CambioController extends Controller
                 'fecha' => $historial->created_at?->format('d/m/Y H:i') ?? '—',
                 'usuario' => $historial->usuario_nombre ?: 'Sistema',
                 'accion' => $historial->accion,
+                'dia' => $historial->fecha?->format('d/m/Y'),
                 'detalle' => $historial->detalle ?: 'Sin detalle registrado',
                 'programacion' => [
                     'id' => $prog?->id ?? '—',
@@ -172,260 +192,322 @@ class CambioController extends Controller
     }
 
     /**
-     * Previsualiza el impacto de una operación masiva antes de confirmar.
+     * Vista previa del cambio masivo: corre las mismas validaciones que la aplicación y dice cuántos días
+     * y programaciones se van a modificar, sin guardar nada.
      */
     public function previsualizarMasivo(Request $request): JsonResponse
     {
-        $validador = Validator::make($request->all(), [
-            'fecha_inicio' => ['required', 'date'],
-            'fecha_fin' => ['required', 'date', 'after_or_equal:fecha_inicio'],
-            'zona_id' => ['nullable', 'integer', 'exists:zonas,id'],
-            'tipo_cambio' => ['required', 'string', 'in:turno,vehiculo,conductor'],
-            'recurso_origen_id' => ['required', 'integer'],
-            'recurso_destino_id' => ['required', 'integer', 'different:recurso_origen_id'],
-            'motivo' => ['required', 'string', 'max:150'],
-            'descripcion' => ['nullable', 'string', 'max:255'],
-        ], [
-            'fecha_inicio.required' => 'La fecha de inicio es requerida.',
-            'fecha_fin.required' => 'La fecha de fin es requerida.',
-            'fecha_fin.after_or_equal' => 'La fecha de fin debe ser posterior o igual a la de inicio.',
-            'recurso_destino_id.different' => 'El nuevo recurso debe ser diferente al recurso a reemplazar.',
-            'motivo.required' => 'Debe seleccionar un motivo para el cambio masivo.',
-        ]);
+        $analisis = $this->analizarCambioMasivo($request);
 
-        if ($validador->fails()) {
-            return response()->json([
-                'success' => false,
-                'errores' => $validador->errors()->all(),
-            ], 422);
+        if ($analisis['errores'] !== []) {
+            return response()->json(['success' => false, 'errores' => $analisis['errores']], 422);
         }
 
-        $fechaInicio = $request->input('fecha_inicio');
-        $fechaFin = $request->input('fecha_fin');
-        $zonaId = $request->filled('zona_id') ? (int) $request->input('zona_id') : null;
-        $tipoCambio = $request->input('tipo_cambio');
-        $recursoOrigenId = (int) $request->input('recurso_origen_id');
-        $recursoDestinoId = (int) $request->input('recurso_destino_id');
-
-        $query = Programacion::whereDate('fecha_inicio', '<=', $fechaFin)
-            ->whereDate('fecha_termino', '>=', $fechaInicio)
-            ->where('estado', '!=', Programacion::ESTADO_FINALIZADA);
-
-        if ($zonaId) {
-            $query->where('zona_id', $zonaId);
-        }
-
-        if ($tipoCambio === 'turno') {
-            $query->where('turno_id', $recursoOrigenId);
-            $origenTexto = Turno::find($recursoOrigenId)?->nombre ?? ('Turno #'.$recursoOrigenId);
-            $destinoTexto = Turno::find($recursoDestinoId)?->nombre ?? ('Turno #'.$recursoDestinoId);
-        } elseif ($tipoCambio === 'vehiculo') {
-            $query->where('vehiculo_id', $recursoOrigenId);
-            $origenTexto = Vehiculo::find($recursoOrigenId)?->placa ?? ('Vehículo #'.$recursoOrigenId);
-            $destinoTexto = Vehiculo::find($recursoDestinoId)?->placa ?? ('Vehículo #'.$recursoDestinoId);
-        } else {
-            $query->where('conductor_id', $recursoOrigenId);
-            $origenTexto = Personal::find($recursoOrigenId)?->nombre_completo ?? ('Personal #'.$recursoOrigenId);
-            $destinoTexto = Personal::find($recursoDestinoId)?->nombre_completo ?? ('Personal #'.$recursoDestinoId);
-        }
-
-        $programaciones = $query->with(['zona', 'turno'])->get();
-        $totalAfectadas = $programaciones->count();
-
-        if ($tipoCambio === 'conductor') {
-            $problemas = $this->problemasDelConductorNuevo($recursoDestinoId, $programaciones);
-
-            if ($problemas !== []) {
-                return response()->json(['success' => false, 'errores' => $problemas], 422);
-            }
-        }
-
-        $zonaTexto = $zonaId ? (Zona::find($zonaId)?->nombre ?? 'Zona #'.$zonaId) : 'Todas las zonas';
-
-        return response()->json([
-            'success' => true,
-            'total_afectadas' => $totalAfectadas,
-            'tipo_cambio' => ucfirst($tipoCambio),
-            'recurso_origen_texto' => $origenTexto,
-            'recurso_destino_texto' => $destinoTexto,
-            'rango_fechas' => date('d/m/Y', strtotime($fechaInicio)).' al '.date('d/m/Y', strtotime($fechaFin)),
-            'zona_texto' => $zonaTexto,
-            'motivo' => $request->input('motivo'),
-            'descripcion' => $request->input('descripcion') ?: 'Sin descripción adicional',
-        ]);
+        return response()->json(array_merge(['success' => true], $analisis['datos']));
     }
 
     /**
-     * Aplica el cambio masivo dentro de una transacción DB y genera el historial.
+     * Cambio masivo: reemplaza un turno, vehículo, conductor u ocupante en todos los días pendientes del rango
+     * de una zona. Solo cambian esos días (la programación general y los demás días quedan igual) y cada día
+     * deja su propio registro en el historial, con su fecha.
      */
     public function masivo(Request $request): JsonResponse
     {
-        $validador = Validator::make($request->all(), [
-            'fecha_inicio' => ['required', 'date'],
-            'fecha_fin' => ['required', 'date', 'after_or_equal:fecha_inicio'],
-            'zona_id' => ['nullable', 'integer', 'exists:zonas,id'],
-            'tipo_cambio' => ['required', 'string', 'in:turno,vehiculo,conductor'],
-            'recurso_origen_id' => ['required', 'integer'],
-            'recurso_destino_id' => ['required', 'integer', 'different:recurso_origen_id'],
-            'motivo' => ['required', 'string', 'max:150'],
-            'descripcion' => ['nullable', 'string', 'max:255'],
-        ]);
+        $analisis = $this->analizarCambioMasivo($request);
 
-        if ($validador->fails()) {
+        if ($analisis['errores'] !== []) {
+            return response()->json(['success' => false, 'errores' => $analisis['errores']], 422);
+        }
+
+        $dias = $analisis['dias'];
+
+        if ($dias->isEmpty()) {
             return response()->json([
                 'success' => false,
-                'errores' => $validador->errors()->all(),
+                'errores' => ['No hay días pendientes en ese rango y zona que usen el recurso a reemplazar.'],
             ], 422);
         }
 
-        $fechaInicio = $request->input('fecha_inicio');
-        $fechaFin = $request->input('fecha_fin');
-        $zonaId = $request->filled('zona_id') ? (int) $request->input('zona_id') : null;
-        $tipoCambio = $request->input('tipo_cambio');
-        $recursoOrigenId = (int) $request->input('recurso_origen_id');
-        $recursoDestinoId = (int) $request->input('recurso_destino_id');
-        $motivo = trim((string) $request->input('motivo'));
-        $descripcion = trim((string) $request->input('descripcion'));
+        $tipoCambio = (string) $request->input('tipo_cambio');
+        $origenId = (int) $request->input('recurso_origen_id');
+        $destinoId = (int) $request->input('recurso_destino_id');
+        $motivo = trim((string) $request->input('motivo')).' - '.trim((string) $request->input('descripcion'));
+        $detalle = Str::limit('Cambio masivo ('.self::TIPOS_DE_CAMBIO[$tipoCambio].'): '.$motivo, 255);
 
-        $query = Programacion::with(['recorridos', 'ayudantes', 'vehiculo', 'conductor', 'turno', 'zona'])
-            ->whereDate('fecha_inicio', '<=', $fechaFin)
-            ->whereDate('fecha_termino', '>=', $fechaInicio)
-            ->where('estado', '!=', Programacion::ESTADO_FINALIZADA);
+        DB::transaction(function () use ($dias, $tipoCambio, $origenId, $destinoId, $motivo, $detalle) {
+            /** @var Recorrido $dia */
+            foreach ($dias as $dia) {
+                $programacion = $dia->programacion;
+                $antes = $dia->resumenParaHistorial();
 
-        if ($zonaId) {
-            $query->where('zona_id', $zonaId);
-        }
+                $dia->update(match ($tipoCambio) {
+                    'turno' => ['turno_id' => $destinoId],
+                    'vehiculo' => ['vehiculo_id' => $destinoId],
+                    'conductor' => ['conductor_id' => $destinoId],
+                    default => ['ayudantes_finales' => $this->ayudantesConReemplazo($dia, $origenId, $destinoId)],
+                });
 
-        if ($tipoCambio === 'turno') {
-            $query->where('turno_id', $recursoOrigenId);
-        } elseif ($tipoCambio === 'vehiculo') {
-            $query->where('vehiculo_id', $recursoOrigenId);
-        } else {
-            $query->where('conductor_id', $recursoOrigenId);
-        }
+                $diferencias = Programacion::diferencias($antes, $dia->resumenParaHistorial());
 
-        $programaciones = $query->get();
-
-        if ($programaciones->isEmpty()) {
-            return response()->json([
-                'success' => false,
-                'errores' => ['No se encontraron programaciones activas que coincidan con los filtros seleccionados.'],
-            ], 422);
-        }
-
-        // Se repite aquí la revisión de la vista previa: entre una y otra pudo cambiar algo (p. ej. se aprobaron vacaciones)
-        if ($tipoCambio === 'conductor') {
-            $problemas = $this->problemasDelConductorNuevo($recursoDestinoId, $programaciones);
-
-            if ($problemas !== []) {
-                return response()->json(['success' => false, 'errores' => $problemas], 422);
-            }
-        }
-
-        $totalModificadas = 0;
-
-        DB::transaction(function () use ($programaciones, $tipoCambio, $recursoDestinoId, $motivo, $descripcion, &$totalModificadas) {
-            /** @var Programacion $prog */
-            foreach ($programaciones as $prog) {
-                $antes = $prog->resumenParaHistorial();
-
-                if ($tipoCambio === 'turno') {
-                    $prog->turno_id = $recursoDestinoId;
-                } elseif ($tipoCambio === 'vehiculo') {
-                    $prog->vehiculo_id = $recursoDestinoId;
-                } elseif ($tipoCambio === 'conductor') {
-                    $prog->conductor_id = $recursoDestinoId;
+                foreach ($diferencias as $campo => $cambio) {
+                    $diferencias[$campo]['motivo'] = $motivo;
                 }
 
-                $prog->estado = Programacion::ESTADO_REPROGRAMADO;
-                $prog->save();
-
-                if ($prog->recorridos()->exists()) {
-                    $prog->generarDias(now()->toDateString());
-                }
-
-                $despues = $prog->resumenParaHistorial();
-                $diferencias = Programacion::diferencias($antes, $despues);
-
-                $detalleTexto = "Cambio masivo ({$tipoCambio}): {$motivo}".($descripcion ? " - {$descripcion}" : '');
-
-                $prog->registrarHistorial('cambio_masivo', $detalleTexto, $diferencias);
-                $totalModificadas++;
+                $programacion->update(['estado' => Programacion::ESTADO_REPROGRAMADO]);
+                $programacion->registrarHistorial('cambio_masivo', $detalle, $diferencias, $dia->fecha_ejecucion->toDateString());
             }
         });
 
+        $totalProgramaciones = $dias->pluck('programacion_id')->unique()->count();
+
         return response()->json([
             'success' => true,
-            'afectadas' => $totalModificadas,
-            'message' => "Cambio masivo ejecutado con éxito. Se actualizaron {$totalModificadas} programación(es).",
+            'afectadas' => $dias->count(),
+            'message' => "Cambio masivo aplicado: se actualizaron {$dias->count()} día(s) de {$totalProgramaciones} programación(es). Los días fuera del rango no cambiaron.",
         ]);
     }
 
     /**
-     * Revisa que el conductor nuevo pueda quedarse con esas programaciones en los días que se van a rehacer
-     * (desde hoy hasta el fin de cada una, sin feriados): activo y con la función de Conductor, con contrato
-     * vigente, sin vacaciones aprobadas y sin otro recorrido en el mismo turno esos días.
+     * Valida el cambio masivo y busca los días que afecta: los pendientes del rango (desde hoy), de programaciones
+     * no finalizadas de la zona, que hoy usan el recurso a reemplazar. Lo usan la vista previa y la aplicación,
+     * así las dos revisan exactamente lo mismo.
      *
-     * @param  Collection<int, Programacion>  $programaciones
-     * @return list<string>
+     * @return array{errores: list<string>, dias: EloquentCollection<int, Recorrido>, datos: array<string, mixed>}
      */
-    private function problemasDelConductorNuevo(int $conductorId, Collection $programaciones): array
+    private function analizarCambioMasivo(Request $request): array
     {
-        $conductor = Personal::with(['funcion', 'vacaciones' => fn ($consulta) => $consulta->aprobadas()])->find($conductorId);
+        $validador = Validator::make($request->all(), [
+            'fecha_inicio' => ['required', 'date', 'after_or_equal:today'],
+            'fecha_fin' => ['required', 'date', 'after_or_equal:fecha_inicio'],
+            'zona_id' => ['required', 'integer', 'exists:zonas,id'],
+            'tipo_cambio' => ['required', 'string', Rule::in(array_keys(self::TIPOS_DE_CAMBIO))],
+            'recurso_origen_id' => ['required', 'integer'],
+            'recurso_destino_id' => ['required', 'integer', 'different:recurso_origen_id'],
+            'motivo' => ['required', 'string', 'max:150'],
+            'descripcion' => ['required', 'string', 'max:200'],
+        ], [
+            'fecha_inicio.required' => 'La fecha de inicio es requerida.',
+            'fecha_inicio.after_or_equal' => 'La fecha de inicio no puede ser anterior a hoy.',
+            'fecha_fin.required' => 'La fecha de fin es requerida.',
+            'fecha_fin.after_or_equal' => 'La fecha de fin debe ser posterior o igual a la de inicio.',
+            'zona_id.required' => 'Debe seleccionar una zona.',
+            'recurso_origen_id.required' => 'Debe seleccionar el recurso a reemplazar.',
+            'recurso_destino_id.required' => 'Debe seleccionar el nuevo recurso.',
+            'recurso_destino_id.different' => 'El nuevo recurso debe ser diferente al recurso a reemplazar.',
+            'motivo.required' => 'Debe seleccionar un motivo para el cambio masivo.',
+            'descripcion.required' => 'Debe escribir el detalle del motivo.',
+        ]);
 
-        if (! $conductor || ! $conductor->activo || $conductor->funcion?->nombre !== 'Conductor') {
-            return ['El nuevo conductor debe estar activo y tener la función de Conductor.'];
+        $vacio = new EloquentCollection;
+
+        if ($validador->fails()) {
+            return ['errores' => $validador->errors()->all(), 'dias' => $vacio, 'datos' => []];
         }
 
+        $inicio = (string) $request->input('fecha_inicio');
+        $fin = (string) $request->input('fecha_fin');
+        $zonaId = (int) $request->input('zona_id');
+        $tipo = (string) $request->input('tipo_cambio');
+        $origenId = (int) $request->input('recurso_origen_id');
+        $destinoId = (int) $request->input('recurso_destino_id');
+
+        // El recurso nuevo debe existir y estar disponible
+        $errorDestino = match ($tipo) {
+            'turno' => Turno::whereKey($destinoId)->exists() ? null : 'El nuevo turno no existe.',
+            'vehiculo' => Vehiculo::whereKey($destinoId)->where('estado', true)->exists() ? null : 'El nuevo vehículo debe estar activo.',
+            'conductor' => $this->esPersonalActivoCon($destinoId, 'Conductor') ? null : 'El nuevo conductor debe estar activo y tener la función de Conductor.',
+            default => $this->esPersonalActivoCon($destinoId, 'Ayudante') ? null : 'El nuevo ocupante debe estar activo y tener la función de Ayudante.',
+        };
+
+        if ($errorDestino) {
+            return ['errores' => [$errorDestino], 'dias' => $vacio, 'datos' => []];
+        }
+
+        $dias = Recorrido::with(['programacion.zona', 'turno', 'vehiculo', 'conductor', 'ayudantes'])
+            ->where('estado', 'pendiente')
+            ->whereDate('fecha_ejecucion', '>=', $inicio)
+            ->whereDate('fecha_ejecucion', '<=', $fin)
+            ->whereHas('programacion', fn ($consulta) => $consulta->where('zona_id', $zonaId)->where('estado', '!=', Programacion::ESTADO_FINALIZADA))
+            ->when($tipo === 'turno', fn ($consulta) => $consulta->where('turno_id', $origenId))
+            ->when($tipo === 'vehiculo', fn ($consulta) => $consulta->where('vehiculo_id', $origenId))
+            ->when($tipo === 'conductor', fn ($consulta) => $consulta->where('conductor_id', $origenId))
+            ->when($tipo === 'ocupante', fn ($consulta) => $consulta->whereHas('ayudantes', fn ($ayudantes) => $ayudantes->whereKey($origenId)))
+            ->orderBy('fecha_ejecucion')
+            ->get();
+
+        $errores = $dias->isEmpty() ? [] : $this->problemasDelCambioMasivo($dias, $tipo, $origenId, $destinoId);
+
+        return [
+            'errores' => $errores,
+            'dias' => $dias,
+            'datos' => [
+                'total_afectadas' => $dias->count(),
+                'total_programaciones' => $dias->pluck('programacion_id')->unique()->count(),
+                'tipo_cambio' => self::TIPOS_DE_CAMBIO[$tipo],
+                'recurso_origen_texto' => $this->nombreDelRecurso($tipo, $origenId),
+                'recurso_destino_texto' => $this->nombreDelRecurso($tipo, $destinoId),
+                'rango_fechas' => Carbon::parse($inicio)->format('d/m/Y').' al '.Carbon::parse($fin)->format('d/m/Y'),
+                'zona_texto' => Zona::find($zonaId)?->nombre ?? 'Zona #'.$zonaId,
+                'motivo' => $request->input('motivo'),
+                'descripcion' => $request->input('descripcion'),
+                'dias' => $dias->map(fn (Recorrido $dia) => $dia->fecha_ejecucion->format('d/m/Y').' · Prog. #'.$dia->programacion_id)->take(50)->values(),
+            ],
+        ];
+    }
+
+    /**
+     * Revisa cómo quedaría cada día tras el cambio: capacidad del vehículo, que la persona nueva no esté ya en
+     * ese día, su contrato y vacaciones en esas fechas, y que no choque con otro recorrido del mismo día y turno
+     * (ni con los demás días del propio cambio masivo).
+     *
+     * @param  EloquentCollection<int, Recorrido>  $dias
+     * @return list<string>
+     */
+    private function problemasDelCambioMasivo(EloquentCollection $dias, string $tipo, int $origenId, int $destinoId): array
+    {
         $problemas = [];
-        $hoy = today()->toDateString();
+        $esPersona = in_array($tipo, ['conductor', 'ocupante'], true);
 
-        foreach ($programaciones as $programacion) {
-            $desde = max($hoy, $programacion->fecha_inicio->toDateString());
-            $hasta = $programacion->fecha_termino->toDateString();
+        // Cómo queda cada día afectado (turno, vehículo y personas)
+        $resultantes = $dias->map(function (Recorrido $dia) use ($tipo, $origenId, $destinoId) {
+            $ayudantes = $dia->ayudantes->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-            if ($desde > $hasta) {
-                continue;
+            return [
+                'id' => $dia->id,
+                'programacion_id' => $dia->programacion_id,
+                'fecha' => $dia->fecha_ejecucion->toDateString(),
+                'turno_id' => $tipo === 'turno' ? $destinoId : (int) $dia->turno_id,
+                'vehiculo_id' => $tipo === 'vehiculo' ? $destinoId : (int) $dia->vehiculo_id,
+                'personas' => array_values(array_filter([
+                    $tipo === 'conductor' ? $destinoId : ($dia->conductor_id ? (int) $dia->conductor_id : null),
+                    ...($tipo === 'ocupante' ? $this->ayudantesConReemplazo($dia, $origenId, $destinoId) : $ayudantes),
+                ])),
+                'personas_antes' => array_values(array_filter([$dia->conductor_id ? (int) $dia->conductor_id : null, ...$ayudantes])),
+            ];
+        });
+
+        if ($tipo === 'vehiculo') {
+            $vehiculo = Vehiculo::find($destinoId);
+
+            foreach ($resultantes as $dia) {
+                if (count($dia['personas']) > $vehiculo->capacidad_ocupantes) {
+                    $problemas[] = "El vehículo {$vehiculo->placa} solo admite {$vehiculo->capacidad_ocupantes} personas y el día {$this->fechaCorta($dia['fecha'])} de la programación #{$dia['programacion_id']} tiene ".count($dia['personas']).'.';
+                }
+            }
+        }
+
+        if ($esPersona) {
+            $persona = Personal::with(['contratos', 'vacaciones' => fn ($consulta) => $consulta->aprobadas()])->find($destinoId);
+
+            // La persona nueva no puede estar ya en ese mismo día (con otro rol)
+            foreach ($resultantes as $dia) {
+                if (in_array($destinoId, $dia['personas_antes'], true)) {
+                    $problemas[] = "{$persona->nombre_legible} ya está asignado el día {$this->fechaCorta($dia['fecha'])} en la programación #{$dia['programacion_id']}.";
+                }
             }
 
-            $feriados = Feriado::activosEntre($desde, $hasta)->map(fn (Feriado $feriado) => $feriado->fecha->toDateString())->all();
-            $fechas = array_values(array_diff(Programacion::fechasDeRecoleccion($desde, $hasta, (array) $programacion->dias_semana), $feriados));
+            $fechas = $resultantes->pluck('fecha')->unique()->values()->all();
 
-            if ($fechas === []) {
-                continue;
+            $sinContrato = array_filter($fechas, fn (string $fecha) => ! $persona->contratos->contains(
+                fn (Contrato $contrato) => $contrato->activo
+                    && $contrato->fecha_inicio->toDateString() <= $fecha
+                    && ($contrato->fecha_termino === null || $contrato->fecha_termino->toDateString() >= $fecha)
+            ));
+
+            if ($sinContrato !== []) {
+                $problemas[] = "{$persona->nombre_legible} no tiene contrato vigente en: {$this->textoDeFechas($sinContrato)}.";
             }
 
-            $cual = 'la programación de '.($programacion->zona?->nombre ?? 'zona #'.$programacion->zona_id).' ('.($programacion->turno?->nombre ?? 'turno').')';
-
-            $enVacaciones = array_filter($fechas, fn (string $fecha) => $conductor->vacaciones->contains(
+            $enVacaciones = array_filter($fechas, fn (string $fecha) => $persona->vacaciones->contains(
                 fn (Vacacion $vacacion) => $vacacion->fecha_inicio->toDateString() <= $fecha && $vacacion->fecha_fin->toDateString() >= $fecha
             ));
 
             if ($enVacaciones !== []) {
-                $problemas[] = "{$conductor->nombre_legible} tiene vacaciones aprobadas en días de {$cual}: {$this->textoDeFechas($enVacaciones)}.";
+                $problemas[] = "{$persona->nombre_legible} tiene vacaciones aprobadas en: {$this->textoDeFechas($enVacaciones)}.";
             }
+        }
 
-            if (! Personal::whereKey($conductorId)->conContratoVigente($fechas[0], end($fechas))->exists()) {
-                $problemas[] = "{$conductor->nombre_legible} no tiene un contrato vigente que cubra {$cual} ({$this->textoDeFechas([$fechas[0], end($fechas)])}).";
-            }
+        // Choques con otros recorridos del mismo día y turno: los que no se tocan (como están) y los del propio lote (como quedarían)
+        $otros = Recorrido::with('ayudantes')
+            ->whereIn('fecha_ejecucion', $resultantes->pluck('fecha')->unique()->values()->all())
+            ->where('estado', '!=', 'cancelado')
+            ->whereNotIn('id', $resultantes->pluck('id')->all())
+            ->get()
+            ->map(fn (Recorrido $otro) => [
+                'id' => $otro->id,
+                'programacion_id' => $otro->programacion_id,
+                'fecha' => $otro->fecha_ejecucion->toDateString(),
+                'turno_id' => (int) $otro->turno_id,
+                'vehiculo_id' => (int) $otro->vehiculo_id,
+                'personas' => array_values(array_filter([$otro->conductor_id ? (int) $otro->conductor_id : null, ...$otro->ayudantes->pluck('id')->map(fn ($id) => (int) $id)->all()])),
+            ]);
 
-            $ocupado = Recorrido::where('estado', 'pendiente')
-                ->whereIn('fecha_ejecucion', $fechas)
-                ->where('programacion_id', '!=', $programacion->id)
-                ->where('turno_id', $programacion->turno_id)
-                ->where(fn ($consulta) => $consulta->where('conductor_id', $conductorId)
-                    ->orWhereHas('ayudantes', fn ($ayudantes) => $ayudantes->whereKey($conductorId)))
-                ->orderBy('fecha_ejecucion')
-                ->get()
-                ->map(fn (Recorrido $recorrido) => $recorrido->fecha_ejecucion->toDateString())
-                ->all();
+        $todos = $resultantes->concat($otros);
 
-            if ($ocupado !== []) {
-                $problemas[] = "{$conductor->nombre_legible} ya está en otro recorrido del mismo turno que {$cual}: {$this->textoDeFechas($ocupado)}.";
+        foreach ($resultantes as $dia) {
+            // Qué se revisa depende de lo que cambia: con turno nuevo, todo; con vehículo, el vehículo; con persona, esa persona
+            $revisarVehiculo = in_array($tipo, ['turno', 'vehiculo'], true);
+            $personasARevisar = match ($tipo) {
+                'turno' => $dia['personas'],
+                'conductor', 'ocupante' => [$destinoId],
+                default => [],
+            };
+
+            foreach ($todos as $otro) {
+                if ($otro['id'] === $dia['id'] || $otro['fecha'] !== $dia['fecha'] || $otro['turno_id'] !== $dia['turno_id']) {
+                    continue;
+                }
+
+                $fecha = $this->fechaCorta($dia['fecha']);
+
+                if ($revisarVehiculo && $otro['vehiculo_id'] === $dia['vehiculo_id']) {
+                    $placa = Vehiculo::find($dia['vehiculo_id'])?->placa ?? 'el vehículo';
+                    $par = collect([$dia['programacion_id'], $otro['programacion_id']])->sort()->implode(' y #');
+                    $problemas[] = "El {$fecha}, {$placa} quedaría en dos recorridos del mismo turno (programaciones #{$par}).";
+                }
+
+                foreach (array_intersect($personasARevisar, $otro['personas']) as $personalId) {
+                    $par = collect([$dia['programacion_id'], $otro['programacion_id']])->sort()->implode(' y #');
+                    $nombre = Personal::withTrashed()->find($personalId)?->nombre_legible ?? 'Una persona';
+                    $problemas[] = "El {$fecha}, {$nombre} quedaría en dos recorridos del mismo turno (programaciones #{$par}).";
+                }
             }
         }
 
         return array_values(array_unique($problemas));
+    }
+
+    /**
+     * Ayudantes de un día con el ocupante reemplazado por el nuevo.
+     *
+     * @return list<int>
+     */
+    private function ayudantesConReemplazo(Recorrido $dia, int $origenId, int $destinoId): array
+    {
+        return array_values(array_unique($dia->ayudantes->pluck('id')
+            ->map(fn ($id) => (int) $id === $origenId ? $destinoId : (int) $id)
+            ->all()));
+    }
+
+    private function esPersonalActivoCon(int $personalId, string $funcion): bool
+    {
+        return Personal::whereKey($personalId)->where('activo', true)
+            ->whereHas('funcion', fn ($consulta) => $consulta->where('nombre', $funcion))
+            ->exists();
+    }
+
+    private function nombreDelRecurso(string $tipo, int $id): string
+    {
+        return match ($tipo) {
+            'turno' => Turno::find($id)?->nombre ?? 'Turno #'.$id,
+            'vehiculo' => Vehiculo::find($id)?->placa ?? 'Vehículo #'.$id,
+            default => Personal::withTrashed()->find($id)?->nombre_completo ?? 'Personal #'.$id,
+        };
+    }
+
+    private function fechaCorta(string $fecha): string
+    {
+        return Carbon::parse($fecha)->format('d/m/Y');
     }
 
     /**

@@ -142,7 +142,8 @@
                 <form id="formCambioMasivo">
                     <div class="modal-body p-4">
                         <p class="small texto-suave mb-4">
-                            Permite reasignar recursos (turnos, vehículos o conductores) de manera masiva en un rango de fechas determinado.
+                            Reemplaza un turno, conductor, ocupante o vehículo en todos los días pendientes del rango de fechas de una zona.
+                            Solo cambian esos días: los días fuera del rango y la programación general quedan igual.
                         </p>
 
                         <div class="row g-3 mb-3">
@@ -150,23 +151,23 @@
                                 <label for="cm-fecha-inicio" class="form-label small fw-bold text-uppercase mb-1">
                                     Fecha Inicio <span class="text-danger">*</span>
                                 </label>
-                                <input type="date" id="cm-fecha-inicio" class="form-control form-control-sm" required>
+                                <input type="date" id="cm-fecha-inicio" class="form-control form-control-sm" min="{{ today()->toDateString() }}" required>
                             </div>
                             <div class="col-12 col-md-6">
                                 <label for="cm-fecha-fin" class="form-label small fw-bold text-uppercase mb-1">
                                     Fecha Fin <span class="text-danger">*</span>
                                 </label>
-                                <input type="date" id="cm-fecha-fin" class="form-control form-control-sm" required>
+                                <input type="date" id="cm-fecha-fin" class="form-control form-control-sm" min="{{ today()->toDateString() }}" required>
                             </div>
                         </div>
 
                         <div class="row g-3 mb-3">
                             <div class="col-12 col-md-6">
                                 <label for="cm-zona" class="form-label small fw-bold text-uppercase mb-1">
-                                    Zona (Opcional)
+                                    Zona <span class="text-danger">*</span>
                                 </label>
-                                <select id="cm-zona" class="form-select form-select-sm">
-                                    <option value="">-- Todas las zonas geográficas --</option>
+                                <select id="cm-zona" class="form-select form-select-sm" required>
+                                    <option value="">-- Seleccione una zona --</option>
                                     @foreach ($zonas as $z)
                                         <option value="{{ $z->id }}">{{ $z->nombre }}</option>
                                     @endforeach
@@ -174,12 +175,13 @@
                             </div>
                             <div class="col-12 col-md-6">
                                 <label for="cm-tipo-cambio" class="form-label small fw-bold text-uppercase mb-1">
-                                    Tipo de Recurso a Modificar <span class="text-danger">*</span>
+                                    Tipo de Cambio <span class="text-danger">*</span>
                                 </label>
                                 <select id="cm-tipo-cambio" class="form-select form-select-sm" required>
                                     <option value="turno">Cambio de Turno</option>
-                                    <option value="vehiculo">Cambio de Vehículo</option>
                                     <option value="conductor">Cambio de Conductor</option>
+                                    <option value="ocupante">Cambio de Ocupante (Ayudante)</option>
+                                    <option value="vehiculo">Cambio de Vehículo</option>
                                 </select>
                             </div>
                         </div>
@@ -221,10 +223,10 @@
 
                         <div class="mb-0">
                             <label for="cm-descripcion" class="form-label small fw-bold text-uppercase mb-1">
-                                Descripción Adicional / Justificación
+                                Detalle del Motivo <span class="text-danger">*</span>
                             </label>
-                            <textarea id="cm-descripcion" class="form-control form-control-sm" rows="2"
-                                      placeholder="Detalles sobre el cambio masivo de flota, reestructuración o causa de fuerza mayor..."></textarea>
+                            <textarea id="cm-descripcion" class="form-control form-control-sm" rows="2" maxlength="200" required
+                                      placeholder="Explique el motivo del cambio (por ejemplo, el vehículo entra a mantenimiento esa semana)..."></textarea>
                         </div>
                     </div>
                     <div class="modal-footer border-top">
@@ -268,8 +270,8 @@
                                 <strong id="res-tipo-recurso" class="small">—</strong>
                             </div>
                             <div class="col-sm-6 mt-2">
-                                <span class="text-muted small d-block">Programaciones Coincidentes:</span>
-                                <span id="res-total-afectadas" class="badge bg-primary fs-6">0 programaciones</span>
+                                <span class="text-muted small d-block">Días que se modificarán:</span>
+                                <span id="res-total-afectadas" class="badge bg-primary fs-6">0 días</span>
                             </div>
                         </div>
                     </div>
@@ -299,7 +301,13 @@
 
                         <div class="mt-3 bg-light p-3 rounded border">
                             <div class="small text-muted">Motivo: <strong id="res-motivo" class="text-dark">—</strong></div>
-                            <div class="small text-muted mt-1">Descripción: <span id="res-descripcion" class="text-dark">—</span></div>
+                            <div class="small text-muted mt-1">Detalle del motivo: <span id="res-descripcion" class="text-dark">—</span></div>
+                        </div>
+
+                        {{-- Días que se van a modificar (fecha y programación) --}}
+                        <div class="mt-3">
+                            <div class="small text-muted mb-1">Días afectados:</div>
+                            <div id="res-dias" class="d-flex flex-wrap gap-1 small" style="max-height: 120px; overflow-y: auto;"></div>
                         </div>
                     </div>
 
@@ -309,8 +317,8 @@
                         <div>
                             <h6 class="fw-bold mb-1 text-dark">Advertencia de Acción Irreversible</h6>
                             <p class="small mb-0 text-dark">
-                                Esta operación actualizará de forma simultánea todas las programaciones que coincidan en el rango seleccionado,
-                                regenerará los recorridos futuros y dejará constancia en el historial de cambios. ¿Está seguro de continuar?
+                                Esta operación modificará todos los días listados arriba (solo los del rango) y dejará un registro en el
+                                historial por cada día. Los días fuera del rango y la programación general no cambian. ¿Está seguro de continuar?
                             </p>
                         </div>
                     </div>
@@ -397,10 +405,14 @@ document.addEventListener('DOMContentLoaded', function () {
             {
                 data: 'programacion_id',
                 render: (valor, tipo, fila) => {
-                    if (tipo !== 'display') return `Prog. #${valor} ${fila.zona} ${fila.turno}`;
-                    if (!fila.programacion_url) return `<span class="text-muted">Prog. #${valor}</span>`;
+                    // El día modificado (un cambio individual o masivo es de un día); sin fecha, es de toda la programación
+                    const dia = fila.dia
+                        ? `<div class="fw-semibold text-primary" style="font-size: .75rem;">Día ${escapar(fila.dia)}</div>`
+                        : '<div class="text-muted" style="font-size: .75rem;">Toda la programación</div>';
+                    if (tipo !== 'display') return `Prog. #${valor} ${fila.zona} ${fila.turno} ${fila.dia ?? ''}`;
+                    if (!fila.programacion_url) return `<span class="text-muted">Prog. #${valor}</span>${dia}`;
                     return `<div class="fw-semibold"><a href="${escapar(fila.programacion_url)}" class="text-decoration-none">Prog. #${valor}</a></div>
-                        <div class="text-muted" style="font-size: .75rem;">${escapar(fila.zona)} &bull; ${escapar(fila.turno)}</div>`;
+                        <div class="text-muted" style="font-size: .75rem;">${escapar(fila.zona)} &bull; ${escapar(fila.turno)}</div>${dia}`;
                 },
             },
             {
@@ -453,7 +465,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // Catálogos JS desde el servidor
     const catalogoTurnos = @json($turnos);
     const catalogoVehiculos = @json($vehiculos);
-    const catalogoConductores = @json($conductores);
+    // El nombre completo es un atributo calculado: se envía explícito para que llegue al JS
+    const catalogoConductores = @json($conductores->map(fn ($persona) => ['id' => $persona->id, 'nombre_completo' => $persona->nombre_completo, 'dni' => $persona->dni])->values());
+    const catalogoAyudantes = @json($ayudantes->map(fn ($persona) => ['id' => $persona->id, 'nombre_completo' => $persona->nombre_completo, 'dni' => $persona->dni])->values());
 
     // Modales Bootstrap
     const modalDetallesEl = document.getElementById('modalDetallesCambio');
@@ -493,9 +507,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 recursoOrigenSelect.add(new Option(texto, v.id));
                 recursoDestinoSelect.add(new Option(texto, v.id));
             });
-        } else if (tipo === 'conductor') {
-            catalogoConductores.forEach(c => {
-                const dni = c.numero_documento ? ` (DNI: ${c.numero_documento})` : '';
+        } else if (tipo === 'conductor' || tipo === 'ocupante') {
+            // Conductor u ocupante (ayudante): cada uno con su catálogo de personal
+            (tipo === 'conductor' ? catalogoConductores : catalogoAyudantes).forEach(c => {
+                const dni = c.dni ? ` (DNI: ${c.dni})` : '';
                 const texto = `${c.nombre_completo}${dni}`;
                 recursoOrigenSelect.add(new Option(texto, c.id));
                 recursoDestinoSelect.add(new Option(texto, c.id));
@@ -569,7 +584,7 @@ document.addEventListener('DOMContentLoaded', function () {
             btnPrevisualizar.innerHTML = '<i class="bi bi-arrow-right-circle me-1"></i> Siguiente: Resumen de Operación';
 
             if (!res.ok || !data.success) {
-                const msg = data.errores ? data.errores.join('<br>') : (data.message || 'Error al previsualizar la operación.');
+                const msg = data.errores ? data.errores.map(escapar).join('<br>') : escapar(data.message || 'Error al previsualizar la operación.');
                 Swal.fire({
                     icon: 'error',
                     title: 'Validación no superada',
@@ -582,7 +597,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 Swal.fire({
                     icon: 'info',
                     title: 'Sin coincidencias',
-                    text: 'No se encontraron programaciones que utilicen ese recurso en las fechas y zona indicadas.'
+                    text: 'No hay días pendientes en ese rango y zona que usen el recurso a reemplazar.'
                 });
                 return;
             }
@@ -591,7 +606,13 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('res-rango-fechas').textContent = data.rango_fechas;
             document.getElementById('res-zona').textContent = data.zona_texto;
             document.getElementById('res-tipo-recurso').textContent = data.tipo_cambio;
-            document.getElementById('res-total-afectadas').textContent = `${data.total_afectadas} programación(es) afectada(s)`;
+            document.getElementById('res-total-afectadas').textContent = `${data.total_afectadas} día(s) de ${data.total_programaciones} programación(es)`;
+            document.getElementById('res-dias').replaceChildren(...(data.dias || []).map(texto => {
+                const badge = document.createElement('span');
+                badge.className = 'badge bg-light text-dark border fw-normal';
+                badge.textContent = texto;
+                return badge;
+            }));
             document.getElementById('res-recurso-origen').textContent = data.recurso_origen_texto;
             document.getElementById('res-recurso-destino').textContent = data.recurso_destino_texto;
             document.getElementById('res-motivo').textContent = data.motivo;
@@ -641,7 +662,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!res.ok || !data.success) {
                 btnConfirmar.disabled = false;
                 btnConfirmar.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Confirmar y Aplicar Cambio Masivo';
-                const msg = data.errores ? data.errores.join('<br>') : (data.message || 'Error al aplicar el cambio masivo.');
+                const msg = data.errores ? data.errores.map(escapar).join('<br>') : escapar(data.message || 'Error al aplicar el cambio masivo.');
                 Swal.fire({
                     icon: 'error',
                     title: 'Error al procesar',
@@ -710,7 +731,7 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('dtl-fecha').textContent = h.fecha;
             document.getElementById('dtl-usuario').textContent = h.usuario;
             document.getElementById('dtl-accion').textContent = h.accion;
-            document.getElementById('dtl-prog').textContent = `Prog. #${h.programacion.id} (${h.programacion.zona} - ${h.programacion.turno})`;
+            document.getElementById('dtl-prog').textContent = `Prog. #${h.programacion.id} (${h.programacion.zona} - ${h.programacion.turno}) · ${h.dia ? 'Día ' + h.dia : 'Toda la programación'}`;
             document.getElementById('dtl-motivo').textContent = h.detalle;
 
             contenedor.innerHTML = '';
