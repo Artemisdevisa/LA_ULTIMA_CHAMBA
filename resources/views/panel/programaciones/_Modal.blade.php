@@ -26,8 +26,8 @@
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
                 <div class="form-text small texto-suave">
-                    Al elegir un grupo se precargan zona, turno, vehículo, conductor, ayudantes y días.
-                    Puedes cambiarlos antes de validar.
+                    Al elegir un grupo, la zona, el turno y el vehículo vienen fijos del grupo.
+                    El conductor, los ayudantes y los días se precargan y puedes cambiarlos antes de validar.
                 </div>
             </div>
 
@@ -70,6 +70,7 @@
                 @error('turno_id')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
+                <div class="form-text small texto-suave" id="ayudaTurno"></div>
             </div>
 
             {{-- Vehículo --}}
@@ -86,6 +87,7 @@
                 @error('vehiculo_id')
                     <div class="invalid-feedback">{{ $message }}</div>
                 @enderror
+                <div class="form-text small texto-suave" id="ayudaVehiculo"></div>
             </div>
 
             {{-- Conductor (Solo nombre, sin DNI visible) --}}
@@ -519,19 +521,26 @@
         }
 
         /**
-         * Con un grupo elegido, la zona es la del grupo y no se puede cambiar. No se usa "disabled" porque un select
-         * deshabilitado no se envía: se bloquea el clic y el teclado, y se ve en gris.
+         * Con un grupo elegido, la zona, el turno y el vehículo son los del grupo y no se pueden cambiar. No se usa
+         * "disabled" porque un select deshabilitado no se envía: se bloquea el clic y el teclado, y se ve en gris.
          */
-        const ayudaZona = document.getElementById('ayudaZona');
-        const textoAyudaZona = ayudaZona.textContent;
+        const camposDelGrupo = [
+            { select: selectZona, ayuda: document.getElementById('ayudaZona'), aviso: 'La zona viene del grupo y no se puede cambiar. Para otra zona, elige "Sin grupo".' },
+            { select: document.getElementById('turno_id'), ayuda: document.getElementById('ayudaTurno'), aviso: 'El turno viene del grupo y no se puede cambiar. Para otro turno, elige "Sin grupo".' },
+            { select: document.getElementById('vehiculo_id'), ayuda: document.getElementById('ayudaVehiculo'), aviso: 'El vehículo viene del grupo y no se puede cambiar. Para otro vehículo, elige "Sin grupo".' },
+        ];
+        camposDelGrupo.forEach(campo => { campo.textoNormal = campo.ayuda.textContent; });
 
-        function bloquearZonaSiHayGrupo() {
+        function bloquearCamposDelGrupo() {
             const conGrupo = document.getElementById('grupo_personal_id').value !== '';
-            selectZona.style.pointerEvents = conGrupo ? 'none' : '';
-            selectZona.tabIndex = conGrupo ? -1 : 0;
-            selectZona.classList.toggle('bg-light', conGrupo);
-            selectZona.setAttribute('aria-readonly', conGrupo ? 'true' : 'false');
-            ayudaZona.textContent = conGrupo ? 'La zona viene del grupo y no se puede cambiar. Para otra zona, elige "Sin grupo".' : textoAyudaZona;
+
+            camposDelGrupo.forEach(({ select, ayuda, aviso, textoNormal }) => {
+                select.style.pointerEvents = conGrupo ? 'none' : '';
+                select.tabIndex = conGrupo ? -1 : 0;
+                select.classList.toggle('bg-light', conGrupo);
+                select.setAttribute('aria-readonly', conGrupo ? 'true' : 'false');
+                ayuda.textContent = conGrupo ? aviso : textoNormal;
+            });
         }
 
         btnValidar.addEventListener('click', async function () {
@@ -584,9 +593,9 @@
         formProg.addEventListener('input', invalidarValidacion);
         formProg.addEventListener('change', invalidarValidacion);
         formProg.addEventListener('change', actualizarResumenDelGrupo);
-        formProg.addEventListener('change', bloquearZonaSiHayGrupo);
+        formProg.addEventListener('change', bloquearCamposDelGrupo);
         modalProg.addEventListener('show.bs.modal', reiniciarValidacion);
-        modalProg.addEventListener('show.bs.modal', bloquearZonaSiHayGrupo);
+        modalProg.addEventListener('show.bs.modal', bloquearCamposDelGrupo);
         contenedorAyudantes.addEventListener('click', evento => {
             if (evento.target.closest('.btn-eliminar-ayudante')) invalidarValidacion();
         });

@@ -1287,6 +1287,19 @@ class ProgramacionController extends Controller
                 $validador->errors()->add('zona_id', "La zona debe ser la del grupo «{$grupo->nombre}». Para usar otra zona, programa sin grupo.");
             }
 
+            // Igual con el turno y el vehículo: vienen del grupo (al editar se respetan los que ya tenía la programación)
+            $turnoElegido = (int) $request->input('turno_id');
+
+            if ($grupo && $turnoElegido && $turnoElegido !== $grupo->turno_id && $programacion?->turno_id !== $turnoElegido) {
+                $validador->errors()->add('turno_id', "El turno debe ser el del grupo «{$grupo->nombre}». Para usar otro turno, programa sin grupo.");
+            }
+
+            $vehiculoElegido = (int) $request->input('vehiculo_id');
+
+            if ($grupo && $vehiculoElegido && $vehiculoElegido !== $grupo->vehiculo_id && $programacion?->vehiculo_id !== $vehiculoElegido) {
+                $validador->errors()->add('vehiculo_id', "El vehículo debe ser el del grupo «{$grupo->nombre}». Para usar otro vehículo, programa sin grupo.");
+            }
+
             $turnoId = $request->input('turno_id');
             $fechaInicio = $request->input('fecha_inicio');
             $fechaTermino = $request->input('fecha_termino');
