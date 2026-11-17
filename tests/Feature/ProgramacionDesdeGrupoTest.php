@@ -42,6 +42,11 @@ function personalConContrato(string $funcion): Personal
  */
 function datosParaProgramar(array $sobrescribir = []): array
 {
+    // Con grupo, la zona es la del grupo
+    if (isset($sobrescribir['grupo_personal_id']) && ! isset($sobrescribir['zona_id'])) {
+        $sobrescribir['zona_id'] = GrupoPersonal::find($sobrescribir['grupo_personal_id'])?->zona_id ?? Zona::factory()->create(['estado' => true])->id;
+    }
+
     return array_merge([
         'zona_id' => Zona::factory()->create(['estado' => true])->id,
         'vehiculo_id' => Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 3])->id,

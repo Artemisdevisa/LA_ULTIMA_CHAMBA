@@ -74,7 +74,7 @@ it('valida los textos obligatorios y la función', function () {
     validarCampoDePersonal('nombres', '')->assertJson(['valido' => false, 'mensaje' => 'Escribe los nombres.']);
     validarCampoDePersonal('apellido_paterno', '')->assertJson(['valido' => false]);
     validarCampoDePersonal('funcion_id', (string) idDeFuncion('Ayudante'))->assertJson(['valido' => true]);
-    validarCampoDePersonal('funcion_id', '999')->assertJson(['valido' => false, 'mensaje' => 'Elige una función válida.']);
+    validarCampoDePersonal('funcion_id', '999')->assertJson(['valido' => false, 'mensaje' => 'Elige una función válida y activa.']);
     validarCampoDePersonal('funcion_id', '')->assertJson(['valido' => false, 'mensaje' => 'Elige la función.']);
 });
 

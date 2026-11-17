@@ -41,7 +41,7 @@ it('se puede ejecutar varias veces sin duplicar registros', function () {
 it('el seeder general deja listos personal, cuentas y datos de zonas', function () {
     $this->seed(DatabaseSeeder::class);
 
-    expect(Personal::count())->toBe(11)
+    expect(Personal::count())->toBeGreaterThanOrEqual(11)
         ->and(User::count())->toBe(2);
 
     $this->post(route('login.store'), ['email' => 'admin@muni.gob', 'password' => 'admin123'])

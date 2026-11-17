@@ -85,7 +85,7 @@ it('registra en el historial cómo nació la programación y quién la creó', f
 it('menciona el grupo cuando la programación salió de uno', function () {
     $grupo = GrupoPersonal::factory()->create(['nombre' => 'Grupo Norte']);
 
-    [$programacion] = programacionRegistrada(['grupo_personal_id' => $grupo->id]);
+    [$programacion] = programacionRegistrada(['grupo_personal_id' => $grupo->id, 'zona_id' => $grupo->zona_id]);
 
     expect($programacion->historial()->firstOrFail()->detalle)->toBe('Creada a partir del grupo «Grupo Norte».');
 });

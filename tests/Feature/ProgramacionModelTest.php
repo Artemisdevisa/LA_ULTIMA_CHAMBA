@@ -6,6 +6,7 @@ use App\Models\Programacion;
 use App\Models\Recorrido;
 use App\Models\Turno;
 use App\Models\Vehiculo;
+use App\Models\Zona;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -37,7 +38,7 @@ it('crea una programacion y relaciona correctamente con turno, vehiculo y person
     $ayudante = Personal::factory()->create();
 
     $programacion = Programacion::create([
-        'zona_id' => 1,
+        'zona_id' => Zona::factory()->create()->id,
         'vehiculo_id' => $vehiculo->id,
         'conductor_id' => $conductor->id,
         'ayudante_id' => $ayudante->id,
@@ -68,7 +69,7 @@ it('crea un recorrido y sus coordenadas asociadas', function () {
     $conductor = Personal::factory()->create();
 
     $programacion = Programacion::create([
-        'zona_id' => 2,
+        'zona_id' => Zona::factory()->create()->id,
         'vehiculo_id' => $vehiculo->id,
         'conductor_id' => $conductor->id,
         'ayudante_id' => null,
@@ -114,7 +115,7 @@ it('aplica el constraint unique en recorridos', function () {
     $conductor = Personal::factory()->create();
 
     $programacion = Programacion::create([
-        'zona_id' => 3,
+        'zona_id' => Zona::factory()->create()->id,
         'vehiculo_id' => $vehiculo->id,
         'conductor_id' => $conductor->id,
         'ayudante_id' => null,

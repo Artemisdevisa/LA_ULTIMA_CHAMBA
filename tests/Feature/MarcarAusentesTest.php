@@ -8,6 +8,7 @@ use App\Models\TipoVehiculo;
 use App\Models\Turno;
 use App\Models\Vacacion;
 use App\Models\Vehiculo;
+use App\Models\Zona;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 
@@ -22,7 +23,7 @@ beforeEach(function () {
     Contrato::factory()->for($this->conductor)->create(['fecha_inicio' => '2026-01-01']);
 
     Programacion::create([
-        'zona_id' => 1,
+        'zona_id' => Zona::factory()->create()->id,
         'vehiculo_id' => Vehiculo::factory()->create(['tipo_vehiculo_id' => TipoVehiculo::create(['nombre' => 'Camión', 'descripcion' => 'Prueba', 'estado' => true])->id])->id,
         'conductor_id' => $this->conductor->id,
         'turno_id' => $this->turnoTarde->id,

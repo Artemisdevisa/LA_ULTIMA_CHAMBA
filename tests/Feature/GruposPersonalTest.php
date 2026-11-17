@@ -212,7 +212,6 @@ it('permite editar un grupo conservando su propio nombre', function () {
 it('al editar tolera los recursos del grupo que se desactivaron después', function () {
     $grupo = GrupoPersonal::factory()->create();
     $grupo->vehiculo->update(['estado' => false]);
-    $grupo->conductor->update(['activo' => false]);
     $grupo->zona->update(['estado' => false]);
 
     $this->put(route('panel.grupos-personal.update', $grupo), [

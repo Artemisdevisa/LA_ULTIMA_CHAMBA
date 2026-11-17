@@ -20,6 +20,7 @@ beforeEach(function () {
 // =========================================================================
 
 it('registra una solicitud de vacaciones con estado pendiente por defecto', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
     $anio = now()->year;
@@ -37,6 +38,7 @@ it('registra una solicitud de vacaciones con estado pendiente por defecto', func
 });
 
 it('solo permite solicitar vacaciones a personal con contrato permanente o nombrado', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $eventual = Personal::factory()->create();
     Contrato::factory()->eventual()->for($eventual)->create();
 
@@ -51,6 +53,7 @@ it('solo permite solicitar vacaciones a personal con contrato permanente o nombr
 });
 
 it('rechaza solicitudes de vacaciones que se solapen con otras pendientes o aprobadas', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
     $anio = now()->year;
@@ -75,6 +78,7 @@ it('rechaza solicitudes de vacaciones que se solapen con otras pendientes o apro
 });
 
 it('permite fechas que coincidan con una solicitud previamente rechazada', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
     $anio = now()->year;
@@ -150,6 +154,7 @@ it('el endpoint rechazar cambia el estado a rechazado sin descontar dias', funct
 });
 
 it('restringe edicion y eliminacion solo a solicitudes en estado pendiente', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
     $anio = now()->year;

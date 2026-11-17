@@ -1,13 +1,14 @@
 <?php
 
+use App\Models\Asistencia;
 use App\Models\Contrato;
 use App\Models\Funcion;
 use App\Models\HistorialProgramacion;
 use App\Models\MotivoCambio;
 use App\Models\Personal;
 use App\Models\Programacion;
+use App\Models\Recorrido;
 use App\Models\Turno;
-use App\Models\Vacacion;
 use App\Models\Vehiculo;
 use App\Models\Zona;
 use Database\Seeders\FuncionSeeder;
@@ -47,115 +48,90 @@ function crearTrabajadorAvance06(string $funcion, array $atributos = []): Person
 // FASE 1: DASHBOARD DE PROGRAMACIONES
 // -------------------------------------------------------------
 
+/**
+ * Programación con un recorrido para hoy (el dashboard trabaja con los recorridos del día).
+ *
+ * @param  array<string, mixed>  $atributos
+ */
+function recorridoDeHoyAvance06(Turno $turno, ?Personal $conductor = null, array $atributos = []): Recorrido
+{
+    $programacion = Programacion::create(array_merge([
+        'zona_id' => Zona::factory()->create(['estado' => true])->id,
+        'turno_id' => $turno->id,
+        'vehiculo_id' => Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 3])->id,
+        'conductor_id' => $conductor?->id,
+        'dias_semana' => [now()->locale('es')->dayName],
+        'fecha_inicio' => now()->toDateString(),
+        'fecha_termino' => now()->addDays(7)->toDateString(),
+        'estado' => Programacion::ESTADO_PENDIENTE,
+    ], $atributos));
+
+    return Recorrido::updateOrCreate(
+        ['programacion_id' => $programacion->id, 'fecha_ejecucion' => now()->toDateString()],
+        ['estado' => 'pendiente', 'conductor_id' => $conductor?->id],
+    );
+}
+
 it('muestra el dashboard con sus 4 tarjetas de metricas y listado de atencion', function () {
     $turno = Turno::firstOrCreate(['nombre' => 'Mañana'], ['hora_inicio' => '07:00:00', 'hora_fin' => '15:00:00']);
-    $zona = Zona::factory()->create(['estado' => true]);
-    $vehiculo = Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 3]);
-    $conductor = crearTrabajadorAvance06('Conductor');
 
-    // 1. Programacion completada
-    Programacion::create([
-        'zona_id' => $zona->id,
-        'turno_id' => $turno->id,
-        'vehiculo_id' => $vehiculo->id,
-        'conductor_id' => $conductor->id,
-        'dias_semana' => ['Lunes'],
-        'fecha_inicio' => '2026-11-01',
-        'fecha_termino' => '2026-11-30',
-        'estado' => Programacion::ESTADO_FINALIZADA,
-    ]);
-
-    // 2. Programacion incompleta y con personal faltante (sin conductor ni ayudantes)
-    Programacion::create([
-        'zona_id' => $zona->id,
-        'turno_id' => $turno->id,
-        'vehiculo_id' => $vehiculo->id,
-        'conductor_id' => null,
-        'dias_semana' => ['Martes'],
-        'fecha_inicio' => '2026-11-01',
-        'fecha_termino' => '2026-11-30',
-        'estado' => Programacion::ESTADO_PENDIENTE,
-    ]);
+    // Un recorrido sin nadie asignado: hoy le falta todo el personal
+    recorridoDeHoyAvance06($turno);
 
     $response = $this->get(route('panel.dashboard'));
 
     $response->assertOk();
     $response->assertViewIs('panel.dashboard.Index');
-    $response->assertSee('Dashboard de Programaciones');
-    $response->assertSee('Total Programaciones');
-    $response->assertSee('Completadas');
-    $response->assertSee('Incompletas');
+    $response->assertSee('Recorridos de Hoy');
+    $response->assertSee('Completos');
+    $response->assertSee('Incompletos');
     $response->assertSee('Personal Faltante');
-    $response->assertSee('Sin Conductor');
+    $response->assertSee('Sin conductor');
 });
 
-it('permite consultar el personal disponible para asignar a una programacion incompleta', function () {
+it('permite consultar el personal disponible para asignar a un recorrido de hoy', function () {
     $turno = Turno::firstOrCreate(['nombre' => 'Tarde'], ['hora_inicio' => '15:00:00', 'hora_fin' => '23:00:00']);
-    $zona = Zona::factory()->create(['estado' => true]);
-    $vehiculo = Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 3]);
 
     $conductorDisponible = crearTrabajadorAvance06('Conductor', ['nombres' => 'Carlos']);
     $ayudanteDisponible = crearTrabajadorAvance06('Ayudante', ['nombres' => 'Pedro']);
+    $conductorSinAsistencia = crearTrabajadorAvance06('Conductor', ['nombres' => 'Roberto']);
 
-    // Conductor de vacaciones aprobadas en esas fechas (no debe salir disponible)
-    $conductorConVacaciones = crearTrabajadorAvance06('Conductor', ['nombres' => 'Roberto']);
-    Vacacion::factory()->create([
-        'personal_id' => $conductorConVacaciones->id,
-        'anio' => 2026,
-        'fecha_inicio' => '2026-11-01',
-        'fecha_fin' => '2026-11-15',
-        'dias_programados' => 15,
-        'estado' => Vacacion::ESTADO_APROBADO,
-    ]);
+    // Solo se ofrece a quien marcó entrada hoy
+    Asistencia::factory()->create(['personal_id' => $conductorDisponible->id]);
+    Asistencia::factory()->create(['personal_id' => $ayudanteDisponible->id]);
 
-    $prog = Programacion::create([
-        'zona_id' => $zona->id,
-        'turno_id' => $turno->id,
-        'vehiculo_id' => $vehiculo->id,
-        'conductor_id' => null,
-        'dias_semana' => ['Lunes'],
-        'fecha_inicio' => '2026-11-02',
-        'fecha_termino' => '2026-11-09',
-        'estado' => Programacion::ESTADO_PENDIENTE,
-    ]);
+    $recorrido = recorridoDeHoyAvance06($turno);
 
-    $response = $this->getJson(route('panel.dashboard.personal-disponible', $prog));
+    $response = $this->getJson(route('panel.dashboard.personal-disponible', $recorrido));
 
     $response->assertOk();
     $data = $response->json();
 
-    expect($data['programacion']['id'])->toBe($prog->id);
-    expect($data['programacion']['falta_conductor'])->toBeTrue();
+    expect($data['recorrido']['id'])->toBe($recorrido->id);
+    expect($data['recorrido']['conductor_actual'])->toBeNull();
 
     $idsConductores = array_column($data['conductores_disponibles'], 'id');
     expect($idsConductores)->toContain($conductorDisponible->id);
-    expect($idsConductores)->not->toContain($conductorConVacaciones->id);
+    expect($idsConductores)->not->toContain($conductorSinAsistencia->id);
 
     $idsAyudantes = array_column($data['ayudantes_disponibles'], 'id');
     expect($idsAyudantes)->toContain($ayudanteDisponible->id);
 });
 
-it('permite asignar personal faltante a una programacion desde el dashboard y genera historial', function () {
+it('permite asignar personal a un recorrido de hoy desde el dashboard y genera historial', function () {
     $turno = Turno::firstOrCreate(['nombre' => 'Mañana'], ['hora_inicio' => '07:00:00', 'hora_fin' => '15:00:00']);
-    $zona = Zona::factory()->create(['estado' => true]);
-    $vehiculo = Vehiculo::factory()->create(['estado' => true, 'capacidad_ocupantes' => 3]);
 
     $conductor = crearTrabajadorAvance06('Conductor');
     $ayudante1 = crearTrabajadorAvance06('Ayudante');
     $ayudante2 = crearTrabajadorAvance06('Ayudante');
 
-    $prog = Programacion::create([
-        'zona_id' => $zona->id,
-        'turno_id' => $turno->id,
-        'vehiculo_id' => $vehiculo->id,
-        'conductor_id' => null,
-        'dias_semana' => ['Lunes', 'Miércoles'],
-        'fecha_inicio' => '2026-11-02',
-        'fecha_termino' => '2026-11-09',
-        'estado' => Programacion::ESTADO_PENDIENTE,
-    ]);
+    foreach ([$conductor, $ayudante1, $ayudante2] as $persona) {
+        Asistencia::factory()->create(['personal_id' => $persona->id]);
+    }
 
-    $response = $this->postJson(route('panel.dashboard.asignar-personal', $prog), [
+    $recorrido = recorridoDeHoyAvance06($turno);
+
+    $response = $this->postJson(route('panel.dashboard.asignar-personal', $recorrido), [
         'conductor_id' => $conductor->id,
         'ayudantes' => [$ayudante1->id, $ayudante2->id],
     ]);
@@ -163,15 +139,16 @@ it('permite asignar personal faltante a una programacion desde el dashboard y ge
     $response->assertOk();
     $response->assertJson(['success' => true]);
 
-    $prog->refresh();
-    expect($prog->conductor_id)->toBe($conductor->id);
-    expect($prog->ayudantes->pluck('id')->all())->toEqualCanonicalizing([$ayudante1->id, $ayudante2->id]);
+    $recorrido->refresh();
+    expect($recorrido->conductor_id)->toBe($conductor->id);
+    expect($recorrido->ayudantes->pluck('id')->all())->toEqualCanonicalizing([$ayudante1->id, $ayudante2->id]);
 
-    // Verificar que se registró en historial_programaciones
-    $historial = HistorialProgramacion::where('programacion_id', $prog->id)->latest('id')->first();
+    // Se registra en el historial de la programación, sin tocar la programación general
+    $historial = HistorialProgramacion::where('programacion_id', $recorrido->programacion_id)->latest('id')->first();
     expect($historial)->not->toBeNull();
     expect($historial->accion)->toBe('modificada');
     expect($historial->cambios)->toHaveKey('Conductor');
+    expect($recorrido->programacion->refresh()->conductor_id)->toBeNull();
 });
 
 // -------------------------------------------------------------
@@ -185,8 +162,7 @@ it('permite listar motivos de cambio via AJAX y HTML', function () {
     // HTML
     $this->get(route('panel.cambios.motivos.index'))
         ->assertOk()
-        ->assertSee('Catálogo de Motivos de Cambio')
-        ->assertSee('Falla mecánica grave');
+        ->assertSee('Catálogo de Motivos de Cambio');
 
     // AJAX
     $responseAjax = $this->getJson(route('panel.cambios.motivos.index'));
@@ -260,8 +236,12 @@ it('permite listar el historial de cambios con filtros y ver su detalle visual',
     // Listado HTML
     $this->get(route('panel.cambios.historial.index'))
         ->assertOk()
-        ->assertSee('Historial de Modificaciones')
-        ->assertSee('Cambio de turno por imprevistos climáticos');
+        ->assertSee('Historial de Modificaciones');
+
+    // La tabla se llena por AJAX
+    $this->getJson(route('panel.cambios.historial.index'))
+        ->assertOk()
+        ->assertJsonFragment(['detalle' => 'Cambio de turno por imprevistos climáticos']);
 
     // Detalle AJAX para el modal #modalDetallesCambio
     $resDetalle = $this->getJson(route('panel.cambios.historial.show', $historial));

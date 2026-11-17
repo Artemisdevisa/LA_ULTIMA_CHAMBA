@@ -4,6 +4,7 @@ use App\Models\Personal;
 use App\Models\Programacion;
 use App\Models\Turno;
 use App\Models\Vehiculo;
+use App\Models\Zona;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -125,7 +126,7 @@ it('impide eliminar un turno si tiene programaciones asociadas', function () {
     $conductor = Personal::factory()->create();
 
     Programacion::create([
-        'zona_id' => 1,
+        'zona_id' => Zona::factory()->create()->id,
         'vehiculo_id' => $vehiculo->id,
         'conductor_id' => $conductor->id,
         'turno_id' => $turno->id,

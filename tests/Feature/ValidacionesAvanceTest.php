@@ -16,6 +16,7 @@ use App\Models\Vehiculo;
 use App\Models\Zona;
 use Database\Seeders\FuncionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
@@ -425,6 +426,9 @@ it('la migración pasa las programaciones de distrito a la zona de ese distrito'
 
     expect($zona->id)->not->toBe($distrito->id);
 
+    // Simula los datos de antes de la migración: la programación guardaba el id de un distrito en zona_id
+    DB::statement('PRAGMA defer_foreign_keys = ON');
+
     $crear = fn (int $zonaId) => Programacion::create([
         'zona_id' => $zonaId,
         'vehiculo_id' => Vehiculo::factory()->create(['estado' => true])->id,
@@ -442,6 +446,7 @@ it('la migración pasa las programaciones de distrito a la zona de ese distrito'
 
     expect($conZona->refresh()->zona_id)->toBe($zona->id)
         ->and($sinZona->refresh()->zona_id)->toBe($distritoSinZona->id);
+
 });
 
 it('la programación usa las zonas del módulo de Zonas', function () {

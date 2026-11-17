@@ -121,6 +121,7 @@ it('espera 2 meses despues de un contrato eventual antes de volver a contratar',
 // ---------------------------------------------------------------- Vacaciones
 
 it('registra vacaciones para personal con contrato permanente o nombrado', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $permanente = Personal::factory()->create();
     Contrato::factory()->for($permanente)->create(['fecha_inicio' => '2000-01-01']);
     $nombrado = Personal::factory()->create();
@@ -143,6 +144,7 @@ it('registra vacaciones para personal con contrato permanente o nombrado', funct
 });
 
 it('no registra vacaciones para personal eventual ni sin contrato', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $eventual = Personal::factory()->create();
     Contrato::factory()->eventual()->for($eventual)->create();
     $sinContrato = Personal::factory()->create();
@@ -160,6 +162,7 @@ it('no registra vacaciones para personal eventual ni sin contrato', function () 
 });
 
 it('limita las vacaciones a 30 días por año', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
     $anio = now()->year;
@@ -182,6 +185,7 @@ it('limita las vacaciones a 30 días por año', function () {
 });
 
 it('exige que las vacaciones esten dentro del periodo del contrato', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => now()->year.'-04-01']);
     $anio = now()->year;
@@ -197,6 +201,7 @@ it('exige que las vacaciones esten dentro del periodo del contrato', function ()
 });
 
 it('valida los datos de las vacaciones', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create();
     $anio = now()->year;
@@ -213,6 +218,7 @@ it('valida los datos de las vacaciones', function () {
 });
 
 it('la solicitud queda pendiente y recién al aprobarla se resta del saldo anual', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
     $anio = now()->year;
@@ -236,6 +242,7 @@ it('la solicitud queda pendiente y recién al aprobarla se resta del saldo anual
 });
 
 it('rechazar una solicitud no descuenta del saldo anual', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
     $anio = now()->year;
@@ -256,6 +263,7 @@ it('rechazar una solicitud no descuenta del saldo anual', function () {
 });
 
 it('bloquea una nueva solicitud cuando ya se aprobaron los 30 días del año', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
     $anio = now()->year;
@@ -272,6 +280,7 @@ it('bloquea una nueva solicitud cuando ya se aprobaron los 30 días del año', f
 });
 
 it('la aprobación revisa de nuevo el saldo, por si otra solicitud se aprobó mientras tanto', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
     $anio = now()->year;
@@ -282,12 +291,13 @@ it('la aprobación revisa de nuevo el saldo, por si otra solicitud se aprobó mi
     [$primera, $segunda] = Vacacion::where('personal_id', $personal->id)->orderBy('fecha_inicio')->get();
 
     $this->patch(route('panel.personal.vacaciones.aprobar', $primera))->assertSessionHasNoErrors();
-    $this->patch(route('panel.personal.vacaciones.aprobar', $segunda))->assertSessionHasErrors('estado');
+    $this->patch(route('panel.personal.vacaciones.aprobar', $segunda))->assertSessionHas('error');
 
     expect($segunda->fresh()->estado)->toBe('pendiente');
 });
 
 it('no se puede editar, aprobar ni rechazar una solicitud que ya fue resuelta', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $vacacion = Vacacion::factory()->create();
 
     $this->patch(route('panel.personal.vacaciones.rechazar', $vacacion))->assertStatus(409);
@@ -304,6 +314,7 @@ it('no permite eliminar una solicitud que ya fue resuelta', function () {
 });
 
 it('no permite periodos de vacaciones que se crucen para la misma persona', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
     $anio = now()->year;
@@ -317,6 +328,7 @@ it('no permite periodos de vacaciones que se crucen para la misma persona', func
 });
 
 it('al editar un periodo no cuenta sus propios días como si ya estuvieran usados', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
     $anio = now()->year;
@@ -336,6 +348,7 @@ it('al editar un periodo no cuenta sus propios días como si ya estuvieran usado
 });
 
 it('la solicitud registra notas opcionales', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $personal = Personal::factory()->create();
     Contrato::factory()->for($personal)->create(['fecha_inicio' => '2000-01-01']);
     $anio = now()->year;
@@ -360,7 +373,7 @@ it('la tabla de vacaciones pide todas sus filas en JSON, con las URLs de cada ac
 });
 
 it('aprobar, rechazar y eliminar por JSON devuelven un mensaje y los errores como JSON', function () {
-    $pendiente = Vacacion::factory()->pendiente()->create();
+    $pendiente = Vacacion::factory()->pendiente()->create(['fecha_inicio' => now()->startOfYear()->addMonths(2)->toDateString(), 'fecha_fin' => now()->startOfYear()->addMonths(2)->addDays(14)->toDateString()]);
     Contrato::factory()->for($pendiente->personal)->create(['fecha_inicio' => '2000-01-01']);
 
     $this->patchJson(route('panel.personal.vacaciones.aprobar', $pendiente))->assertOk()->assertJsonStructure(['message']);
@@ -372,6 +385,7 @@ it('aprobar, rechazar y eliminar por JSON devuelven un mensaje y los errores com
 });
 
 it('permite actualizar vacaciones sin cambiar el año', function () {
+    $this->travelTo(now()->startOfYear()); // la fecha de inicio no puede ser anterior a hoy
     $vacacion = Vacacion::factory()->pendiente()->create();
     Contrato::factory()->for($vacacion->personal)->create(['fecha_inicio' => '2000-01-01']);
 
