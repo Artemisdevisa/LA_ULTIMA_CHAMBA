@@ -12,6 +12,9 @@ use App\Http\Controllers\FeriadoController;
 use App\Http\Controllers\FuncionController;
 use App\Http\Controllers\GrupoPersonalController;
 use App\Http\Controllers\ImagenVehiculoController;
+use App\Http\Controllers\MantenimientoController;
+use App\Http\Controllers\MantenimientoDiaController;
+use App\Http\Controllers\MantenimientoHorarioController;
 use App\Http\Controllers\MarcaController;
 use App\Http\Controllers\ModeloController;
 use App\Http\Controllers\MotivoCambioController;
@@ -61,6 +64,21 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
         Route::post('/listado/{vehiculo}/imagenes', [ImagenVehiculoController::class, 'store'])->name('listado.imagenes.store');
         Route::patch('/imagenes/{imagen}/principal', [ImagenVehiculoController::class, 'principal'])->name('imagenes.principal');
         Route::delete('/imagenes/{imagen}', [ImagenVehiculoController::class, 'destroy'])->name('imagenes.destroy');
+        Route::prefix('mantenimientos')->name('mantenimientos.')->group(function () {
+            Route::get('/', [MantenimientoController::class, 'index'])->name('index');
+            Route::post('/', [MantenimientoController::class, 'store'])->name('store');
+            Route::put('/{mantenimiento}', [MantenimientoController::class, 'update'])->name('update');
+            Route::delete('/{mantenimiento}', [MantenimientoController::class, 'destroy'])->name('destroy');
+
+            Route::get('/{mantenimiento}/horarios', [MantenimientoHorarioController::class, 'index'])->name('horarios.index');
+            Route::post('/{mantenimiento}/horarios', [MantenimientoHorarioController::class, 'store'])->name('horarios.store');
+            Route::put('/horarios/{horario}', [MantenimientoHorarioController::class, 'update'])->name('horarios.update');
+            Route::delete('/horarios/{horario}', [MantenimientoHorarioController::class, 'destroy'])->name('horarios.destroy');
+
+            Route::get('/horarios/{horario}/dias', [MantenimientoDiaController::class, 'index'])->name('dias.index');
+            Route::put('/dias/{dia}', [MantenimientoDiaController::class, 'update'])->name('dias.update');
+        });
+
         Route::get('/marcas', [MarcaController::class, 'index'])->name('marcas');
         Route::post('/marcas', [MarcaController::class, 'store'])->name('marcas.store');
         Route::put('/marcas/{marca}', [MarcaController::class, 'update'])->name('marcas.update');
