@@ -109,12 +109,23 @@
                 </a>
 
                 {{-- Exportan lo que cumple los filtros actuales, no solo la página visible --}}
-                <a href="{{ route('panel.programaciones.exportar', request()->query()) }}" class="btn btn-outline-neutro">
-                    <i class="bi bi-file-earmark-excel me-1"></i> Exportar Excel
-                </a>
-                <a href="{{ route('panel.programaciones.imprimir', request()->query()) }}" target="_blank" class="btn btn-outline-neutro">
-                    <i class="bi bi-printer me-1"></i> Imprimir / PDF
-                </a>
+                <div class="dropdown">
+                    <button type="button" class="btn btn-outline-neutro dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-download me-1"></i> Exportar
+                    </button>
+                    <ul class="dropdown-menu">
+                        <li>
+                            <a href="{{ route('panel.programaciones.exportar', request()->query()) }}" class="dropdown-item">
+                                <i class="bi bi-file-earmark-excel me-2"></i> Excel
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('panel.programaciones.imprimir', request()->query()) }}" target="_blank" class="dropdown-item">
+                                <i class="bi bi-printer me-2"></i> Imprimir / PDF
+                            </a>
+                        </li>
+                    </ul>
+                </div>
             </div>
 
             {{-- Crear y modificar programaciones; la acción principal va al final --}}
