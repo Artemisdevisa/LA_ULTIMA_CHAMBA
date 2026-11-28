@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Database\Factories\PersonalFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -163,6 +164,31 @@ class Personal extends Authenticatable
         return $consulta->whereDoesntHave('vacaciones', function (Builder $vacaciones) use ($desde, $hasta) {
             $vacaciones->aprobadas()->where('fecha_inicio', '<=', $hasta)->where('fecha_fin', '>=', $desde);
         });
+    }
+
+    /**
+     * Motivo por el que no puede trabajar en esas fechas (sin contrato o de vacaciones), o null.
+     *
+     * @param  list<string>  $fechas  fechas Y-m-d
+     */
+    public function motivoNoDisponibleEn(array $fechas): ?string
+    {
+        $formatear = fn (array $lista): string => implode(', ', array_map(fn (string $fecha) => Carbon::parse($fecha)->format('d/m/Y'), $lista));
+
+        # la lista de fechas sin contrato
+        $sinContrato = array_values(array_filter($fechas, fn (string $fecha) => ! self::whereKey($this->id)->conContratoVigente($fecha)->exists()));
+
+        if ($sinContrato !== []) {
+            return "{$this->nombre_legible} no tiene contrato vigente el {$formatear($sinContrato)}.";
+        }
+
+        $deVacaciones = array_values(array_filter($fechas, fn (string $fecha) => ! self::whereKey($this->id)->sinVacacionesEn($fecha)->exists()));
+
+        if ($deVacaciones !== []) {
+            return "{$this->nombre_legible} está de vacaciones el {$formatear($deVacaciones)}.";
+        }
+
+        return null;
     }
 
     /**

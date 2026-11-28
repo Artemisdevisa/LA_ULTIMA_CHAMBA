@@ -7,11 +7,14 @@ use App\Http\Controllers\ColorVehiculoController;
 use App\Http\Controllers\ContratoController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartamentoController;
+use App\Http\Controllers\DiaMantenimientoController;
 use App\Http\Controllers\DistritoController;
 use App\Http\Controllers\FeriadoController;
 use App\Http\Controllers\FuncionController;
 use App\Http\Controllers\GrupoPersonalController;
+use App\Http\Controllers\HorarioMantenimientoController;
 use App\Http\Controllers\ImagenVehiculoController;
+use App\Http\Controllers\MantenimientoController;
 use App\Http\Controllers\MarcaController;
 use App\Http\Controllers\ModeloController;
 use App\Http\Controllers\MotivoCambioController;
@@ -82,6 +85,21 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
         Route::put('/tipos_vehiculos/{tipo}', [TipoVehiculoController::class, 'update'])->name('tipos_vehiculos.update');
         Route::delete('/tipos_vehiculos/{tipo}', [TipoVehiculoController::class, 'destroy'])->name('tipos_vehiculos.destroy');
         Route::patch('/tipos_vehiculos/{tipo}/estado', [TipoVehiculoController::class, 'cambiarEstado'])->name('tipos_vehiculos.estado');
+
+        // RUTAS MANTENIMIENTOS
+
+        Route::get('/mantenimientos', [MantenimientoController::class, 'index'])->name('mantenimientos');
+        Route::post('/mantenimientos', [MantenimientoController::class, 'store'])->name('mantenimientos.store');
+        Route::put('/mantenimientos/{mantenimiento}', [MantenimientoController::class, 'update'])->name('mantenimientos.update');
+        Route::delete('/mantenimientos/{mantenimiento}', [MantenimientoController::class, 'destroy'])->name('mantenimientos.destroy');
+
+        Route::get('/mantenimientos/{mantenimiento}/horarios', [HorarioMantenimientoController::class, 'index'])->name('mantenimientos.horarios');
+        Route::post('/mantenimientos/{mantenimiento}/horarios', [HorarioMantenimientoController::class, 'store'])->name('mantenimientos.horarios.store');
+        Route::put('/horarios-mantenimiento/{horario}', [HorarioMantenimientoController::class, 'update'])->name('horarios-mantenimiento.update');
+        Route::delete('/horarios-mantenimiento/{horario}', [HorarioMantenimientoController::class, 'destroy'])->name('horarios-mantenimiento.destroy');
+
+        Route::get('/horarios-mantenimiento/{horario}/dias', [DiaMantenimientoController::class, 'index'])->name('horarios-mantenimiento.dias');
+        Route::put('/dias-mantenimiento/{dia}', [DiaMantenimientoController::class, 'update'])->name('dias-mantenimiento.update');
     });
 
     Route::prefix('personal')->name('personal.')->group(function () {

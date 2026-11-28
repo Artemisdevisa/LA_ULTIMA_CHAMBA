@@ -78,10 +78,11 @@ return [
     |
     */
 
-    // El sistema está en español (lang/es): los mensajes de validación salen en español
-    'locale' => env('APP_LOCALE', 'es'),
+    // El sistema está siempre en español (lang/es), en local y en el servidor: no depende del .env
+    'locale' => 'es',
 
-    'fallback_locale' => env('APP_FALLBACK_LOCALE', 'en'),
+    // Solo si falta alguna traducción en español
+    'fallback_locale' => 'en',
 
     'faker_locale' => env('APP_FAKER_LOCALE', 'en_US'),
 

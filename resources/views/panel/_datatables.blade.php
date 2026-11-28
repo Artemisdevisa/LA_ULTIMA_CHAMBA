@@ -1,35 +1,4 @@
-{{--
-    ==========================================================================================
-    TABLAS DEL PANEL (DataTables)
-    ==========================================================================================
-    Se incluye una vez por pantalla con @include('panel._datatables') y deja disponible
-    window.TablasPanel. Carga los listados por AJAX (JSON del controlador) y se encarga de
-    crear, editar, eliminar y activar/desactivar registros con el modal de la pantalla.
 
-    Uso típico (ver panel/vehiculos/marcas/Index.blade.php):
-
-        const T = TablasPanel;
-        T.iniciar({
-            tabla: '#tablaMarcas',           // <table> donde se dibuja
-            formulario: '#formularioMarca',  // <form> del modal (con _method y el campo id)
-            modal: '#modalMarca',            // modal de Bootstrap
-            botonNuevo: '#btnNuevaMarca',    // se quita si la función no puede "crear"
-            campoId: 'marca_id',             // input oculto con el id en edición
-            modulo: 'vehiculos-marcas',      // clave de permisos (Permiso::MODULOS)
-            ruta: '...',                     // GET lista, POST crea, {ruta}/{id} actualiza
-            tituloNuevo, tituloEditar, tituloEliminar,
-            columnas: [...],                 // columnas de DataTables
-            // opcionales: orden, busqueda, parametros(), erroresIniciales,
-            //             alCargar, alAbrir, alAccion, alError, alRestaurar
-        });
-
-    Ayudas para las columnas: T.estado, T.imagen, T.fecha y T.acciones(conImagenes, conVer, modulo).
-    Si hay una columna T.estado se agrega el filtro "Estado: Todos / Activos / Inactivos"
-    (filtroEstado: false lo quita; T.agregarFiltroEstado(tabla, campo) lo pone en tablas propias).
-    T.idioma tiene los textos en español para las pantallas que arman su propio DataTable.
-    El estilo general de las tablas (encabezado, buscador, paginación) está en layouts/panel.
-    ==========================================================================================
---}}
 @pushOnce('estilos', 'tablas-panel-estilos')
     <link href="https://cdn.datatables.net/2.1.8/css/dataTables.bootstrap5.min.css" rel="stylesheet">
     <style>
@@ -222,9 +191,7 @@
                     for (const [nombre, valor] of Object.entries(fila ?? {})) {
                         const control = formulario.elements[nombre];
                         if (!control || control.type === 'file') continue;
-                        // Un checkbox se marca con ".checked", no con ".value": si se le pone ".value" igual,
-                        // queda con ese texto aunque el usuario lo desmarque o marque después con un clic,
-                        // y al guardar se manda lo que decía antes, no lo que el usuario dejó marcado.
+                        
                         if (control.type === 'checkbox') {
                             control.checked = Boolean(valor);
                         } else {
@@ -256,7 +223,6 @@
                     try {
                         const datos = await pedirJson(accion === 'estado' ? fila.estado_url : fila.eliminar_url, { method: accion === 'estado' ? 'PATCH' : 'DELETE' });
                         tabla.ajax.reload(null, false);
-                        // Si se hizo pero hay algo que revisar (p. ej. la persona está en un grupo), el aviso se queda hasta cerrarlo
                         if (datos.aviso) {
                             Swal.fire({ icon: 'warning', title: datos.message, text: datos.aviso });
                         } else {
