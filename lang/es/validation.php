@@ -215,6 +215,20 @@ return [
         'recurso_destino_id' => 'nuevo recurso',
         'motivo' => 'motivo',
         'fecha_ejecucion' => 'fecha de ejecución',
+        // Vehículos
+        'marca_id' => 'marca',
+        'modelo_id' => 'modelo',
+        'color_id' => 'color',
+        'tipo_vehiculo_id' => 'tipo de vehículo',
+        'responsable_id' => 'responsable',
+        // Ubicación
+        'departamento_id' => 'departamento',
+        'provincia_id' => 'provincia',
+        'distrito_id' => 'distrito',
+        // Otros
+        'conductor_sustituto_id' => 'conductor sustituto',
+        'grupo_id' => 'grupo',
+        'usuario_id' => 'usuario',
     ],
 
 ];
