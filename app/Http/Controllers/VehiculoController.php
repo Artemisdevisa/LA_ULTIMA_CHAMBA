@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Http\Controllers\Concerns\ValidaCampos;
 use App\Models\ColorVehiculo;
+use App\Models\HorarioMantenimiento;
 use App\Models\Marca;
 use App\Models\Modelo;
 use App\Models\Recorrido;
@@ -149,8 +150,19 @@ class VehiculoController extends Controller
             return $this->responderPanel($request, "No se puede eliminar: lo usa el grupo de personal {$grupos}. Puedes desactivarlo.", 'panel.vehiculos.listado', 422);
         }
 
-        Storage::disk('public')->delete($vehiculo->imagenes()->pluck('imagen')->all());
+        // Días de recolección que lo usan aunque su programación tenga otro vehículo (reemplazo en Cambios)
+        if (Recorrido::where('vehiculo_id', $vehiculo->id)->exists()) {
+            return $this->responderPanel($request, 'No se puede eliminar: el vehículo tiene días de recolección asignados. Puedes desactivarlo.', 'panel.vehiculos.listado', 422);
+        }
+
+        if (HorarioMantenimiento::where('vehiculo_id', $vehiculo->id)->exists()) {
+            return $this->responderPanel($request, 'No se puede eliminar: el vehículo tiene horarios de mantenimiento. Puedes desactivarlo.', 'panel.vehiculos.listado', 422);
+        }
+
+        // Los archivos se borran después: si el borrado fallara, el vehículo conserva sus fotos
+        $imagenes = $vehiculo->imagenes()->pluck('imagen')->all();
         $vehiculo->delete();
+        Storage::disk('public')->delete($imagenes);
 
         return $this->responderPanel($request, 'Vehículo eliminado correctamente.', 'panel.vehiculos.listado');
     }
