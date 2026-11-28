@@ -37,11 +37,11 @@ class DiaMantenimiento extends Model
     }
 
     /**
-     * Días con imagen o realizados.
+     * Días con imagen o ya marcados (realizado o no realizado).
      */
     public function scopeConTrabajo(Builder $consulta): Builder
     {
-        return $consulta->where(fn (Builder $dia) => $dia->whereNotNull('imagen')->orWhere('estado', 'realizado'));
+        return $consulta->where(fn (Builder $dia) => $dia->whereNotNull('imagen')->orWhere('estado', '!=', 'pendiente'));
     }
 
     public function horario(): BelongsTo

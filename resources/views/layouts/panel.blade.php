@@ -711,7 +711,6 @@
             ['ruta' => 'panel.recorridos.index', 'icono' => 'bi-signpost', 'texto' => 'Recorridos', 'activo' => 'panel.recorridos.*', 'modulo' => 'recorridos'],
             ['ruta' => 'panel.usuarios-roles.index', 'icono' => 'bi-people', 'texto' => 'Usuarios', 'activo' => 'panel.usuarios-roles.*', 'modulo' => 'usuarios-roles'],
             ['ruta' => 'panel.resenas', 'icono' => 'bi-star', 'texto' => 'Reseñas'],
-            ['ruta' => 'panel.reportes', 'icono' => 'bi-file-earmark-text', 'texto' => 'Reportes'],
         ];
 
         // Un módulo tiene varias pantallas adentro (Personal incluye Contratos, Vacaciones, etc.):

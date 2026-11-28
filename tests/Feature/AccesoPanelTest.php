@@ -13,7 +13,7 @@ it('redirige al login todas las secciones del panel sin sesion', function (strin
     '', '/personal', '/personal/listado', '/zonas', '/zonas/zonas-servicio',
     '/programaciones', '/programacion', '/recorridos', '/recorrido',
     '/turnos', '/feriados', '/grupos-personal', '/usuarios-roles',
-    '/usuarios-roles/usuarios', '/resenas', '/reportes', '/vehiculos',
+    '/usuarios-roles/usuarios', '/resenas', '/vehiculos',
     '/cambios/historial', '/cambios/motivos',
 ]);
 

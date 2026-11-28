@@ -255,9 +255,4 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
 
     // Solo lectura: las reseñas las escriben los ciudadanos desde la app móvil
     Route::get('/resenas', [ResenaController::class, 'index'])->name('resenas');
-
-    Route::view('/reportes', 'panel.EnConstruccion', [
-        'modulo' => 'Reportes',
-        'descripcion' => 'Reportes e indicadores del servicio',
-    ])->name('reportes');
 });

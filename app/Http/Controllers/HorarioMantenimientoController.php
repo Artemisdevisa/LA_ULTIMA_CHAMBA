@@ -158,7 +158,7 @@ class HorarioMantenimientoController extends Controller
             ]);
         }
 
-        # valida el personal libre para esos dias
+        // valida el personal libre para esos dias
 
         $motivo = Personal::find($datos['responsable_id'])->motivoNoDisponibleEn($fechas);
 
@@ -166,17 +166,17 @@ class HorarioMantenimientoController extends Controller
             throw ValidationException::withMessages(['responsable_id' => $motivo]);
         }
 
-
         if ($horario && $this->cambiaAlgo($horario, $datos) && $horario->dias()->conTrabajo()->exists()) {
             throw ValidationException::withMessages([
                 'vehiculo_id' => 'No se puede editar: este horario ya tiene días con imagen o realizados.',
             ]);
         }
 
-
         $consulta = HorarioMantenimiento::with('mantenimiento')
-            ->where('vehiculo_id', $datos['vehiculo_id'])
             ->where('dia_semana', $datos['dia_semana'])
+            ->where(fn ($otro) => $otro
+                ->where('vehiculo_id', $datos['vehiculo_id'])
+                ->orWhere('responsable_id', $datos['responsable_id']))
             ->where('hora_inicio', '<', $datos['hora_fin'])
             ->where('hora_fin', '>', $datos['hora_inicio'])
             ->whereHas('mantenimiento', fn ($otro) => $otro
@@ -192,9 +192,10 @@ class HorarioMantenimientoController extends Controller
         if ($cruce) {
             $desde = Carbon::parse($cruce->hora_inicio)->format('h:i a');
             $hasta = Carbon::parse($cruce->hora_fin)->format('h:i a');
+            $motivo = (int) $cruce->vehiculo_id === (int) $datos['vehiculo_id'] ? 'el mismo vehículo' : 'el mismo responsable';
 
             throw ValidationException::withMessages([
-                'hora_inicio' => "Se cruza con otro horario del mismo vehículo: {$dia} de {$desde} a {$hasta} ({$cruce->mantenimiento->nombre}).",
+                'hora_inicio' => "Se cruza con otro horario con {$motivo}: {$dia} de {$desde} a {$hasta} ({$cruce->mantenimiento->nombre}).",
             ]);
         }
 
