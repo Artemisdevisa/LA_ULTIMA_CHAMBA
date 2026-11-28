@@ -7,15 +7,19 @@
 @include('panel._datatables')
 
 @section('content')
-    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
-        <label class="d-flex gap-2 align-items-center me-auto" for="filtroTipo">Tipo
-            <select id="filtroTipo" class="form-select">
-                <option value="">Todos los tipos</option>
+    {{-- Filtro de tipo: se coloca en la barra de la tabla, junto al filtro de estado --}}
+    <template id="plantillaFiltroTipo">
+        <div class="filtro-tipo d-inline-flex align-items-center gap-2 ms-3">
+            <label class="mb-0" for="filtroTipo">Tipo:</label>
+            <select id="filtroTipo" class="form-select form-select-sm w-auto">
+                <option value="">Todos</option>
                 @foreach ($tipos as $tipo)
                     <option value="{{ $tipo->id }}" @selected(request('tipo') == $tipo->id)>{{ $tipo->nombre }}</option>
                 @endforeach
             </select>
-        </label>
+        </div>
+    </template>
+    <div class="tarjeta shadow-sm p-3 mb-4 d-flex flex-wrap gap-2 align-items-center justify-content-between">
         <a href="{{ route('panel.vehiculos.index') }}" class="btn btn-outline-neutro"><i class="bi bi-arrow-left me-1"></i> Volver</a>
         <button type="button" class="btn btn-verde" id="btnNuevoVehiculo"><i class="bi bi-plus-lg me-1"></i> Nuevo Vehículo</button>
     </div>
@@ -129,6 +133,9 @@
                     if (accion === 'imagenes') T.abrirGaleria(fila, () => ui.tabla.ajax.reload(null, false));
                 },
             });
+            const barraTabla = ui.tabla.table().container();
+            (barraTabla.querySelector('.filtro-estado') ?? barraTabla.querySelector('.dt-length'))
+                .after(document.getElementById('plantillaFiltroTipo').content.cloneNode(true));
             const filtroTipo = document.getElementById('filtroTipo');
             ui.tabla.search.fixed('tipo', (_texto, fila) => !filtroTipo.value || String(fila.tipo_vehiculo_id) === filtroTipo.value);
             filtroTipo.addEventListener('change', () => ui.tabla.draw());
