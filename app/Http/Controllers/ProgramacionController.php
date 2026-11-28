@@ -624,6 +624,12 @@ class ProgramacionController extends Controller
                 'estado' => $dia ? $dia->estado : $programacion->estado,
                 'reprogramado' => $dia && isset($diasReprogramados[$programacion->id.'|'.$fecha]),
                 'dia_pedido' => $dia ? $dia->fecha_ejecucion->format('d/m/Y').' ('.ucfirst($dia->fecha_ejecucion->locale('es')->dayName).')' : null,
+                // Qué número de día es dentro de la programación y a qué hora empezó y terminó de verdad
+                'posicion' => $dia ? $programacion->recorridos->search(fn (Recorrido $r) => $r->id === $dia->id) + 1 : null,
+                'total_dias' => $programacion->recorridos->count(),
+                'horas_reales' => $dia?->hora_inicio_real
+                    ? $dia->hora_inicio_real->format('H:i').' – '.($dia->hora_fin_real?->format('H:i') ?? '…')
+                    : null,
                 'programacion' => [
                     'id' => $programacion->id,
                     'estado' => $programacion->estado,

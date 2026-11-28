@@ -163,12 +163,10 @@
                         <th scope="col" class="text-center" style="width: 2.5rem;">
                             <input type="checkbox" class="form-check-input" id="marcarTodosDias" title="Marcar todos los días de esta página que se pueden eliminar" aria-label="Marcar todos">
                         </th>
-                        <th scope="col">Programación</th>
                         <th scope="col">Fecha</th>
                         <th scope="col">Turno</th>
                         <th scope="col">Vehículo</th>
                         <th scope="col">Conductor</th>
-                        <th scope="col">Ayudantes</th>
                         <th scope="col">Zona</th>
                         <th scope="col">Estado del día</th>
                         <th scope="col" class="text-end">Acciones</th>
@@ -186,12 +184,10 @@
                                            aria-label="Marcar el día {{ $fila->fecha }}">
                                 @endif
                             </td>
-                            <td class="text-nowrap">
-                                <div class="fw-bold">#{{ $fila->programacion_id }} <span class="texto-suave fw-normal">· día {{ $fila->posicion }} de {{ $fila->total_dias }}</span></div>
-                            </td>
+                            {{-- Fecha y a qué programación pertenece; "día N de M" y los ayudantes se ven en el detalle (ojito) --}}
                             <td class="text-nowrap" data-order="{{ $fila->fecha_orden }}">
                                 <div class="fw-semibold">{{ $fila->fecha }}</div>
-                                <div class="small texto-suave">{{ $fila->dia_semana }}</div>
+                                <div class="small texto-suave">{{ $fila->dia_semana }} · #{{ $fila->programacion_id }}</div>
                             </td>
                             <td class="text-nowrap">
                                 <span class="fw-semibold">{{ $fila->turno }}</span>
@@ -201,13 +197,6 @@
                                 <span class="badge bg-light text-dark border fw-bold"><i class="bi bi-truck me-1"></i>{{ $fila->placa }}</span>
                             </td>
                             <td class="small fw-semibold">{{ $fila->conductor }}</td>
-                            <td class="small">
-                                @forelse ($fila->ayudantes as $ayudante)
-                                    <div class="text-nowrap"><i class="bi bi-person me-1 texto-suave"></i>{{ $ayudante['nombre'] }}</div>
-                                @empty
-                                    <span class="texto-suave fst-italic">Sin ayudantes</span>
-                                @endforelse
-                            </td>
                             <td><span class="etiqueta etiqueta-azul text-nowrap">{{ $fila->zona }}</span></td>
                             {{-- El único estado: el del recorrido de este día. "Reprogramado" solo marca que tuvo cambios --}}
                             <td class="text-nowrap">
@@ -215,7 +204,6 @@
                                 @if ($fila->reprogramado)
                                     <span class="etiqueta etiqueta-ambar" style="font-size: 0.7rem;" title="Este día tuvo un cambio de turno, vehículo o personal">Reprogramado</span>
                                 @endif
-                                <div class="small texto-suave">{{ $fila->horas_reales }}</div>
                             </td>
                             <td>
                                 <div class="d-flex gap-1 justify-content-end">

@@ -170,7 +170,7 @@
                     // Con dia_pedido es el detalle de ese día: su fecha va en el título y en lugar del período
                     const esUnDia = Boolean(data.dia_pedido);
                     document.getElementById('ver-prog-subtitulo').textContent = esUnDia
-                        ? `#${data.id} · día ${data.dia_pedido} - ${data.grupo_nombre}`
+                        ? `#${data.id} · día ${data.posicion} de ${data.total_dias} · ${data.dia_pedido} - ${data.grupo_nombre}`
                         : `#${data.id} - ${data.grupo_nombre}`;
                     document.getElementById('ver-periodo-titulo').innerHTML = esUnDia
                         ? '<i class="bi bi-calendar-day me-1 text-info"></i>Día'
@@ -187,7 +187,8 @@
                     const estadoEl = document.getElementById('ver-estado');
                     const estadoClase = matchEstadoClase(data.estado);
                     estadoEl.innerHTML = `<span class="badge ${estadoClase}">${esc((textosEstado[data.estado] ?? data.estado).toUpperCase())}</span>`
-                        + (data.reprogramado ? ' <span class="badge bg-warning text-dark">REPROGRAMADO</span>' : '');
+                        + (data.reprogramado ? ' <span class="badge bg-warning text-dark">REPROGRAMADO</span>' : '')
+                        + (data.horas_reales ? `<div class="small texto-suave fw-normal mt-1"><i class="bi bi-clock me-1"></i>Hora real: ${esc(data.horas_reales)}</div>` : '');
 
                     // Renderizar Personal Asignado (Conductor + Ayudantes)
                     const contPersonal = document.getElementById('ver-contenedor-personal');
