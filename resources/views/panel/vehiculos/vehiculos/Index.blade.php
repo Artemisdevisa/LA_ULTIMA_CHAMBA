@@ -78,6 +78,20 @@
                 filtrarModelos();
             }
             selectMarca.addEventListener('change', filtrarModelos);
+            /** Cuadrito con el color del vehículo junto a su nombre. */
+            function muestraDeColor(valor, tipo, fila) {
+                if (tipo !== 'display') return valor;
+                const contenedor = document.createElement('span');
+                contenedor.className = 'd-inline-flex align-items-center gap-2';
+                const muestra = document.createElement('span');
+                muestra.className = 'd-inline-block rounded border flex-shrink-0';
+                muestra.style.width = '20px';
+                muestra.style.height = '20px';
+                muestra.style.backgroundColor = /^#[0-9A-Fa-f]{6}$/.test(fila.color_rgb) ? fila.color_rgb : 'transparent';
+                muestra.title = fila.color_rgb;
+                contenedor.append(muestra, document.createTextNode(valor));
+                return contenedor;
+            }
             const ui = T.iniciar({
                 tabla: '#tablaVehiculos', formulario: '#formularioVehiculo', modal: '#modalVehiculo',
                 botonNuevo: '#btnNuevoVehiculo', campoId: 'vehiculo_id', modulo: 'vehiculos-listado',
@@ -93,7 +107,7 @@
                     { data: 'marca', render: DataTable.render.text() },
                     { data: 'modelo', render: DataTable.render.text() },
                     { data: 'tipo', render: DataTable.render.text() },
-                    { data: 'color', render: DataTable.render.text() },
+                    { data: 'color', render: muestraDeColor },
                     { data: 'anio', render: DataTable.render.text() },
                     { data: 'estado', render: T.estado },
                     { data: null, render: T.acciones(true, false, 'vehiculos-listado'), orderable: false, searchable: false },

@@ -45,6 +45,7 @@ class VehiculoController extends Controller
                         'marca' => $vehiculo->modelo?->marca?->nombre ?? '',
                         'modelo' => $vehiculo->modelo?->nombre ?? '',
                         'color' => $vehiculo->color?->nombre ?? '',
+                        'color_rgb' => $vehiculo->color?->color_rgb ?? '',
                         'tipo' => $vehiculo->tipo?->nombre ?? '',
                         'imagen_url' => $principal ? Storage::disk('public')->url($principal->imagen) : null,
                         'actualizar_url' => route('panel.vehiculos.listado.update', $vehiculo),
