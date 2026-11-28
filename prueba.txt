@@ -1,0 +1,2 @@
+Archivo de prueba para probar el subir cambios con git.
+Fecha: 2026-11-28
