@@ -26,6 +26,14 @@
     <script>
         (() => {
             const T = TablasPanel;
+            // Las marcas inactivas no se ofrecen, salvo la que el modelo ya tiene al editarlo
+            function ocultarMarcasInactivas(formulario) {
+                const selectMarca = formulario.elements.marca_id;
+                for (const opcion of selectMarca.options) {
+                    opcion.hidden = opcion.dataset.activa === '0' && opcion.value !== selectMarca.value;
+                    opcion.disabled = opcion.hidden;
+                }
+            }
             const ui = T.iniciar({
                 tabla: '#tablaModelos', formulario: '#formularioModelo', modal: '#modalModelo',
                 botonNuevo: '#btnNuevoModelo', campoId: 'modelo_id', modulo: 'vehiculos-modelos',
@@ -41,6 +49,8 @@
                     { data: 'creacion', render: T.fecha, className: 'text-nowrap' },
                     { data: null, render: T.acciones(false, false, 'vehiculos-modelos'), orderable: false, searchable: false },
                 ],
+                alAbrir: (fila, formulario) => ocultarMarcasInactivas(formulario),
+                alRestaurar: ocultarMarcasInactivas,
             });
         })();
     </script>

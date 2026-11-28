@@ -161,6 +161,16 @@ class VehiculoController extends Controller
             }
         };
 
+        // Un modelo de marca inactiva solo se acepta si el vehículo ya lo tenía
+        $marcaActiva = function (string $atributo, mixed $modeloId, Closure $fallar) use ($vehiculo) {
+            $esElQueYaTenia = $vehiculo && (int) $modeloId === $vehiculo->modelo_id;
+            $marcaInactiva = Modelo::whereKey($modeloId)->whereHas('marca', fn ($consulta) => $consulta->where('estado', false))->exists();
+
+            if (! $esElQueYaTenia && $marcaInactiva) {
+                $fallar('La marca de este modelo está inactiva y no se puede usar en nuevos registros.');
+            }
+        };
+
         return [
             'placa' => ['required', 'string', 'max:7', $placaFormato, $placaUnica],
             'nombre' => ['required', 'string', 'max:100', $nombreUnico],
@@ -174,7 +184,7 @@ class VehiculoController extends Controller
             'capacidad_compactacion' => ['required', 'numeric', 'min:0', 'max:9999.99', 'decimal:0,2'],
             'descripcion' => ['required', 'string', 'max:255'],
             'estado' => ['sometimes', 'boolean'],
-            'modelo_id' => ['required', 'exists:modelos,id'],
+            'modelo_id' => ['required', 'exists:modelos,id', $marcaActiva],
             'color_id' => ['required', 'exists:color_vehicle,id'],
             'tipo_vehiculo_id' => ['required', 'exists:tipo_vehiculo,id'],
         ];

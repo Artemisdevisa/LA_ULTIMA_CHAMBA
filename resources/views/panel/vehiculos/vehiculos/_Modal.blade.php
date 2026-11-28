@@ -58,7 +58,9 @@
                         <select class="form-select" id="marca_id" required>
                             <option value="">Seleccione...</option>
                             @foreach ($marcas as $marca)
-                                <option value="{{ $marca->id }}">{{ $marca->nombre }}</option>
+                                <option value="{{ $marca->id }}" data-activa="{{ $marca->estado ? 1 : 0 }}">
+                                    {{ $marca->nombre }}{{ $marca->estado ? '' : ' (inactiva)' }}
+                                </option>
                             @endforeach
                         </select>
                     </div>

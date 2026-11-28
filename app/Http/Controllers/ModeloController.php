@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Marca;
 use App\Models\Modelo;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -75,10 +76,19 @@ class ModeloController extends Controller
     {
         $nombreUnico = 'unique:modelos,nombre'.($modelo ? ','.$modelo->id : '');
 
+        // Una marca inactiva solo se acepta si el modelo ya la tenía
+        $marcaActiva = function (string $atributo, mixed $marcaId, Closure $fallar) use ($modelo) {
+            $esLaQueYaTenia = $modelo && (int) $marcaId === $modelo->marca_id;
+
+            if (! $esLaQueYaTenia && Marca::whereKey($marcaId)->where('estado', false)->exists()) {
+                $fallar('La marca está inactiva y no se puede usar en nuevos registros.');
+            }
+        };
+
         return $request->validate([
             'nombre' => ['required', 'string', 'max:255', $nombreUnico],
             'descripcion' => ['nullable', 'string', 'max:255'],
-            'marca_id' => ['required', 'exists:marcas,id'],
+            'marca_id' => ['required', 'exists:marcas,id', $marcaActiva],
         ]);
     }
 }

@@ -52,8 +52,16 @@
                 }
                 if (selectModelo.selectedOptions[0]?.hidden) selectModelo.value = '';
             }
+            // Las marcas inactivas no se ofrecen, salvo la que el vehículo ya tiene al editarlo
+            function ocultarMarcasInactivas() {
+                for (const opcion of selectMarca.options) {
+                    opcion.hidden = opcion.dataset.activa === '0' && opcion.value !== selectMarca.value;
+                    opcion.disabled = opcion.hidden;
+                }
+            }
             function marcaSegunModelo() {
                 selectMarca.value = selectModelo.selectedOptions[0]?.dataset.marca ?? '';
+                ocultarMarcasInactivas();
                 filtrarModelos();
             }
             selectMarca.addEventListener('change', filtrarModelos);

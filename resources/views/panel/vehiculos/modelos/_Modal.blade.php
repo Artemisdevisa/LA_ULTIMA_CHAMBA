@@ -31,7 +31,9 @@
                         <select class="form-select @error('marca_id') is-invalid @enderror" id="marca_id" name="marca_id" required>
                             <option value="">Seleccione una marca</option>
                             @foreach ($marcas as $marca)
-                                <option value="{{ $marca->id }}" @selected(old('marca_id') == $marca->id)>{{ $marca->nombre }}</option>
+                                <option value="{{ $marca->id }}" data-activa="{{ $marca->estado ? 1 : 0 }}" @selected(old('marca_id') == $marca->id)>
+                                    {{ $marca->nombre }}{{ $marca->estado ? '' : ' (inactiva)' }}
+                                </option>
                             @endforeach
                         </select>
                         @error('marca_id')
