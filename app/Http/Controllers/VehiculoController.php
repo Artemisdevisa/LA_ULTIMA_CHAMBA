@@ -226,6 +226,17 @@ class VehiculoController extends Controller
             }
         };
 
+        // Un tipo inactivo solo se acepta si el vehículo ya lo tenía
+        $tipoDisponible = function (string $atributo, mixed $tipoId, Closure $fallar) use ($vehiculo) {
+            if ($vehiculo && (int) $tipoId === $vehiculo->tipo_vehiculo_id) {
+                return;
+            }
+
+            if (TipoVehiculo::where('id', $tipoId)->where('estado', false)->exists()) {
+                $fallar('El tipo de vehículo está inactivo y no se puede usar en nuevos registros.');
+            }
+        };
+
         return [
             'placa' => ['required', 'string', 'max:7', $placaFormato, $placaUnica],
             'nombre' => ['required', 'string', 'max:100', $nombreUnico],
@@ -241,7 +252,7 @@ class VehiculoController extends Controller
             'estado' => ['sometimes', 'boolean'],
             'modelo_id' => ['required', 'exists:modelos,id', $modeloDisponible],
             'color_id' => ['required', 'exists:color_vehicle,id'],
-            'tipo_vehiculo_id' => ['required', 'exists:tipo_vehiculo,id'],
+            'tipo_vehiculo_id' => ['required', 'exists:tipo_vehiculo,id', $tipoDisponible],
         ];
     }
 

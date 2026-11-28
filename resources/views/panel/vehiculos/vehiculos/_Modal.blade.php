@@ -85,8 +85,8 @@
                         <select class="form-select @error('tipo_vehiculo_id') is-invalid @enderror" id="tipo_vehiculo_id" name="tipo_vehiculo_id" required>
                             <option value="">Seleccione...</option>
                             @foreach ($tipos as $tipo)
-                                <option value="{{ $tipo->id }}" @selected(old('tipo_vehiculo_id') == $tipo->id)>
-                                    {{ $tipo->nombre }}
+                                <option value="{{ $tipo->id }}" data-activo="{{ $tipo->estado ? 1 : 0 }}" @selected(old('tipo_vehiculo_id') == $tipo->id)>
+                                    {{ $tipo->nombre }}{{ $tipo->estado ? '' : ' (inactivo)' }}
                                 </option>
                             @endforeach
                         </select>
