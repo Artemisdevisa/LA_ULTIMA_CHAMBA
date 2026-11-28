@@ -140,6 +140,9 @@
                 if (!selectorPersonalAsistencia.value || !inputFechaAsistencia.value) {
                     tarjetaResumen.classList.add('d-none');
                     tipoCalculado = null;
+                    // Sin persona elegida no hay "automático" que calcular: se vuelve al texto de ayuda original.
+                    ayudaTurno.textContent = 'Automático: se toma de la hora o de la entrada abierta.';
+                    ayudaTipo.textContent = 'Automático: la primera marca del día es entrada y la siguiente salida.';
                     actualizarTurnoYEstado();
                     return;
                 }
@@ -233,6 +236,11 @@
                     // La persona solo se elige al crear: una asistencia editada conserva la suya
                     selectorPersonalAsistencia.disabled = editando;
                     nombrePersonalAsistencia.disabled = editando;
+                    if (!editando) {
+                        // Nueva asistencia: formulario.reset() no garantiza vaciar este campo si una
+                        // apertura anterior quedó con errores (old() lo deja como valor "por defecto").
+                        selectorPersonalAsistencia.value = '';
+                    }
                     selectorPersonalAsistencia.dispatchEvent(new Event('change'));
                     if (!editando) {
                         // Nueva asistencia: la hora por defecto es la de ahora, no la de cuando cargó la página.
