@@ -22,11 +22,12 @@ class ModeloController extends Controller
     {
         if ($request->expectsJson()) {
             return response()->json(['data' => Modelo::with('marca')->latest()->orderByDesc('id')->get()->map(fn (Modelo $modelo): array => [
-                ...$modelo->only(['id', 'nombre', 'descripcion', 'marca_id']),
+                ...$modelo->only(['id', 'nombre', 'descripcion', 'marca_id', 'estado']),
                 ...$this->fechasTabla($modelo),
                 'marca' => $modelo->marca?->nombre ?? '',
                 'actualizar_url' => route('panel.vehiculos.modelos.update', $modelo),
                 'eliminar_url' => route('panel.vehiculos.modelos.destroy', $modelo),
+                'estado_url' => route('panel.vehiculos.modelos.estado', $modelo),
             ])]);
         }
 
@@ -51,6 +52,16 @@ class ModeloController extends Controller
         $modelo->update($this->datosValidados($request, $modelo));
 
         return $this->responderPanel($request, 'Modelo actualizado correctamente.', 'panel.vehiculos.modelos');
+    }
+
+    /**
+     * Invierte el estado del modelo: Activo pasa a Inactivo y viceversa.
+     */
+    public function cambiarEstado(Request $request, Modelo $modelo): RedirectResponse|JsonResponse
+    {
+        $modelo->update(['estado' => ! $modelo->estado]);
+
+        return $this->responderPanel($request, 'Estado actualizado correctamente.');
     }
 
     /**

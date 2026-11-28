@@ -8,7 +8,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Modelo extends Model
 {
-    protected $fillable = ['nombre', 'descripcion', 'marca_id'];
+    protected $fillable = ['nombre', 'descripcion', 'marca_id', 'estado'];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'estado' => 'boolean',
+        ];
+    }
 
     public function marca(): BelongsTo
     {

@@ -74,6 +74,7 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
         Route::post('/modelos', [ModeloController::class, 'store'])->name('modelos.store');
         Route::put('/modelos/{modelo}', [ModeloController::class, 'update'])->name('modelos.update');
         Route::delete('/modelos/{modelo}', [ModeloController::class, 'destroy'])->name('modelos.destroy');
+        Route::patch('/modelos/{modelo}/estado', [ModeloController::class, 'cambiarEstado'])->name('modelos.estado');
 
         Route::get('/colores', [ColorVehiculoController::class, 'index'])->name('colores');
         Route::post('/colores', [ColorVehiculoController::class, 'store'])->name('colores.store');

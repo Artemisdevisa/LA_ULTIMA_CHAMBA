@@ -14,7 +14,7 @@
     <div class="tarjeta shadow-sm p-3 p-md-4">
         <div class="table-responsive">
             <table id="tablaModelos" class="table table-hover tabla-panel align-middle w-100">
-                <thead><tr><th scope="col">Nombre</th><th scope="col">Marca</th><th scope="col">Descripción</th><th scope="col">Creación</th><th scope="col">Acciones</th></tr></thead>
+                <thead><tr><th scope="col">Nombre</th><th scope="col">Marca</th><th scope="col">Descripción</th><th scope="col">Estado</th><th scope="col">Creación</th><th scope="col">Acciones</th></tr></thead>
                 <tbody></tbody>
             </table>
         </div>
@@ -41,11 +41,12 @@
                 tituloNuevo: 'Nuevo modelo', tituloEditar: 'Editar modelo', tituloEliminar: '¿Eliminar modelo?',
                 erroresIniciales: @json($errors->all()),
                 busqueda: @json(request('buscar', '')),
-                orden: [[3, 'desc']],
+                orden: [[4, 'desc']],
                 columnas: [
                     { data: 'nombre', render: DataTable.render.text(), className: 'fw-bold' },
                     { data: 'marca', render: DataTable.render.text() },
                     { data: 'descripcion', render: DataTable.render.text() },
+                    { data: 'estado', render: T.estado },
                     { data: 'creacion', render: T.fecha, className: 'text-nowrap' },
                     { data: null, render: T.acciones(false, false, 'vehiculos-modelos'), orderable: false, searchable: false },
                 ],

@@ -70,8 +70,8 @@
                         <select class="form-select @error('modelo_id') is-invalid @enderror" id="modelo_id" name="modelo_id" required>
                             <option value="">Seleccione...</option>
                             @foreach ($modelos as $modelo)
-                                <option value="{{ $modelo->id }}" data-marca="{{ $modelo->marca_id }}" @selected(old('modelo_id') == $modelo->id)>
-                                    {{ $modelo->nombre }}
+                                <option value="{{ $modelo->id }}" data-marca="{{ $modelo->marca_id }}" data-activo="{{ $modelo->estado ? 1 : 0 }}" @selected(old('modelo_id') == $modelo->id)>
+                                    {{ $modelo->nombre }}{{ $modelo->estado ? '' : ' (inactivo)' }}
                                 </option>
                             @endforeach
                         </select>

@@ -43,10 +43,13 @@
             let reabrirImagenes = @json(session('abrir_imagenes'));
             const selectMarca = document.getElementById('marca_id');
             const selectModelo = document.getElementById('modelo_id');
+            // Modelo que el vehículo ya tenía al abrir el formulario: se ofrece aunque esté inactivo
+            let modeloOriginal = '';
             function filtrarModelos() {
                 for (const opcion of selectModelo.options) {
                     if (opcion.value) {
-                        opcion.hidden = opcion.dataset.marca !== selectMarca.value;
+                        const inactivoAjeno = opcion.dataset.activo === '0' && opcion.value !== modeloOriginal;
+                        opcion.hidden = opcion.dataset.marca !== selectMarca.value || inactivoAjeno;
                         opcion.disabled = opcion.hidden;
                     }
                 }
@@ -60,6 +63,7 @@
                 }
             }
             function marcaSegunModelo() {
+                modeloOriginal = selectModelo.value;
                 selectMarca.value = selectModelo.selectedOptions[0]?.dataset.marca ?? '';
                 ocultarMarcasInactivas();
                 filtrarModelos();
