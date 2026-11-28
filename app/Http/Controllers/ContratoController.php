@@ -62,7 +62,7 @@ class ContratoController extends Controller
             'tipo' => ['required', Rule::in(Contrato::TIPOS)],
             'fecha_inicio' => ['required', 'date_format:Y-m-d'],
             'fecha_termino' => ['nullable', 'required_if:tipo,'.Contrato::TIPO_EVENTUAL, 'date_format:Y-m-d', 'after_or_equal:fecha_inicio'],
-            'salario' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
+            'salario' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
             'periodo_prueba_meses' => ['nullable', 'integer', 'min:1', 'max:6'],
         ]);
         $datos = $this->sinFechaDeTerminoSiNoEsTemporal($datos);
@@ -84,7 +84,7 @@ class ContratoController extends Controller
             'tipo' => ['required', Rule::in(Contrato::TIPOS)],
             'fecha_inicio' => ['required', 'date_format:Y-m-d'],
             'fecha_termino' => ['nullable', 'required_if:tipo,'.Contrato::TIPO_EVENTUAL, 'date_format:Y-m-d', 'after_or_equal:fecha_inicio'],
-            'salario' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
+            'salario' => ['required', 'numeric', 'gt:0', 'max:99999999.99'],
             'periodo_prueba_meses' => ['nullable', 'integer', 'min:1', 'max:6'],
         ]);
         // Editar no cambia el estado (eso se hace con el botón de la fila)

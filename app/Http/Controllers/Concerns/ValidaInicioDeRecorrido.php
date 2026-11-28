@@ -52,6 +52,13 @@ trait ValidaInicioDeRecorrido
             return ['programacion_id' => 'El vehículo de esta programación no está disponible (inactivo).'];
         }
 
+        if ($dia->isToday() && $programacion->turno && ! $programacion->turno->contieneHora(now()->format('H:i:s'))) {
+            $desde = substr($programacion->turno->hora_inicio, 0, 5);
+            $hasta = substr($programacion->turno->hora_fin, 0, 5);
+
+            return ['programacion_id' => "Todavía no es la hora del turno \"{$programacion->turno->nombre}\" ({$desde} a {$hasta})."];
+        }
+
         return [];
     }
 

@@ -210,9 +210,9 @@ class PersonalController extends Controller
         $requiereCuenta = $this->requiereCuenta($valores['funcion_id'] ?? null);
 
         return [
-            'nombres' => 'required|string|max:150',
-            'apellido_paterno' => 'required|string|max:100',
-            'apellido_materno' => 'required|string|max:100',
+            'nombres' => ['required', 'string', 'max:150', 'regex:/^[\p{L}\s\'-]+$/u'],
+            'apellido_paterno' => ['required', 'string', 'max:100', 'regex:/^[\p{L}\s\'-]+$/u'],
+            'apellido_materno' => ['required', 'string', 'max:100', 'regex:/^[\p{L}\s\'-]+$/u'],
             'dni' => ['required', 'digits:8', Rule::unique('personal', 'dni')->ignore($personal?->id)],
             'licencia' => [
                 Rule::requiredIf($esConductor),
@@ -285,8 +285,11 @@ class PersonalController extends Controller
     {
         return [
             'nombres.required' => 'Escribe los nombres.',
+            'nombres.regex' => 'Los nombres solo pueden tener letras.',
             'apellido_paterno.required' => 'Escribe el apellido paterno.',
+            'apellido_paterno.regex' => 'El apellido paterno solo puede tener letras.',
             'apellido_materno.required' => 'Escribe el apellido materno.',
+            'apellido_materno.regex' => 'El apellido materno solo puede tener letras.',
             'dni.required' => 'Escribe el DNI.',
             'dni.digits' => 'El DNI debe tener 8 dígitos.',
             'dni.unique' => 'Ya hay una persona registrada con este DNI.',

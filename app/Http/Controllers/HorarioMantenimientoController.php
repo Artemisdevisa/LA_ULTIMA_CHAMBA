@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\HorarioMantenimiento;
 use App\Models\Mantenimiento;
 use App\Models\Personal;
+use App\Models\Programacion;
 use App\Models\Vehiculo;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
@@ -199,7 +200,40 @@ class HorarioMantenimientoController extends Controller
             ]);
         }
 
+        $this->validarSinSolapeConProgramacion($datos, $mantenimiento, $dia);
+
         return $datos;
+    }
+
+    /**
+     * Ni el vehículo ni el responsable (como conductor o ayudante) pueden tener una Programación
+     * activa ese mismo día de la semana y horas cruzadas: ya estarían ocupados recolectando.
+     */
+    private function validarSinSolapeConProgramacion(array $datos, Mantenimiento $mantenimiento, string $dia): void
+    {
+        $horaInicio = $datos['hora_inicio'].':00';
+        $horaFin = $datos['hora_fin'].':00';
+
+        $conflicto = Programacion::with(['zona', 'turno'])
+            ->whereJsonContains('dias_semana', $dia)
+            ->where('fecha_inicio', '<=', $mantenimiento->fecha_fin)
+            ->where('fecha_termino', '>=', $mantenimiento->fecha_inicio)
+            ->whereHas('turno', fn ($turno) => $turno
+                ->where('hora_inicio', '<', $horaFin)
+                ->where('hora_fin', '>', $horaInicio))
+            ->where(fn ($otro) => $otro
+                ->where('vehiculo_id', $datos['vehiculo_id'])
+                ->orWhere('conductor_id', $datos['responsable_id'])
+                ->orWhereHas('ayudantes', fn ($ayudantes) => $ayudantes->where('personal.id', $datos['responsable_id'])))
+            ->first();
+
+        if ($conflicto) {
+            $motivo = (int) $conflicto->vehiculo_id === (int) $datos['vehiculo_id'] ? 'el vehículo' : 'el responsable';
+
+            throw ValidationException::withMessages([
+                'hora_inicio' => "Se cruza con la Programación de la zona \"{$conflicto->zona?->nombre}\" ({$dia}, turno {$conflicto->turno?->nombre}): {$motivo} ya está ocupado ahí.",
+            ]);
+        }
     }
 
     /**

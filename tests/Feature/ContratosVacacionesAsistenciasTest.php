@@ -677,8 +677,9 @@ it('el administrador puede ajustar el turno y el tipo a mano', function () {
     Turno::create(['nombre' => 'Mañana', 'hora_inicio' => '07:00', 'hora_fin' => '15:00']);
     $tarde = Turno::create(['nombre' => 'Tarde', 'hora_inicio' => '15:00', 'hora_fin' => '23:00']);
 
+    // La hora debe caer dentro del turno elegido a mano (Tarde: 15:00-23:00), aunque el tipo se fuerce.
     $this->post(route('panel.personal.asistencias.store'), [
-        'personal_id' => $personal->id, 'fecha' => '2026-09-21', 'hora_marcado' => '10:00', 'estado' => 'presente',
+        'personal_id' => $personal->id, 'fecha' => '2026-09-21', 'hora_marcado' => '16:00', 'estado' => 'presente',
         'turno_id' => $tarde->id, 'tipo' => 'entrada',
     ])->assertSessionHasNoErrors();
 

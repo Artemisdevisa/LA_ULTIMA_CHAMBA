@@ -16,6 +16,7 @@ use App\Models\Vehiculo;
 use App\Models\Zona;
 use Database\Seeders\FuncionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
@@ -168,6 +169,9 @@ it('rechaza días de la semana inválidos o repetidos', function (array $dias) {
  */
 function programacionDeHoyConAsistencia(array $sobrescribir = []): array
 {
+    // El turno es Mañana (07:00-15:00): la hora real del test debe caer ahí para iniciar el recorrido.
+    Carbon::setTestNow(now()->setTime(10, 0));
+
     $hoy = now()->toDateString();
     $conductor = personalContratado('Conductor');
     $ayudante = personalContratado('Ayudante');

@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Concerns\RespondeTabla;
 use App\Models\Asistencia;
 use App\Models\Personal;
+use App\Models\Programacion;
 use App\Models\Turno;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -161,11 +163,28 @@ class AsistenciaController extends Controller
     {
         $marcasDelDia = $this->marcasDelDia($personalId, $datos['fecha'], $actual);
         $hora = $datos['hora_marcado'].':00';
+
+        if ($datos['fecha'] === now()->toDateString() && $hora > now()->format('H:i:s')) {
+            throw ValidationException::withMessages(['hora_marcado' => 'La hora no puede ser futura.']);
+        }
+
         $tipo = $datos['tipo'] ?? $this->tipoSiguiente($marcasDelDia);
         $turno = $this->turnoDeLaMarca($datos, $tipo, $marcasDelDia, $hora);
 
         if (! $turno) {
             throw ValidationException::withMessages(['hora_marcado' => 'Esta hora no pertenece a ningún turno.']);
+        }
+
+        $this->validarProgramacionDelTurno($personalId, $datos['fecha'], $turno);
+
+        $anterior = $marcasDelDia->where('turno_id', $turno->id)->where('hora_marcado', '<', $hora)->sortBy('hora_marcado')->last();
+
+        if ($anterior && $anterior->tipo === $tipo) {
+            throw ValidationException::withMessages(['tipo' => "Ya hay una marca de \"{$tipo}\" sin su contraparte justo antes, en ese turno."]);
+        }
+
+        if ($tipo === Asistencia::TIPO_SALIDA && ! $anterior) {
+            throw ValidationException::withMessages(['tipo' => 'No se puede marcar salida sin una entrada previa en este turno.']);
         }
 
         if ($marcasDelDia->where('turno_id', $turno->id)->where('estado', 'ausente')->isNotEmpty()) {
@@ -190,16 +209,47 @@ class AsistenciaController extends Controller
     private function turnoDeLaMarca(array $datos, string $tipo, Collection $marcasDelDia, ?string $hora): ?Turno
     {
         if (! empty($datos['turno_id'])) {
-            return Turno::find($datos['turno_id']);
+            $turno = Turno::find($datos['turno_id']);
+
+            return ! $turno || ! $hora || $turno->contieneHora($hora) ? $turno : null;
         }
 
-        $ultimaEntrada = $marcasDelDia->where('tipo', Asistencia::TIPO_ENTRADA)->sortBy('hora_marcado')->last();
+        $ultimaEntrada = $marcasDelDia->where('tipo', Asistencia::TIPO_ENTRADA)
+            ->when($hora, fn ($marcas) => $marcas->where('hora_marcado', '<', $hora))
+            ->sortBy('hora_marcado')->last();
 
         if ($tipo === Asistencia::TIPO_SALIDA && $ultimaEntrada?->turno_id) {
             return Turno::find($ultimaEntrada->turno_id);
         }
 
         return $hora ? Turno::all()->first(fn (Turno $turno) => $turno->contieneHora($hora)) : null;
+    }
+
+    /**
+     * Solo Conductores y Ayudantes se programan: si la función tiene Programación, debe tener
+     * una vigente para ese día de la semana y ese turno, o el turno fue inventado para la marca.
+     */
+    private function validarProgramacionDelTurno(int $personalId, string $fecha, Turno $turno): void
+    {
+        $persona = Personal::with('funcion')->find($personalId);
+
+        if (! $persona || ! in_array($persona->funcion?->nombre, ['Conductor', 'Ayudante'], true)) {
+            return;
+        }
+
+        $dia = Programacion::DIAS_SEMANA[Carbon::parse($fecha)->dayOfWeekIso - 1];
+
+        $tieneProgramacion = Programacion::whereJsonContains('dias_semana', $dia)
+            ->where('fecha_inicio', '<=', $fecha)
+            ->where('fecha_termino', '>=', $fecha)
+            ->where('turno_id', $turno->id)
+            ->where(fn ($consulta) => $consulta->where('conductor_id', $personalId)
+                ->orWhereHas('ayudantes', fn ($ayudantes) => $ayudantes->where('personal.id', $personalId)))
+            ->exists();
+
+        if (! $tieneProgramacion) {
+            throw ValidationException::withMessages(['personal_id' => 'La persona no tiene programación para este día/turno.']);
+        }
     }
 
     public function resumen(Request $request): JsonResponse

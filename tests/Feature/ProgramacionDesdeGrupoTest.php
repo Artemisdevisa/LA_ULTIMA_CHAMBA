@@ -12,6 +12,7 @@ use App\Models\Vehiculo;
 use App\Models\Zona;
 use Database\Seeders\FuncionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
@@ -200,6 +201,9 @@ it('ofrece los grupos y el botón de validar en el formulario', function () {
  */
 function programacionDeHoyLista(): Programacion
 {
+    // El turno es Mañana (07:00-15:00): la hora real del test debe caer ahí para iniciar el recorrido.
+    Carbon::setTestNow(now()->setTime(10, 0));
+
     $hoy = now()->toDateString();
     $conductor = personalConContrato('Conductor');
     $ayudante = personalConContrato('Ayudante');
