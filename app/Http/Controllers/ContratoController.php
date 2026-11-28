@@ -26,6 +26,7 @@ class ContratoController extends Controller
             return response()->json(['data' => Contrato::with('personal.funcion')->latest('fecha_inicio')->latest('id')->get()->map(fn (Contrato $contrato): array => [
                 'id' => $contrato->id,
                 'personal_id' => $contrato->personal_id,
+                'nombre' => 'el contrato '.Contrato::etiquetaTipo($contrato->tipo).' de '.$contrato->personal->nombre_completo,
                 'dni' => $contrato->personal->dni,
                 'empleado' => $contrato->personal->nombre_completo,
                 'funcion' => $contrato->personal->funcion->nombre,
