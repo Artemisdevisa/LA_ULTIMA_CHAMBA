@@ -4,73 +4,67 @@ namespace App\Http\Controllers;
 
 use App\Models\Resena;
 use App\Models\Zona;
-use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
+/**
+ * Reseñas que los ciudadanos dejan desde la app móvil al calificar un recorrido. En el panel solo
+ * se consultan: la pantalla carga la tabla y las tarjetas de resumen por JSON desde esta misma ruta.
+ */
 class ResenaController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
-        $resenas = Resena::with(['usuario', 'zona', 'recorrido'])
-            ->when($request->integer('zona_id'), fn ($query, int $id) => $query->where('zona_id', $id))
-            ->when($request->integer('calificacion'), fn ($query, int $valor) => $query->where('calificacion', $valor))
-            ->orderByDesc('creado_en')
-            ->paginate(20)
-            ->withQueryString();
+        if (! $request->expectsJson()) {
+            return view('panel.resenas.Index', [
+                'resumen' => Resena::resumen(),
+                'zonas' => Zona::orderBy('nombre')->get(['id', 'nombre']),
+            ]);
+        }
 
-        return view('panel.resenas.Index', [
-            'resenas' => $resenas,
-            'zonas' => Zona::orderBy('nombre')->get(),
+        $filtros = $request->validate([
+            'buscar' => ['nullable', 'string', 'max:100'],
+            'zona_id' => ['nullable', 'integer'],
+            'calificacion' => ['nullable', 'integer', 'between:1,5'],
+        ]);
+
+        $resenas = Resena::query()
+            ->with(['usuario', 'zona', 'recorrido.turno'])
+            ->when($filtros['buscar'] ?? null, fn ($consulta, string $texto) => $consulta->buscar($texto))
+            ->when($filtros['zona_id'] ?? null, fn ($consulta, int $zonaId) => $consulta->where('zona_id', $zonaId))
+            ->when($filtros['calificacion'] ?? null, fn ($consulta, int $estrellas) => $consulta->where('calificacion', $estrellas))
+            ->orderByDesc('creado_en')
+            ->orderByDesc('id')
+            ->get();
+
+        return response()->json([
+            'data' => $resenas->map(fn (Resena $resena) => $this->filaDeTabla($resena))->values(),
+            'resumen' => Resena::resumen(),
         ]);
     }
 
     /**
-     * Store a newly created resource in storage.
+     * @return array<string, mixed>
      */
-    public function store(Request $request): RedirectResponse
+    private function filaDeTabla(Resena $resena): array
     {
-        Resena::create($request->validate($this->reglas()));
+        $recorrido = $resena->recorrido;
 
-        return redirect()->route('panel.resenas.index')->with('exito', 'Reseña registrada correctamente.');
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, Resena $resena): RedirectResponse
-    {
-        $resena->update($request->validate($this->reglas()));
-
-        return redirect()->route('panel.resenas.index')->with('exito', 'Reseña actualizada correctamente.');
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(Resena $resena): RedirectResponse
-    {
-        $resena->delete();
-
-        return redirect()->route('panel.resenas.index')->with('exito', 'Reseña eliminada correctamente.');
-    }
-
-    /**
-     * Reglas de validación para crear y actualizar reseñas.
-     *
-     * @return array<string, array<int, mixed>>
-     */
-    private function reglas(): array
-    {
         return [
-            'usuario_id' => ['required', 'exists:users,id'],
-            'zona_id' => ['nullable', 'exists:zonas,id'],
-            'recorrido_id' => ['nullable', 'exists:recorridos,id'],
-            'calificacion' => ['required', 'integer', 'between:1,5'],
-            'comentario' => ['nullable', 'string', 'max:500'],
+            'id' => $resena->id,
+            'ciudadano' => $resena->usuario?->name ?? 'Ciudadano',
+            'zona' => $resena->zona?->nombre ?? '—',
+            // Ej.: "24/08/2026 · Mañana". Null si la reseña no está ligada a un recorrido.
+            'recorrido' => $recorrido
+                ? trim($recorrido->fecha_ejecucion?->format('d/m/Y').' · '.($recorrido->turno?->nombre ?? ''), ' ·')
+                : null,
+            'calificacion' => $resena->calificacion,
+            'comentario' => $resena->comentario,
+            'fecha' => [
+                'mostrar' => $resena->creado_en?->format('d/m/Y H:i') ?? '',
+                'ordenar' => $resena->creado_en?->getTimestamp() ?? 0,
+            ],
         ];
     }
 }

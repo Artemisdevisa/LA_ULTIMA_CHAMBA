@@ -23,6 +23,7 @@ use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\ProgramacionController;
 use App\Http\Controllers\ProvinciaController;
 use App\Http\Controllers\RecorridoController;
+use App\Http\Controllers\ResenaController;
 use App\Http\Controllers\TipoVehiculoController;
 use App\Http\Controllers\TurnoController;
 use App\Http\Controllers\UsuarioController;
@@ -252,10 +253,8 @@ Route::prefix('panel')->name('panel.')->middleware(['auth:personal', AccesoPanel
         Route::get('funciones', [PermisoController::class, 'funcionesPagina'])->name('funciones.index');
     });
 
-    Route::view('/resenas', 'panel.EnConstruccion', [
-        'modulo' => 'Reseñas',
-        'descripcion' => 'Calificaciones de los vecinos',
-    ])->name('resenas');
+    // Solo lectura: las reseñas las escriben los ciudadanos desde la app móvil
+    Route::get('/resenas', [ResenaController::class, 'index'])->name('resenas');
 
     Route::view('/reportes', 'panel.EnConstruccion', [
         'modulo' => 'Reportes',
