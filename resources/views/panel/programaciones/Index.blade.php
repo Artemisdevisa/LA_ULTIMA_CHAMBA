@@ -51,15 +51,15 @@
                            placeholder="Conductor, placa o turno">
                 </div>
             </div>
-            <div class="col-6 col-lg-2">
+            <div class="col-6 col-lg">
                 <label for="filtro_desde" class="form-label small mb-1">Fecha inicio</label>
                 <input type="date" class="form-control" id="filtro_desde" name="desde" value="{{ $filtros['desde'] }}">
             </div>
-            <div class="col-6 col-lg-2">
+            <div class="col-6 col-lg">
                 <label for="filtro_hasta" class="form-label small mb-1">Fecha fin</label>
                 <input type="date" class="form-control" id="filtro_hasta" name="hasta" value="{{ $filtros['hasta'] }}">
             </div>
-            <div class="col-6 col-lg-2">
+            <div class="col-6 col-lg">
                 <label for="filtro_zona" class="form-label small mb-1">Zona</label>
                 <select class="form-select" id="filtro_zona" name="zona_id">
                     <option value="">Todas</option>
@@ -68,7 +68,7 @@
                     @endforeach
                 </select>
             </div>
-            <div class="col-6 col-lg-1">
+            <div class="col-6 col-lg">
                 <label for="filtro_turno" class="form-label small mb-1">Turno</label>
                 <select class="form-select" id="filtro_turno" name="turno_id">
                     <option value="">Todos</option>
@@ -77,7 +77,7 @@
                     @endforeach
                 </select>
             </div>
-            <div class="col-6 col-lg-1">
+            <div class="col-6 col-lg">
                 <label for="filtro_estado" class="form-label small mb-1">Estado</label>
                 <select class="form-select" id="filtro_estado" name="estado">
                     <option value="">Todos</option>
@@ -89,7 +89,7 @@
                     <option value="reprogramado" @selected($filtros['estado'] === 'reprogramado')>Reprogramado</option>
                 </select>
             </div>
-            <div class="col-6 col-lg-1 d-flex gap-2">
+            <div class="col-12 col-lg-auto d-flex gap-2">
                 <button type="submit" class="btn btn-outline-oscuro flex-grow-1" title="Filtrar"><i class="bi bi-funnel"></i></button>
                 @if ($hayFiltros)
                     <a href="{{ route('panel.programaciones.index') }}" class="btn btn-outline-neutro" title="Quitar filtros"><i class="bi bi-x-lg"></i></a>
@@ -120,7 +120,7 @@
             {{-- Crear y modificar programaciones; la acción principal va al final --}}
             <div class="d-flex flex-wrap gap-2">
                 {{-- Botón Programación Masiva --}}
-                <button type="button" class="btn btn-outline-primary" id="btn-programacion-masiva"
+                <button type="button" class="btn btn-outline-verde" id="btn-programacion-masiva"
                         data-bs-toggle="modal" data-bs-target="#modalProgramacionMasiva">
                     <i class="bi bi-calendar-plus me-1"></i> Programación Masiva
                 </button>
