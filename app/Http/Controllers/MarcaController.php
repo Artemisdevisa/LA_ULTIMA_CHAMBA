@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class MarcaController extends Controller
@@ -107,7 +108,15 @@ class MarcaController extends Controller
      */
     private function datosValidados(Request $request, ?Marca $marca = null): array
     {
-        $nombreUnico = 'unique:marcas,nombre'.($marca ? ','.$marca->id : '');
+        $nombreUnico = function (string $atributo, mixed $valor, \Closure $falla) use ($marca): void {
+            $existe = Marca::whereRaw('LOWER(nombre) = ?', [Str::lower($valor)])
+                ->when($marca, fn ($consulta) => $consulta->where('id', '!=', $marca->id))
+                ->exists();
+
+            if ($existe) {
+                $falla('Ya existe una marca con ese nombre.');
+            }
+        };
 
         return $request->validate([
             'nombre' => ['required', 'string', 'max:255', $nombreUnico],

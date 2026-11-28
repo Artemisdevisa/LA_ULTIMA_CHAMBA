@@ -85,7 +85,7 @@ class AsistenciaController extends Controller
 
     public function store(Request $request): RedirectResponse|JsonResponse
     {
-        $datos = $request->validate(['personal_id' => ['required', 'exists:personal,id']] + $this->reglas());
+        $datos = $request->validate(['personal_id' => ['required', 'exists:personal,id']] + $this->reglas(), $this->mensajesDeValidacion());
 
         Asistencia::create($this->conMarcado($datos, $datos['personal_id']));
 
@@ -94,7 +94,7 @@ class AsistenciaController extends Controller
 
     public function update(Request $request, Asistencia $asistencia): RedirectResponse|JsonResponse
     {
-        $datos = $request->validate($this->reglas());
+        $datos = $request->validate($this->reglas(), $this->mensajesDeValidacion());
 
         $asistencia->update($this->conMarcado($datos, $asistencia->personal_id, $asistencia));
 
@@ -330,6 +330,16 @@ class AsistenciaController extends Controller
             'notas' => ['nullable', 'string', 'max:500'],
             'turno_id' => ['nullable', 'exists:turnos,id'],
             'tipo' => ['nullable', Rule::in([Asistencia::TIPO_ENTRADA, Asistencia::TIPO_SALIDA])],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function mensajesDeValidacion(): array
+    {
+        return [
+            'fecha.before_or_equal' => 'La fecha no puede ser posterior a hoy.',
         ];
     }
 }

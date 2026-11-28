@@ -1346,7 +1346,7 @@ class ProgramacionController extends Controller
             }
 
             // Validar choques contra lo ya programado, día por día
-            foreach ($this->choquesConLoProgramado($grupo->turno_id, $fechasEfectivas, $grupo->vehiculo_id, $conductorId, $ayudanteIds) as [, $mensaje]) {
+            foreach ($this->choquesConLoProgramado($grupo->turno_id, $fechasEfectivas, $grupo->vehiculo_id, $conductorId, $ayudanteIds, $grupo->zona_id) as [, $mensaje]) {
                 $errores[] = "{$prefijo}: {$mensaje}";
             }
 
@@ -1608,8 +1608,8 @@ class ProgramacionController extends Controller
                 $errores->add($problema['campo'], $problema['mensaje']);
             }
 
-            // 6. Unicidad compuesta: el vehículo y las personas no pueden estar en otra programación el mismo turno y día
-            foreach ($this->choquesConLoProgramado($turnoId, $fechasDeRecoleccion, $vehiculoId, $conductorId, $ayudantes) as [$campo, $mensaje]) {
+            // 6. Unicidad compuesta: la zona, el vehículo y las personas no pueden estar en otra programación el mismo turno y día
+            foreach ($this->choquesConLoProgramado($turnoId, $fechasDeRecoleccion, $vehiculoId, $conductorId, $ayudantes, $zona?->id) as [$campo, $mensaje]) {
                 $errores->add($campo, $mensaje);
             }
         });
@@ -1631,7 +1631,7 @@ class ProgramacionController extends Controller
      * @param  array<int, mixed>  $ayudantes
      * @return array<int, array{0: string, 1: string}> pares [campo, mensaje]
      */
-    private function choquesConLoProgramado(mixed $turnoId, array $fechas, mixed $vehiculoId, mixed $conductorId, array $ayudantes): array
+    private function choquesConLoProgramado(mixed $turnoId, array $fechas, mixed $vehiculoId, mixed $conductorId, array $ayudantes, mixed $zonaId = null): array
     {
         if ($fechas === [] || ! $turnoId) {
             return [];
@@ -1639,26 +1639,67 @@ class ProgramacionController extends Controller
 
         $choques = [];
 
-        $vehiculoOcupado = $vehiculoId && $this->diasDelTurno($turnoId, min($fechas), max($fechas))
-            ->contains(fn (Recorrido $dia) => (int) $dia->vehiculo_id === (int) $vehiculoId);
+        $diasDelTurno = $this->diasDelTurno($turnoId, min($fechas), max($fechas));
+
+        $vehiculoOcupado = $vehiculoId && $diasDelTurno->contains(fn (Recorrido $dia) => (int) $dia->vehiculo_id === (int) $vehiculoId);
 
         if ($vehiculoOcupado) {
             $choques[] = ['vehiculo_id', 'El vehículo ya está asignado a otra programación en el mismo turno con fechas superpuestas.'];
         }
 
+        $zonaOcupada = $zonaId && $diasDelTurno->contains(fn (Recorrido $dia) => (int) $dia->programacion->zona_id === (int) $zonaId);
+
+        if ($zonaOcupada) {
+            $choques[] = ['zona_id', 'La zona ya está asignada a otra programación en el mismo turno con fechas superpuestas.'];
+        }
+
         $ocupados = $this->personalOcupadoEnDias($turnoId, $fechas);
+        $ocupadosOtroTurno = $this->personalOcupadoEnOtroTurnoEseDia($turnoId, $fechas);
 
         if ($conductorId && in_array((int) $conductorId, $ocupados, true)) {
             $choques[] = ['conductor_id', $this->nombreDe($conductorId).': ya tiene una asignación en este turno con fechas superpuestas.'];
+        } elseif ($conductorId && in_array((int) $conductorId, $ocupadosOtroTurno, true)) {
+            $choques[] = ['conductor_id', $this->nombreDe($conductorId).': ya tiene otro turno asignado alguno de esos días.'];
         }
 
         foreach (array_filter($ayudantes) as $ayudanteId) {
             if (in_array((int) $ayudanteId, $ocupados, true)) {
                 $choques[] = ['ayudantes', $this->nombreDe($ayudanteId).': ya está asignado a otra programación en el mismo turno con fechas superpuestas.'];
+            } elseif (in_array((int) $ayudanteId, $ocupadosOtroTurno, true)) {
+                $choques[] = ['ayudantes', $this->nombreDe($ayudanteId).': ya tiene otro turno asignado alguno de esos días.'];
             }
         }
 
         return $choques;
+    }
+
+    /**
+     * Personal (conductor o ayudante) que ya trabaja algún día de esos en OTRO turno: una persona
+     * no puede tener dos turnos distintos el mismo día.
+     *
+     * @param  array<int, string>  $fechas
+     * @return list<int>
+     */
+    private function personalOcupadoEnOtroTurnoEseDia(mixed $turnoId, array $fechas): array
+    {
+        if ($fechas === []) {
+            return [];
+        }
+
+        return Recorrido::with('ayudantes')
+            ->where('turno_id', '!=', $turnoId)
+            ->where('estado', '!=', 'cancelado')
+            ->whereDate('fecha_ejecucion', '>=', min($fechas))
+            ->whereDate('fecha_ejecucion', '<=', max($fechas))
+            ->whereHas('programacion', fn ($consulta) => $consulta->where('estado', '!=', Programacion::ESTADO_FINALIZADA))
+            ->get()
+            ->filter(fn (Recorrido $dia) => in_array($dia->fecha_ejecucion->toDateString(), $fechas, true))
+            ->flatMap(fn (Recorrido $dia) => [$dia->conductor_id, ...$dia->ayudantes->pluck('id')->all()])
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**
@@ -1690,7 +1731,7 @@ class ProgramacionController extends Controller
      */
     private function diasDelTurno(mixed $turnoId, string $desde, string $hasta): EloquentCollection
     {
-        return Recorrido::with('ayudantes')
+        return Recorrido::with(['ayudantes', 'programacion'])
             ->where('turno_id', $turnoId)
             ->where('estado', '!=', 'cancelado')
             ->whereDate('fecha_ejecucion', '>=', $desde)

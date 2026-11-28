@@ -18,7 +18,7 @@
                 <div class="row g-3">
 
                     <div class="col-12">
-                        <label for="nombre" class="form-label">Nombre</label>
+                        <label for="nombre" class="form-label">Nombre <span class="text-danger">*</span></label>
                         <input type="text" class="form-control @error('nombre') is-invalid @enderror"
                                id="nombre" name="nombre" maxlength="255" value="{{ old('nombre') }}" required>
                         @error('nombre')
@@ -41,7 +41,7 @@
                     </div>
 
                     <div class="col-12">
-                        <label for="descripcion" class="form-label">Descripción</label>
+                        <label for="descripcion" class="form-label">Descripción <span class="text-danger">*</span></label>
                         <textarea class="form-control @error('descripcion') is-invalid @enderror"
                                   id="descripcion" name="descripcion" rows="2" maxlength="255" required>{{ old('descripcion') }}</textarea>
                         @error('descripcion')
