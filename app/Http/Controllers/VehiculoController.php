@@ -7,6 +7,7 @@ use App\Http\Controllers\Concerns\ValidaCampos;
 use App\Models\ColorVehiculo;
 use App\Models\Marca;
 use App\Models\Modelo;
+use App\Models\Recorrido;
 use App\Models\TipoVehiculo;
 use App\Models\Vehiculo;
 use Closure;
@@ -87,13 +88,50 @@ class VehiculoController extends Controller
     }
 
     /**
-     * Invierte el estado del vehículo: Activo pasa a Inactivo y viceversa.
+     * Invierte el estado del vehículo: Activo pasa a Inactivo y viceversa. No se desactiva mientras tenga
+     * días de recolección sin completar; si está en grupos de personal, se desactiva pero se avisa.
      */
     public function cambiarEstado(Request $request, Vehiculo $vehiculo): RedirectResponse|JsonResponse
     {
+        if ($vehiculo->estado) {
+            $diasSinCompletar = Recorrido::where('vehiculo_id', $vehiculo->id)
+                ->whereIn('estado', ['pendiente', 'en_curso'])
+                ->where(fn ($consulta) => $consulta->where('estado', 'en_curso')->orWhereDate('fecha_ejecucion', '>=', today()))
+                ->orderBy('fecha_ejecucion')
+                ->get();
+
+            if ($diasSinCompletar->isNotEmpty()) {
+                $proximo = $diasSinCompletar->first()->fecha_ejecucion->format('d/m/Y');
+
+                return $this->responderPanel($request, "No se puede desactivar: el vehículo {$vehiculo->placa} tiene {$diasSinCompletar->count()} día(s) de recolección sin completar (el próximo, {$proximo}). Reemplázalo en Cambios o espera a que se completen.", null, 422);
+            }
+        }
+
         $vehiculo->update(['estado' => ! $vehiculo->estado]);
 
-        return $this->responderPanel($request, 'Estado actualizado correctamente.');
+        $mensaje = $vehiculo->estado ? 'Vehículo activado correctamente.' : 'Vehículo desactivado correctamente.';
+        $aviso = $vehiculo->estado ? null : $this->avisoDeGrupos($vehiculo);
+
+        return $request->expectsJson()
+            ? response()->json(['message' => $mensaje, 'aviso' => $aviso])
+            : $this->responderPanel($request, trim($mensaje.' '.$aviso));
+    }
+
+    /**
+     * Si el vehículo está en grupos de personal activos, el texto que avisa que hay que cambiarlo allí
+     * (con él inactivo el grupo ya no puede generar programaciones). Null si no está en ninguno.
+     */
+    private function avisoDeGrupos(Vehiculo $vehiculo): ?string
+    {
+        $grupos = $vehiculo->grupos()->where('activo', true)->pluck('nombre');
+
+        if ($grupos->isEmpty()) {
+            return null;
+        }
+
+        return "El vehículo {$vehiculo->placa} está en ".($grupos->count() === 1 ? 'el grupo ' : 'los grupos ')
+            .$grupos->map(fn ($nombre) => "«{$nombre}»")->implode(', ')
+            .'. Cámbialo allí para que el grupo pueda seguir programando.';
     }
 
     /**

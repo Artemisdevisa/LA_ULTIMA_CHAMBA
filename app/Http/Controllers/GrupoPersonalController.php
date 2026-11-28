@@ -65,6 +65,7 @@ class GrupoPersonalController extends Controller
             'turno_horario' => substr($grupo->turno->hora_inicio, 0, 5).'-'.substr($grupo->turno->hora_fin, 0, 5),
             'zona' => $grupo->zona->nombre.($grupo->zona->estado ? '' : ' (inactiva)'),
             'vehiculo' => $grupo->vehiculo->placa.($grupo->vehiculo->estado ? '' : ' (inactivo)'),
+            'vehiculo_inactivo' => ! $grupo->vehiculo->estado,
             'conductor' => $this->nombreConAviso($grupo->conductor),
             'ayudantes_nombres' => $grupo->ayudantes->map(fn (Personal $ayudante) => $this->nombreConAviso($ayudante))->all(),
             'dias_texto' => implode(' ', (array) $grupo->dias_semana),

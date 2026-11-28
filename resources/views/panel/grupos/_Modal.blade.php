@@ -62,7 +62,7 @@
                     <select name="vehiculo_id" id="vehiculo_id" class="form-select @error('vehiculo_id') is-invalid @enderror" required>
                         <option value="">Seleccione un vehículo</option>
                         @foreach ($vehiculos as $vehiculo)
-                            <option value="{{ $vehiculo->id }}" data-capacidad="{{ $vehiculo->capacidad_ocupantes }}"
+                            <option value="{{ $vehiculo->id }}" data-capacidad="{{ $vehiculo->capacidad_ocupantes }}" data-inactivo="{{ $vehiculo->estado ? 0 : 1 }}"
                                     @selected(old('vehiculo_id') == $vehiculo->id)>
                                 {{ $vehiculo->placa }}@if ($vehiculo->modelo) - {{ $vehiculo->modelo->nombre }}@endif
                                 (Capacidad: {{ $vehiculo->capacidad_ocupantes }}){{ $vehiculo->estado ? '' : ' (inactivo)' }}

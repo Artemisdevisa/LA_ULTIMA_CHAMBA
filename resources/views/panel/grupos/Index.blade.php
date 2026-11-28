@@ -272,6 +272,13 @@
             /** Debajo del vehículo: cuántas personas lleva y cómo se reparten. */
             function mostrarCapacidadDelVehiculo() {
                 const cupo = capacidad();
+                const inactivo = selectVehiculo.selectedOptions[0]?.dataset.inactivo === '1';
+                capacidadVehiculo.classList.toggle('text-danger', inactivo);
+
+                if (inactivo) {
+                    capacidadVehiculo.textContent = 'Este vehículo está inactivo: con él el grupo no se puede programar. Elige otro.';
+                    return;
+                }
 
                 if (!cupo) {
                     capacidadVehiculo.textContent = '';
@@ -556,7 +563,10 @@
                         ? `<span class="etiqueta etiqueta-azul"><i class="bi bi-clock me-1"></i>${texto2.display(valor)}</span>
                            <div class="small texto-suave mt-1">${texto2.display(fila.turno_horario.replace('-', ' - '))}</div>` : valor },
                     { data: 'zona', render: texto2, className: 'text-nowrap' },
-                    { data: 'vehiculo', render: texto2 },
+                    // Vehículo inactivo en rojo: el grupo no se podrá programar hasta cambiarlo
+                    { data: 'vehiculo', render: (valor, tipo, fila) => tipo === 'display' && fila.vehiculo_inactivo
+                        ? `<span class="text-danger fw-semibold text-nowrap" title="Vehículo inactivo: cámbialo para poder programar este grupo"><i class="bi bi-exclamation-triangle-fill me-1"></i>${texto2.display(valor)}</span>`
+                        : texto2.display(valor) },
                     { data: 'conductor', render: (valor, tipo) => tipo === 'display'
                         ? `<i class="bi bi-person-badge text-success me-1"></i>${texto2.display(valor)}` : valor },
                     // Solo cuántos son; los nombres, al pasar el mouse o en el detalle (ojo)
